@@ -563,7 +563,13 @@ struct StreamSettingsView: View {
                     ForEach(ServerFeature.offered(by: host)) { feature in
                         HStack {
                             Label(feature.title, systemImage: feature.symbol)
+                                .opacity(feature.enabled ? 1 : 0.45)
                             Spacer()
+                            if !feature.enabled {
+                                Text("Off on the PC")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                             Button { featureInfo = feature } label: {
                                 Image(systemName: "info.circle")
                                     .font(.system(size: 20))
@@ -801,26 +807,28 @@ struct ServerFeature: Identifiable {
     let title: String
     let symbol: String
     let detail: String
+    /// The PC has it on for this device (otherwise shown greyed, with where to turn it on)
+    let enabled: Bool
 
+    /// Rubylight's extras that Starlight uses, on or off on this PC
     static func offered(by host: HostItem) -> [ServerFeature] {
-        var list: [ServerFeature] = []
-        if host.features.contains("session.continue_here") {
-            list.append(ServerFeature(id: "continue", title: "Continue Here", symbol: "arrow.down.forward.and.arrow.up.backward",
-                detail: "Moves a game another of your devices is playing to this one. The game gets a screen of its own on the PC, at this device's resolution, and the other device's stream ends. Handoff uses it too: continue a stream on your iPad and the game moves there.\n\nShown as the main button when the other device isn't streaming, and in ••• while it is."))
-        }
-        if host.features.contains("session") {
-            list.append(ServerFeature(id: "join", title: "Join", symbol: "person.2.fill",
-                detail: "Plays a game another device is streaming, beside it: you see the same picture and play with your own controller, as another player.\n\nThe PC may ask the player first, depending on Play together in the PC's settings."))
-        }
-        if host.features.contains("session.guests") {
-            list.append(ServerFeature(id: "guests", title: "Guests", symbol: "person.crop.circle.badge.checkmark",
-                detail: "While you play, a device that asks to join brings up Guests in the stream menu: let it in or not. There you also choose what each guest may do (watch only, controller, or controller with keyboard and mouse), and kick or block them.\n\nNeeds Play together set to Ask or Let in on the PC."))
-        }
-        if host.features.contains("session.launcher") {
-            list.append(ServerFeature(id: "launcher", title: "Launcher Notices", symbol: "exclamationmark.bubble",
-                detail: "Tells you when Steam, Epic Games, the EA app or Ubisoft Connect holds up a game: an update or install, a sign-in or Steam Guard code, or another window waiting. It shows on the start screen, or in a banner at the top of the stream, and goes once the game opens."))
-        }
-        return list
+        let has = { (feature: String) in host.features.contains(feature) }
+        return [
+            ServerFeature(id: "continue", title: "Continue Here", symbol: "arrow.down.forward.and.arrow.up.backward",
+                detail: "Moves a game another of your devices is playing to this one. The game gets a screen of its own on the PC, at this device's resolution, and the other device's stream ends. Handoff uses it too: continue a stream on your iPad and the game moves there.\n\nShown as the main button when the other device isn't streaming, and in ••• while it is.",
+                enabled: has("session.continue_here")),
+            ServerFeature(id: "join", title: "Join", symbol: "person.2.fill",
+                detail: "Plays a game another device is streaming, beside it: you see the same picture and play with your own controller, as another player.\n\nThe PC may ask the player first, depending on Play together in Rubylight's settings.",
+                enabled: has("session")),
+            ServerFeature(id: "guests", title: "Guests", symbol: "person.crop.circle.badge.checkmark",
+                detail: "While you play, a device that asks to join brings up Guests in the stream menu: let it in or not. There you also choose what each guest may do (watch only, controller, or controller with keyboard and mouse), and kick or block them."
+                    + (has("session.guests") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Play together → Ask the player."),
+                enabled: has("session.guests")),
+            ServerFeature(id: "curtain", title: "Launch Curtain", symbol: "theatermasks.fill",
+                detail: "While a game starts, its art covers the stream instead of the PC's desktop, store windows and splash screens. It says what the PC is doing and lifts as soon as the game is in front. If Steam or Windows needs you, it says so and shows the PC's screen. It never lasts more than 45 seconds."
+                    + (has("session.launch_curtain") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Launch curtain."),
+                enabled: has("session.launch_curtain")),
+        ]
     }
 }
 

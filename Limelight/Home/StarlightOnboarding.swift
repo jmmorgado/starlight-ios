@@ -363,7 +363,7 @@ struct OnboardingView: View {
                  "Move a game to another of your devices, at its own resolution (Handoff too)"),
                 ("person.2.fill", "Join", "Play together on the game another device is playing"),
                 ("person.crop.circle.badge.checkmark", "Guests", "Let others in from the stream menu and choose what they can do"),
-                ("exclamationmark.bubble", "Launcher Notices", "Know when Steam is updating or asking you to sign in"),
+                ("theatermasks.fill", "Launch Curtain", "See the game's art instead of the PC's desktop while it starts"),
             ]
         case .vibepollo:
             return [
