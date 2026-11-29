@@ -33,6 +33,14 @@
     else if ([nativeApi intValue] > 0) {
         host.nativeApiVersion = [nativeApi intValue];
     }
+    NSString* curtain = [[self getStringTag:@"LaunchCurtainVersion"] trim];
+    if (curtain == nil || nativeApi == nil) {
+        host.launchCurtainVersion = 0;
+    }
+    else if ([nativeApi intValue] > 0) {
+        // Only an answer over HTTPS (NativeApiVersion > 0) says for sure
+        host.launchCurtainVersion = [curtain intValue];
+    }
     
     NSInteger httpsPort;
     if ([self getIntTag:TAG_HTTPS_PORT value:&httpsPort]) {

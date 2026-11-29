@@ -761,6 +761,7 @@ static NSMutableSet* hostList;
 #if !TARGET_OS_TV
     _streamConfig.nativeGuests = [self hostHasNativeFeature:@"session.guests" host:app.host];
     _streamConfig.nativeLauncher = [self hostHasNativeFeature:@"session.launcher" host:app.host];
+    _streamConfig.launchCurtain = app.host.launchCurtainVersion >= 1 && app.host.nativeApiVersion >= 1;
 #endif
     // Same rule as when the stream switches screens mid-stream (StreamFrameViewController)
     UIScreen* tvScreen = nil;
@@ -1690,6 +1691,8 @@ static NSMutableSet* hostList;
             Log(LOG_I, @"Joining %@ on %@ beside the device playing it", app.name, host.name);
             _streamConfig.forceResume = YES;
             _streamConfig.joiningDevice = [self nativePlayInfoForApp:app onHost:host][@"runningOn"];
+            // A guest's stream gets no curtain: the game is already in front
+            _streamConfig.launchCurtain = NO;
         }
         [self performStreamSegue];
     }

@@ -335,6 +335,10 @@
                            config.gamepadMask, config.gamepadMask,
                            !config.multiController ? 1 : 0,
                            LiGetLaunchUrlQueryParameters()];
+    if (config.launchCurtain) {
+        // Rubylight: keep the game's cover over the stream until the game's window is in front
+        urlString = [urlString stringByAppendingString:@"&rlLaunchCurtain=1"];
+    }
     Log(LOG_I, @"Requesting: %@", urlString);
     // This blocks while the app is launching
     return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];

@@ -52,6 +52,16 @@
     NSTimer *_statsUpdateTimer;
     NSTimer *_guestsTimer;
     NSTimer *_launcherTimer;
+    UIView *_curtainView;
+    UILabel *_curtainStatus;
+    UIButton *_curtainButton;
+    NSTimer *_curtainTimer;
+    BOOL _curtainSeenActive;
+    BOOL _curtainRequestInFlight;
+    NSDate *_curtainStart;
+    NSDate *_curtainFirstFrame;
+    NSDate *_curtainLastAnswer;
+    NSDate *_curtainAttentionSince;
     NSDate *_launcherWatchUntil;
     BOOL _launcherNoteShown;
     BOOL _launcherRequestInFlight;
@@ -251,6 +261,8 @@
 #if !TARGET_OS_TV
     // Rubylight: say so when Steam (or another launcher) holds up the game
     [self startLauncherWatch];
+    // Rubylight: the game's art over the stream until the game's window is in front
+    [self showLaunchCurtain];
 #endif
     
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -714,6 +726,7 @@
 #if !TARGET_OS_TV
     [self stopGuestsPolling];
     [self stopLauncherWatch];
+    [self liftLaunchCurtain:NO];
 #endif
     
     [self.navigationController popToRootViewControllerAnimated:YES];
@@ -841,6 +854,305 @@
 
 #if !TARGET_OS_TV
 #pragma mark - Stream menu (Starlight)
+
+#pragma mark - Launch curtain (Rubylight)
+
+// While a game starts, its art covers the stream (instead of the desktop, store windows and splash
+// screens); the PC says when the game's window is in front, needs attention, or gives up (45 s)
+- (void)showLaunchCurtain {
+    if (!self.streamConfig.launchCurtain || _curtainView != nil) {
+        return;
+    }
+    _curtainStart = [NSDate date];
+    _curtainSeenActive = NO;
+    NSString* appName = self.streamConfig.appName ?: @"";
+
+    UIView* curtain = [[UIView alloc] init];
+    curtain.backgroundColor = [UIColor blackColor];
+    curtain.translatesAutoresizingMaskIntoConstraints = NO;
+    curtain.accessibilityLabel = [NSString stringWithFormat:@"Starting %@", appName];
+
+    SteamGridDBManager* sgdb = [SteamGridDBManager sharedManager];
+    NSString* heroPath = [sgdb cachedPathForAppName:appName kind:SteamGridDBKindHero]
+        ?: [sgdb cachedPathForAppName:appName kind:SteamGridDBKindGrid];
+    UIImage* hero = heroPath != nil ? [UIImage imageWithContentsOfFile:heroPath] : nil;
+    if (hero != nil) {
+        UIImageView* art = [[UIImageView alloc] initWithImage:hero];
+        art.contentMode = UIViewContentModeScaleAspectFill;
+        art.clipsToBounds = YES;
+        art.translatesAutoresizingMaskIntoConstraints = NO;
+        [curtain addSubview:art];
+        [NSLayoutConstraint activateConstraints:@[
+            [art.leadingAnchor constraintEqualToAnchor:curtain.leadingAnchor],
+            [art.trailingAnchor constraintEqualToAnchor:curtain.trailingAnchor],
+            [art.topAnchor constraintEqualToAnchor:curtain.topAnchor],
+            [art.bottomAnchor constraintEqualToAnchor:curtain.bottomAnchor],
+        ]];
+        // Darker towards the bottom, where the status sits
+        CAGradientLayer* shade = [CAGradientLayer layer];
+        shade.colors = @[ (id)[UIColor colorWithWhite:0 alpha:0.15].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.75].CGColor ];
+        UIView* shadeView = [[UIView alloc] init];
+        shadeView.translatesAutoresizingMaskIntoConstraints = NO;
+        shadeView.userInteractionEnabled = NO;
+        [shadeView.layer addSublayer:shade];
+        [curtain addSubview:shadeView];
+        [NSLayoutConstraint activateConstraints:@[
+            [shadeView.leadingAnchor constraintEqualToAnchor:curtain.leadingAnchor],
+            [shadeView.trailingAnchor constraintEqualToAnchor:curtain.trailingAnchor],
+            [shadeView.topAnchor constraintEqualToAnchor:curtain.topAnchor],
+            [shadeView.bottomAnchor constraintEqualToAnchor:curtain.bottomAnchor],
+        ]];
+        shade.frame = CGRectMake(0, 0, 4000, 4000);
+    }
+
+    UIStackView* stack = [[UIStackView alloc] init];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.alignment = UIStackViewAlignmentCenter;
+    stack.spacing = 14;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [curtain addSubview:stack];
+
+    NSString* logoPath = [sgdb cachedPathForAppName:appName kind:SteamGridDBKindLogo];
+    UIImage* logo = logoPath != nil ? [UIImage imageWithContentsOfFile:logoPath] : nil;
+    if (logo != nil) {
+        UIImageView* logoView = [[UIImageView alloc] initWithImage:logo];
+        logoView.contentMode = UIViewContentModeScaleAspectFit;
+        logoView.translatesAutoresizingMaskIntoConstraints = NO;
+        [logoView.widthAnchor constraintLessThanOrEqualToConstant:360].active = YES;
+        [logoView.heightAnchor constraintLessThanOrEqualToConstant:120].active = YES;
+        [stack addArrangedSubview:logoView];
+    }
+    else {
+        UILabel* title = [[UILabel alloc] init];
+        title.text = appName;
+        title.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+        title.textColor = [UIColor whiteColor];
+        title.numberOfLines = 2;
+        title.textAlignment = NSTextAlignmentCenter;
+        [stack addArrangedSubview:title];
+    }
+
+    UIActivityIndicatorView* spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    spinner.color = [UIColor whiteColor];
+    [spinner startAnimating];
+    [stack addArrangedSubview:spinner];
+
+    _curtainStatus = [[UILabel alloc] init];
+    _curtainStatus.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _curtainStatus.textColor = [UIColor colorWithWhite:1 alpha:0.85];
+    _curtainStatus.numberOfLines = 3;
+    _curtainStatus.textAlignment = NSTextAlignmentCenter;
+    _curtainStatus.text = [NSString stringWithFormat:@"Starting %@...", appName];
+    [stack addArrangedSubview:_curtainStatus];
+
+    // Shows the PC's screen (lifts the curtain); offered when the PC needs you, or any time by tapping
+    _curtainButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_curtainButton setTitle:@"Show PC Screen" forState:UIControlStateNormal];
+    _curtainButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [_curtainButton setTitleColor:[UIColor blackColor] forState:UIControlStateNormal];
+    _curtainButton.backgroundColor = [UIColor whiteColor];
+    _curtainButton.contentEdgeInsets = UIEdgeInsetsMake(10, 22, 10, 22);
+    _curtainButton.layer.cornerRadius = 20;
+    _curtainButton.hidden = YES;
+    [_curtainButton addTarget:self action:@selector(curtainShowPCTapped) forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:_curtainButton];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.centerXAnchor constraintEqualToAnchor:curtain.centerXAnchor],
+        [stack.bottomAnchor constraintEqualToAnchor:curtain.safeAreaLayoutGuide.bottomAnchor constant:-36],
+        [stack.widthAnchor constraintLessThanOrEqualToAnchor:curtain.widthAnchor multiplier:0.85],
+    ]];
+    _curtainView = curtain;
+    [self moveCurtainToStreamScreen];
+
+    __weak StreamFrameViewController* weakSelf = self;
+    _curtainTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer* timer) {
+        [weakSelf refreshLaunchCurtain];
+    }];
+}
+
+// Over the stream wherever it shows: the device, or the TV (below the stream menu)
+- (void)moveCurtainToStreamScreen {
+    if (_curtainView == nil) {
+        return;
+    }
+    UIView* container = _externalWindow != nil ? _externalWindow.rootViewController.view : self.view;
+    if (_curtainView.superview == container) {
+        // Stay above the stream (it can be added again, e.g. on the TV) but below the stream menu
+        UIView* menu = _streamMenu.viewController.view;
+        [container bringSubviewToFront:_curtainView];
+        if (menu != nil && menu.superview == container) {
+            [container bringSubviewToFront:menu];
+        }
+        if (_launcherBanner != nil && _launcherBanner.superview == container) {
+            [container bringSubviewToFront:_launcherBanner];
+        }
+        return;
+    }
+    [_curtainView removeFromSuperview];
+    UIView* menu = _streamMenu.viewController.view;
+    if (menu != nil && menu.superview == container) {
+        [container insertSubview:_curtainView belowSubview:menu];
+    }
+    else {
+        [container addSubview:_curtainView];
+    }
+    [NSLayoutConstraint activateConstraints:@[
+        [_curtainView.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
+        [_curtainView.trailingAnchor constraintEqualToAnchor:container.trailingAnchor],
+        [_curtainView.topAnchor constraintEqualToAnchor:container.topAnchor],
+        [_curtainView.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
+    ]];
+}
+
+- (void)refreshLaunchCurtain {
+    if (_curtainView == nil) {
+        [_curtainTimer invalidate];
+        _curtainTimer = nil;
+        return;
+    }
+    [self moveCurtainToStreamScreen];
+    // Never longer than the PC's own 45 s limit (plus a little), nor 10 s of silence once the picture is there
+    if (-[_curtainStart timeIntervalSinceNow] > 50 ||
+        (_curtainFirstFrame != nil && -[(_curtainLastAnswer ?: _curtainFirstFrame) timeIntervalSinceNow] > 10)) {
+        [self liftLaunchCurtain:YES];
+        return;
+    }
+    // When the PC needs you (sign in, update, Windows' prompt), say so, then show its screen
+    if (_curtainAttentionSince != nil && -[_curtainAttentionSince timeIntervalSinceNow] > 4) {
+        [self liftLaunchCurtain:YES];
+        return;
+    }
+    if (_curtainRequestInFlight) {
+        return;
+    }
+    _curtainRequestInFlight = YES;
+    HttpManager* hMan = [self streamHttpManager];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSInteger code = 0;
+        NSDictionary* state = [hMan nativeRequest:@"GET" path:@"/session/curtain" body:nil timeout:3 statusCode:&code errorMessage:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_curtainRequestInFlight = NO;
+            if (self->_curtainView == nil) {
+                return;
+            }
+            if (code == 404) {
+                // The PC turned the curtain off
+                [self liftLaunchCurtain:YES];
+                return;
+            }
+            if (code != 200 || state == nil) {
+                return;
+            }
+            self->_curtainLastAnswer = [NSDate date];
+            [self applyCurtainState:state];
+        });
+    });
+}
+
+- (void)applyCurtainState:(NSDictionary*)state {
+    BOOL active = [state[@"active"] boolValue];
+    NSString* phase = [state[@"phase"] isKindOfClass:[NSString class]] ? state[@"phase"] : @"ready";
+    if (active) {
+        _curtainSeenActive = YES;
+    }
+    NSSet* known = [NSSet setWithArray:@[ @"preparing", @"starting_app", @"waiting_window", @"focusing_window", @"attention_needed" ]];
+    BOOL up = active && [known containsObject:phase];
+    if (!up) {
+        // Before the launch reaches the PC, an answer can still say "nothing to wait for": only
+        // believe it after the curtain was up, or once the picture has been there a moment
+        if (_curtainSeenActive || (_curtainFirstFrame != nil && -[_curtainFirstFrame timeIntervalSinceNow] > 2)) {
+            NSString* reason = [state[@"reason"] isKindOfClass:[NSString class]] ? state[@"reason"] : nil;
+            if (([phase isEqualToString:@"timed_out"] || [phase isEqualToString:@"failed"]) && reason.length > 0) {
+                [self showLauncherNote:reason];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    if (self->_launcherTimer == nil) {
+                        [self showLauncherNote:nil];
+                    }
+                });
+            }
+            Log(LOG_I, @"Launch curtain: %@, lifting", phase);
+            [self liftLaunchCurtain:YES];
+        }
+        return;
+    }
+    NSString* appName = self.streamConfig.appName ?: @"the game";
+    NSString* text;
+    if ([phase isEqualToString:@"preparing"]) {
+        text = @"Getting your PC ready...";
+    }
+    else if ([phase isEqualToString:@"starting_app"]) {
+        text = [NSString stringWithFormat:@"Starting %@...", appName];
+    }
+    else if ([phase isEqualToString:@"waiting_window"]) {
+        text = [NSString stringWithFormat:@"Waiting for %@ to open...", appName];
+    }
+    else if ([phase isEqualToString:@"focusing_window"]) {
+        text = [NSString stringWithFormat:@"Bringing %@ to the front...", appName];
+    }
+    else {
+        NSDictionary* prompt = [state[@"prompt"] isKindOfClass:[NSDictionary class]] ? state[@"prompt"] : @{};
+        NSDictionary* names = @{ @"steam": @"Steam", @"epic": @"Epic Games", @"ea": @"EA app", @"ubisoft": @"Ubisoft Connect",
+                                 @"xbox": @"Xbox app", @"battlenet": @"Battle.net", @"gog": @"GOG Galaxy", @"riot": @"Riot Client",
+                                 @"windows": @"Windows" };
+        NSString* key = [prompt[@"launcher"] isKindOfClass:[NSString class]] ? prompt[@"launcher"] : @"";
+        NSString* launcher = names[key] ?: @"The launcher";
+        NSString* kind = [prompt[@"kind"] isKindOfClass:[NSString class]] ? prompt[@"kind"] : @"prompt";
+        NSString* title = [prompt[@"window_title"] isKindOfClass:[NSString class]] ? prompt[@"window_title"] : @"";
+        if ([kind isEqualToString:@"update"]) {
+            text = [NSString stringWithFormat:@"%@ is updating before the game starts", launcher];
+        }
+        else if ([kind isEqualToString:@"sign_in"]) {
+            text = [NSString stringWithFormat:@"%@ is asking you to sign in", launcher];
+        }
+        else if ([kind isEqualToString:@"uac"]) {
+            text = @"Windows is asking for permission on the PC";
+        }
+        else {
+            text = [NSString stringWithFormat:@"%@ is waiting for you", launcher];
+        }
+        if (title.length > 0) {
+            text = [NSString stringWithFormat:@"%@\n%@", text, title];
+        }
+        if (_curtainAttentionSince == nil) {
+            _curtainAttentionSince = [NSDate date];
+            Log(LOG_I, @"Launch curtain: the PC needs attention (%@ %@)", key, kind);
+        }
+    }
+    if ([phase isEqualToString:@"attention_needed"] == NO) {
+        _curtainAttentionSince = nil;
+    }
+    _curtainStatus.text = text;
+    _curtainButton.hidden = !([phase isEqualToString:@"attention_needed"] || [state[@"dismissible"] boolValue]);
+}
+
+- (void)curtainShowPCTapped {
+    // Tell the PC too, so it stops waiting for the game's window
+    HttpManager* hMan = [self streamHttpManager];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSInteger code = 0;
+        [hMan nativeRequest:@"POST" path:@"/session/curtain/dismiss" body:@{} timeout:4 statusCode:&code errorMessage:nil];
+    });
+    [self liftLaunchCurtain:YES];
+}
+
+- (void)liftLaunchCurtain:(BOOL)animated {
+    [_curtainTimer invalidate];
+    _curtainTimer = nil;
+    _curtainAttentionSince = nil;
+    UIView* curtain = _curtainView;
+    _curtainView = nil;
+    if (curtain == nil) {
+        return;
+    }
+    if (!animated) {
+        [curtain removeFromSuperview];
+        return;
+    }
+    [UIView animateWithDuration:0.45 animations:^{ curtain.alpha = 0; } completion:^(BOOL finished) {
+        [curtain removeFromSuperview];
+    }];
+}
 
 #pragma mark - Launcher notice (Rubylight)
 
@@ -1265,6 +1577,10 @@
         
         // The stream may have changed screens while connecting
         self->_connectionReady = YES;
+#if !TARGET_OS_TV
+        self->_curtainFirstFrame = [NSDate date];
+        [self moveCurtainToStreamScreen];
+#endif
         [self checkStreamResolution];
 #endif
         

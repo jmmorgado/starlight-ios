@@ -27,6 +27,8 @@
 @property BOOL nativeGuests;
 // Rubylight: the PC reports a launcher (Steam…) holding up the game (feature session.launcher)
 @property BOOL nativeLauncher;
+// Rubylight: ask for the launch curtain (rlLaunchCurtain=1) and keep the game's art over the stream while it starts
+@property BOOL launchCurtain;
 // Rubylight Join: the name of the device whose game this one asks to join (the start screen says so)
 @property NSString* joiningDevice;
 @property NSString* rtspSessionUrl;
