@@ -18,6 +18,7 @@ DualSense support and a new on-screen controller.
 - Left stick level with the face buttons, D-pad below it level with the right stick.
 - The **•••** ball is the stream menu's, at the top centre of the screen as without the on-screen controller (same place, same size), and always there: one tap opens it into the menu, and the menu closes back into it. Share and Start sit on either side of it.
 - DualSense: the Touchpad button shows below them when the stream starts and fades away; a tap in the middle of the screen brings it back.
+- Switching between it and a controller mid-stream hands player 1 over cleanly: the PC lets go of the old one before the new one is announced, as what it is.
 - It hides while a controller, keyboard or mouse is connected. After a controller, it comes back looking like the one you disconnect.
 
 ## Stream menu

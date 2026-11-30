@@ -49,6 +49,10 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     NSInteger _oscStyle;
     BOOL _adaptiveSuspended;
     NSString* _hostUUID;
+    // Starlight: player 1 is being handed between the on-screen controller and a physical one; nothing is
+    // announced or sent for it until the PC has had a moment to unplug the old one
+    BOOL _handoverPending;
+    NSUInteger _handoverGeneration;
     char _controllerNumbers;
     bool _multiController;
     bool _swapABXYButtons;
@@ -1024,6 +1028,16 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
         return YES;
     }
     
+    // Starlight: the on-screen controller is never announced while a physical controller is connected,
+    // and player 1 waits while it changes hands
+    BOOL isOsc = limeController == _oscController;
+    if (isOsc && [self physicalGamepadConnected]) {
+        return NO;
+    }
+    if (_handoverPending && (isOsc || limeController.playerIndex == 0)) {
+        return NO;
+    }
+    
     uint8_t type = LI_CTYPE_UNKNOWN;
     uint16_t capabilities = 0;
     uint32_t supportedButtonFlags = 0;
@@ -1195,6 +1209,10 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
                                      capabilities) != 0) {
         return NO;
     }
+    
+    Log(LOG_I, @"Gamepad announced to the PC: player %d, %@, type %d, buttons %08x, capabilities %04x",
+        (int)controller.playerIndex + 1, isOsc ? @"on-screen controller" : (controller.vendorName ?: @"controller"),
+        type, supportedButtonFlags, capabilities);
     
     // Begin polling for battery status
     [self initializeControllerBattery:limeController];
@@ -1555,6 +1573,30 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     return OnScreenControlsLevelOff;
 }
 
+// Player 1 changes hands (on-screen controller <-> physical controller): unplug it on the PC, wait a moment so
+// the PC lets go of it, then announce the new one (with its real type) and let its input through
+-(void) handOverPlayerOne:(NSString*)reason then:(dispatch_block_t)then
+{
+    Log(LOG_I, @"Gamepad handover (%@): unplugging player 1 on the PC", reason);
+    _oscController.reportedArrival = NO;
+    Controller* physical = [_controllers objectForKey:@0];
+    physical.reportedArrival = NO;
+    LiSendMultiControllerEvent(0, [self getActiveGamepadMask] & ~1, 0, 0, 0, 0, 0, 0, 0);
+    
+    _handoverPending = YES;
+    NSUInteger generation = ++_handoverGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (generation != self->_handoverGeneration) {
+            return;
+        }
+        self->_handoverPending = NO;
+        Log(LOG_I, @"Gamepad handover (%@): player 1 can be announced again", reason);
+        if (then != nil) {
+            then();
+        }
+    });
+}
+
 -(void) configureOnScreenControls:(OnScreenControls*)osc choice:(NSInteger)choice
 {
     if (choice < OnScreenControlsLevelOff || choice > OnScreenControlsLevelSwitch) {
@@ -1595,8 +1637,10 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             limeController.gamepad = controller;
 
             // If this is player 0, it shares state with the OSC
-            limeController.mergedWithController = _oscController;
-            _oscController.mergedWithController = limeController;
+            if (i == 0) {
+                limeController.mergedWithController = _oscController;
+                _oscController.mergedWithController = limeController;
+            }
             
             if (@available(iOS 13.0, tvOS 13.0, *)) {
                 if (controller.extendedGamepad != nil &&
@@ -1742,18 +1786,25 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             // Register callbacks on the new controller
             [self registerControllerCallbacks:controller];
             
-            // Starlight: player 1 was the on-screen controller on the PC: take it away so this one is
-            // announced as what it is
-            if (limeController.playerIndex == 0 && self->_oscController.reportedArrival) {
-                self->_oscController.reportedArrival = NO;
-                LiSendMultiControllerEvent(0, [self getActiveGamepadMask] & ~1, 0, 0, 0, 0, 0, 0, 0);
-            }
-            
-            // Report the controller arrival to the host if we're connected
-            [self reportControllerArrival:limeController];
-            
-            // Re-evaluate the on-screen control mode
+            // Re-evaluate the on-screen control mode (it hides now, without sending anything more)
             [self updateAutoOnScreenControlMode];
+            
+            if (limeController.playerIndex == 0 && self->_oscEnabled) {
+                // Starlight: player 1 may be the on-screen controller on the PC: unplug it, then announce
+                // this one as what it is
+                __weak Controller* weakController = limeController;
+                [self handOverPlayerOne:@"controller connected" then:^{
+                    Controller* strongController = weakController;
+                    if (strongController != nil && [self->_controllers objectForKey:@0] == strongController) {
+                        [self reportControllerArrival:strongController];
+                        [self updateFinished:strongController];
+                    }
+                }];
+            }
+            else {
+                // Report the controller arrival to the host if we're connected
+                [self reportControllerArrival:limeController];
+            }
             
             // Notify the delegate
             [self->_delegate gamepadPresenceChanged];
@@ -1796,6 +1847,10 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             // Inform the server of the updated active gamepads before removing this controller
             [self updateFinished:limeController];
             [self->_controllers removeObjectForKey:[NSNumber numberWithInteger:controller.playerIndex]];
+            if (self->_oscController.mergedWithController == limeController) {
+                // Starlight: the on-screen controller no longer carries the old controller's last state
+                self->_oscController.mergedWithController = nil;
+            }
             
             // Starlight: the on-screen controller comes back looking like the controller that just left
             // (announced to the PC as such with its first input)
@@ -1805,8 +1860,8 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
                     self->_oscStyle = style;
                 }
                 if (controller.playerIndex == 0 || !self->_multiController) {
-                    self->_oscController.reportedArrival = NO;
-                    LiSendMultiControllerEvent(0, [self getActiveGamepadMask] & ~1, 0, 0, 0, 0, 0, 0, 0);
+                    // Unplug the controller that left; the on-screen controller is announced with its first input
+                    [self handOverPlayerOne:@"controller disconnected" then:nil];
                 }
             }
             
