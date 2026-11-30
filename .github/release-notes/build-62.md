@@ -15,7 +15,7 @@ DualSense support and a new on-screen controller.
 
 - **On-Screen Controls:** Off, Xbox, DualSense or Nintendo Switch. A new glass controller with each one's buttons and symbols, for iPhone and iPad, and the PC sees it as that controller.
 - The **•••** in its middle opens the stream menu with one tap.
-- It hides while a controller is connected, and comes back looking like the one you disconnect.
+- It hides while a controller, keyboard or mouse is connected. After a controller, it comes back looking like the one you disconnect.
 
 ## Stream menu
 

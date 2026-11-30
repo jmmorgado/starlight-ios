@@ -669,7 +669,7 @@ struct StreamSettingsView: View {
             } header: {
                 Text("Controls")
             } footer: {
-                Text("The on-screen controller hides while a controller is connected, and comes back looking like the one you disconnect. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
+                Text("The on-screen controller hides while a controller, keyboard or mouse is connected. After a controller, it comes back looking like the one you disconnect. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
             }
             }
 

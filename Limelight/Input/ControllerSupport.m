@@ -1504,6 +1504,15 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     if (_oscChoice == OnScreenControlsLevelOff || [self physicalGamepadConnected]) {
         [_osc setLevel:OnScreenControlsLevelOff];
     }
+    else if ([ControllerSupport hasKeyboardOrMouse]) {
+        // Keyboard or mouse connected: out of the way, and the virtual controller leaves the PC so it
+        // doesn't confuse games (it comes back with the first touch once they're disconnected)
+        [_osc setLevel:OnScreenControlsLevelOff];
+        if (_oscController.reportedArrival && [_controllers objectForKey:@0] == nil) {
+            _oscController.reportedArrival = NO;
+            LiSendMultiControllerEvent(0, [self getActiveGamepadMask] & ~1, 0, 0, 0, 0, 0, 0, 0);
+        }
+    }
     else {
         [_osc setLevel:_oscStyle];
     }
