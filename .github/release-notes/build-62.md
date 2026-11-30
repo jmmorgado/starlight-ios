@@ -16,7 +16,8 @@ DualSense support and a new on-screen controller.
 
 - **On-Screen Controls:** Off, Xbox, DualSense or Nintendo Switch. A new glass controller with each one's buttons and symbols, for iPhone and iPad, and the PC sees it as that controller.
 - Left stick level with the face buttons, D-pad below it level with the right stick.
-- The **•••** ball in its middle is the stream menu's: always there, one tap opens it into the menu, and the menu closes back into it. It's the same ball, and the same size, as without the on-screen controller.
+- The **•••** ball is the stream menu's, at the top centre of the screen as without the on-screen controller (same place, same size), and always there: one tap opens it into the menu, and the menu closes back into it. Share and Start sit on either side of it.
+- DualSense: the Touchpad button shows below them when the stream starts and fades away; a tap in the middle of the screen brings it back.
 - It hides while a controller, keyboard or mouse is connected. After a controller, it comes back looking like the one you disconnect.
 
 ## Stream menu

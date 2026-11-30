@@ -43,8 +43,9 @@ final class StarlightStreamMenu: NSObject {
     /// Shows the ••• button for a few seconds
     @objc func flashButton() { state.flashButton(seconds: 4) }
 
-    /// With the on-screen controller: the ••• ball stays at this point (the middle of its centre row), in
-    /// viewController's view, always shown; the menu opens from it and closes back into it
+    /// With the on-screen controller: the ••• ball stays shown, in its usual place at the top centre (the
+    /// controller's centre row is laid out around it); the menu opens from it and closes back into it.
+    /// The point is where the controller expects it (only used to know it's on screen).
     @objc(pinButtonAt:) func pinButton(at point: CGPoint) { state.pin(at: point) }
 
     /// Without it: the ball only shows while the top centre is held (or Start), and after the menu closes
@@ -713,24 +714,13 @@ struct StreamMenuView: View {
 
                     panel
                         .transition(Self.panelTransition)
-                } else if state.buttonVisible, state.pinnedCenter == nil {
+                } else if state.buttonVisible {
                     moreButton
                         .padding(.top, StreamMenuHostController.margin)
                         .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .overlay {
-                // On the on-screen controller: the ball sits in the middle of its centre row
-                if !state.isOpen, state.buttonVisible, let center = state.pinnedCenter {
-                    GeometryReader { _ in
-                        moreButton
-                            .position(center)
-                    }
-                    .ignoresSafeArea()
-                    .transition(.opacity)
-                }
-            }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.focus)
     }
@@ -1131,7 +1121,7 @@ private struct StreamGlassContainer<Content: View>: View {
 /// Hosts the menu over the stream for the whole session. Only the ••• button (closed) or the
 /// whole screen (open) takes touches; everything else falls through to the game.
 final class StreamMenuHostController: UIViewController {
-    /// The ••• ball: the same size with and without the on-screen controller (a touch larger than its centre buttons)
+    /// The ••• ball: the same size and place with and without the on-screen controller (OnScreenControls lays its centre row out around it)
     static let buttonSize: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 48 : 38
     static let margin: CGFloat = 12
 
@@ -1176,13 +1166,9 @@ private final class StreamMenuPassthroughView: UIView {
         guard state.buttonVisible else { return nil }
         let size = StreamMenuHostController.buttonSize
         let margin = StreamMenuHostController.margin
-        if let center = state.pinnedCenter {
-            // The ball on the on-screen controller, with a forgiving margin
-            let area = CGRect(x: center.x - size / 2 - 40, y: center.y - size / 2 - 12, width: size + 80, height: size + 24)
-            return area.contains(point) ? super.hitTest(point, with: event) : nil
-        }
-        // The button at the top centre, with room for it to stretch and a forgiving margin
-        let width = size + 70 + 48
+        // The button at the top centre (also with the on-screen controller), with room for it to stretch;
+        // narrower when pinned so the controller's Share and Start beside it get their own touches
+        let width = state.pinnedCenter != nil ? size + 16 : size + 70 + 48
         let area = CGRect(x: bounds.midX - width / 2, y: safeAreaInsets.top,
                           width: width, height: margin + size + 24)
         return area.contains(point) ? super.hitTest(point, with: event) : nil

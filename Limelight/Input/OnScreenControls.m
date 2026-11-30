@@ -79,7 +79,19 @@ typedef NS_ENUM(NSInteger, OSCShape) {
     
     BOOL _reportedAnchorShown;
     CGPoint _reportedAnchor;
+    
+    // DualSense: the Touchpad button shows at the start, fades away, and comes back with a tap in the middle
+    OSCElement* _touchpad;
+    BOOL _touchpadShown;
+    NSTimer* _touchpadTimer;
 }
+
+// The stream menu's ••• ball (StreamMenuHostController): same size and place with and without this controller
+static CGFloat OSCBallSize(BOOL iPad) { return iPad ? 48 : 38; }
+static const CGFloat OSCBallTopMargin = 12;
+// How far the ball stretches each side while it's held (it grows up to 70 points wider)
+static const CGFloat OSCBallStretch = 35;
+static const NSTimeInterval OSCTouchpadShowTime = 4;
 
 static const CFTimeInterval STICK_DOUBLE_TAP = 0.3;
 static const float STICK_DEAD_ZONE = 0.08f;
@@ -206,11 +218,16 @@ static const float STICK_DEAD_ZONE = 0.08f;
     else {
         [_view bringSubviewToFront:_container];
     }
+    BOOL appearing = _container.hidden;
     if (_builtStyle != _level) {
         [self releaseAll];
         [self buildStyle:_level];
+        appearing = YES;
     }
     [self layoutIfNeeded];
+    if (appearing) {
+        [self showTouchpad];
+    }
     _container.hidden = NO;
     _container.alpha = _faded ? 0 : 1;
     [self reportMenuAnchor];
@@ -247,6 +264,10 @@ static const float STICK_DEAD_ZONE = 0.08f;
     }
     [_elements removeAllObjects];
     [_deadTouches removeAllObjects];
+    [_touchpadTimer invalidate];
+    _touchpadTimer = nil;
+    _touchpad = nil;
+    _touchpadShown = NO;
     _builtStyle = style;
     _laidOutSize = CGSizeZero;
 
@@ -333,7 +354,51 @@ static const float STICK_DEAD_ZONE = 0.08f;
 
     for (OSCElement* element in _elements) {
         [self createViewsFor:element];
+        if (element.flag == TOUCHPAD_FLAG) {
+            _touchpad = element;
+            element.glass.alpha = 0;
+        }
     }
+}
+
+#pragma mark - Touchpad button (DualSense)
+
+- (void) showTouchpad {
+    if (_touchpad == nil) {
+        return;
+    }
+    _touchpadShown = YES;
+    [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+        self->_touchpad.glass.alpha = 1;
+    } completion:nil];
+    [self scheduleTouchpadHide];
+}
+
+- (void) scheduleTouchpadHide {
+    [_touchpadTimer invalidate];
+    __weak OnScreenControls* weakSelf = self;
+    _touchpadTimer = [NSTimer scheduledTimerWithTimeInterval:OSCTouchpadShowTime repeats:NO block:^(NSTimer* timer) {
+        [weakSelf hideTouchpad];
+    }];
+}
+
+- (void) hideTouchpad {
+    _touchpadTimer = nil;
+    // Not while a finger is on it (it hides a few seconds after it's let go)
+    if (_touchpad == nil || _touchpad.touch != nil) {
+        return;
+    }
+    _touchpadShown = NO;
+    [UIView animateWithDuration:0.6 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+        self->_touchpad.glass.alpha = 0;
+    } completion:nil];
+}
+
+// The middle of the screen, where a tap brings the Touchpad button back
+- (BOOL) pointInTouchpadRevealZone:(CGPoint)point {
+    CGRect bounds = _view.bounds;
+    return fabs(point.x - CGRectGetMidX(bounds)) <= bounds.size.width * 0.2 &&
+           fabs(point.y - CGRectGetMidY(bounds)) <= bounds.size.height * 0.25;
 }
 
 - (void) addFaceButtonsTop:(CGRect)top left:(CGRect)left right:(CGRect)right bottom:(CGRect)bottom style:(OnScreenControlsLevel)style flags:(int*)flags {
@@ -491,6 +556,45 @@ static UIView* OSCContentView(UIView* glass) {
     return CGRectMake(x, y, w, h);
 }
 
+// The centre row sits on the stream menu's ••• ball, at the top centre of the screen (where it is without this
+// controller too): Share / View / − on its left, Start / Options / + on its right, leaving room for the ball to
+// stretch. The Switch's Capture goes beside −. The DualSense's Touchpad button goes just below the row.
+// Returns CGRectNull for everything else.
+- (CGRect) centreRowFrame:(OSCElement*)element {
+    BOOL row = element.kind == OSCKindMenu || element.flag == BACK_FLAG || element.flag == PLAY_FLAG ||
+               element.flag == MISC_FLAG || element.flag == TOUCHPAD_FLAG;
+    if (!row) {
+        return CGRectNull;
+    }
+    CGFloat ball = OSCBallSize(_iPad);
+    CGFloat midX = CGRectGetMidX(_view.bounds);
+    CGFloat centerY = _view.safeAreaInsets.top + OSCBallTopMargin + ball / 2;
+    CGFloat button = (_iPad ? 44 : 34) * _scale;
+    CGFloat gap = 8 * _scale;
+    CGFloat sideOffset = ball / 2 + OSCBallStretch + gap + button / 2;
+    
+    if (element.kind == OSCKindMenu) {
+        return CGRectMake(midX - ball / 2, centerY - ball / 2, ball, ball);
+    }
+    if (element.flag == TOUCHPAD_FLAG) {
+        CGSize size = CGSizeMake(element.designFrame.size.width * _scale, element.designFrame.size.height * _scale);
+        CGFloat top = centerY + ball / 2 + 10 * _scale;
+        return CGRectMake(midX - size.width / 2, top, size.width, size.height);
+    }
+    CGFloat x;
+    if (element.flag == PLAY_FLAG) {
+        x = midX + sideOffset;
+    }
+    else if (element.flag == BACK_FLAG) {
+        x = midX - sideOffset;
+    }
+    else {
+        // Capture, outside −
+        x = midX - sideOffset - button - 18 * _scale;
+    }
+    return CGRectMake(x - button / 2, centerY - button / 2, button, button);
+}
+
 - (void) layoutIfNeeded {
     CGSize size = _view.bounds.size;
     if (size.width <= 0 || size.height <= 0 || CGSizeEqualToSize(size, _laidOutSize)) {
@@ -501,7 +605,10 @@ static UIView* OSCContentView(UIView* glass) {
     _container.frame = _view.bounds;
 
     for (OSCElement* element in _elements) {
-        CGRect frame = [self mapDesignFrame:element.designFrame];
+        CGRect frame = [self centreRowFrame:element] ;
+        if (CGRectIsNull(frame)) {
+            frame = [self mapDesignFrame:element.designFrame];
+        }
         element.frame = frame;
         CGFloat side = MIN(frame.size.width, frame.size.height);
 
@@ -585,7 +692,7 @@ static UIView* OSCContentView(UIView* glass) {
     OSCElement* best = nil;
     CGFloat bestDistance = CGFLOAT_MAX;
     for (OSCElement* element in _elements) {
-        if (element.kind == OSCKindMenu) {
+        if (element.kind == OSCKindMenu || (element == _touchpad && !_touchpadShown)) {
             continue;
         }
         CGRect area = CGRectInset(element.frame, -slack, -slack);
@@ -699,6 +806,10 @@ static UIView* OSCContentView(UIView* glass) {
         case OSCKindButton:
             [_controllerSupport setButtonFlag:_controller flags:element.flag];
             [self setPressed:YES element:element];
+            if (element == _touchpad) {
+                [_touchpadTimer invalidate];
+                _touchpadTimer = nil;
+            }
             break;
         case OSCKindLeftTrigger:
             [_controllerSupport updateLeftTrigger:_controller left:0xFF];
@@ -734,6 +845,9 @@ static UIView* OSCContentView(UIView* glass) {
         case OSCKindButton:
             [_controllerSupport clearButtonFlag:_controller flags:element.flag];
             [self setPressed:NO element:element];
+            if (element == _touchpad) {
+                [self scheduleTouchpadHide];
+            }
             break;
         case OSCKindLeftTrigger:
             [_controllerSupport updateLeftTrigger:_controller left:0];
@@ -796,6 +910,12 @@ static UIView* OSCContentView(UIView* glass) {
         }
         else if ([self elementAtPoint:point slack:26 * _scale] != nil) {
             // Near a control: kept from moving the mouse
+            [_deadTouches addObject:touch];
+            handled = YES;
+        }
+        else if (_touchpad != nil && !_touchpadShown && [self pointInTouchpadRevealZone:point]) {
+            // A tap in the middle brings the Touchpad button back (and isn't sent to the PC)
+            [self showTouchpad];
             [_deadTouches addObject:touch];
             handled = YES;
         }
