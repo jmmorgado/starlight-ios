@@ -30,6 +30,11 @@
 - (void) showOnScreenControls;
 // Starlight: hide the touch controls while the stream is on the TV (Second Screen)
 - (void) setOnScreenControlsSuppressed:(BOOL)suppressed;
+// Starlight: the stream menu is open, so the on-screen controller fades away
+- (void) setOnScreenControlsFaded:(BOOL)faded;
+- (void) setOnScreenControlsSwapABXY:(BOOL)swap;
+// The on-screen controller is on screen (so its ••• opens the menu, not the long press at the top)
+- (BOOL) onScreenControlsVisible;
 // Starlight: Touch Mode and On-Screen Controls changed from the stream menu, applied right away
 - (void) applyOnScreenControlsLevel:(OnScreenControlsLevel)level absoluteTouch:(BOOL)absoluteTouch;
 // Starlight: the stream was reconnected at another resolution

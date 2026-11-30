@@ -506,6 +506,8 @@ struct StreamSettingsView: View {
     @State private var selectedHost = ""
     @State private var hostOwn = false
     @State private var featureInfo: ServerFeature?
+    @State private var controller = ConnectedController.current()
+    @State private var controllerFeatureInfo: ConnectedController.Feature?
 
     private var pairedHosts: [HostItem] { model.hosts.filter(\.paired) }
     private var selectedHostItem: HostItem? { pairedHosts.first { $0.id == selectedHost } }
@@ -586,6 +588,8 @@ struct StreamSettingsView: View {
                 }
             }
 
+            controllerSection
+
             if showsStreamValues {
             Section("Video") {
                 Picker("Resolution", selection: $resolutionIndex) {
@@ -643,7 +647,7 @@ struct StreamSettingsView: View {
             }
 
             if selectedHost.isEmpty {
-            Section("Controls") {
+            Section {
                 Picker("Touch Mode", selection: $absoluteTouch) {
                     Text("Touchpad").tag(false)
                     Text("Touchscreen").tag(true)
@@ -652,9 +656,9 @@ struct StreamSettingsView: View {
                 .settingsFocus("st-touch", scope: scope, adjust: { absoluteTouch = $0 > 0 }) { absoluteTouch.toggle() }
                 Picker("On-Screen Controls", selection: $onscreenControls) {
                     Text("Off").tag(0)
-                    Text("Auto").tag(1)
-                    Text("Simple").tag(2)
-                    Text("Full").tag(3)
+                    Text("Xbox").tag(1)
+                    Text("DualSense").tag(2)
+                    Text("Nintendo Switch").tag(3)
                 }
                 .settingsFocus("st-osc", scope: scope, adjust: { step(&onscreenControls, in: [0, 1, 2, 3], by: $0) }) {
                     step(&onscreenControls, in: [0, 1, 2, 3], by: 1, wrap: true)
@@ -662,6 +666,10 @@ struct StreamSettingsView: View {
                 switchRow("Multi-Controller Mode", $multiController, id: "st-multi")
                 switchRow("Swap A/B and X/Y Buttons", $swapABXY, id: "st-swap")
                 switchRow("Bluetooth Mouse Support", $btMouse, id: "st-mouse")
+            } header: {
+                Text("Controls")
+            } footer: {
+                Text("The on-screen controller hides while a controller is connected, and comes back looking like the one you disconnect. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
             }
             }
 
@@ -683,6 +691,13 @@ struct StreamSettingsView: View {
         .alert(item: $featureInfo) { feature in
             Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
         }
+        .background(
+            Color.clear.alert(item: $controllerFeatureInfo) { feature in
+                Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
+            }
+        )
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in controller = ConnectedController.current() }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in controller = ConnectedController.current() }
         .onAppear { load() }
         .onChange(of: selectedHost) { _ in
             loaded = false
@@ -711,6 +726,75 @@ struct StreamSettingsView: View {
     }
 
     /// A switch row: ✕ flips it, ← off, → on
+    /// The PC whose support is shown next to the controller's features: the one chosen above, or the only one
+    private var controllerHost: HostItem? {
+        if let host = selectedHostItem { return host }
+        return pairedHosts.count == 1 ? pairedHosts.first : nil
+    }
+
+    // MARK: Controller (Settings › Stream Settings)
+
+    @ViewBuilder private var controllerSection: some View {
+        Section {
+            if let controller {
+                HStack {
+                    Label(controller.name, systemImage: "gamecontroller.fill")
+                    Spacer()
+                    Text(controller.kindName)
+                        .foregroundStyle(.secondary)
+                }
+                if controller.features.isEmpty {
+                    Text("Buttons and sticks only")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(controller.features) { feature in
+                    let support = ConnectedController.support(feature.id, host: controllerHost)
+                    HStack {
+                        Label(feature.title, systemImage: feature.symbol)
+                            .opacity(support == .unsupported ? 0.45 : 1)
+                        Spacer()
+                        if controllerHost != nil {
+                            switch support {
+                            case .supported:
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.green)
+                                    .accessibilityLabel("Works with this PC")
+                            case .unsupported:
+                                Text("Not supported by this PC")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            case .unknown:
+                                Text("Confirmed when you stream")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Button { controllerFeatureInfo = feature } label: {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 20))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("About \(feature.title)")
+                    }
+                    .settingsFocus("st-pad-\(feature.id)", scope: scope) { controllerFeatureInfo = feature }
+                }
+            } else {
+                Label("No controller connected", systemImage: "gamecontroller")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Controller")
+        } footer: {
+            if controller == nil {
+                Text("Connect a controller to see what it can do while you stream.")
+            } else if let host = controllerHost {
+                Text("What this controller does while you stream from \(host.name). It's all automatic: what the controller and the PC support is on.")
+            } else {
+                Text("It's all automatic: what the controller and the PC support is on. Choose a PC above to see what it supports.")
+            }
+        }
+    }
+
     private func switchRow(_ title: String, _ value: Binding<Bool>, id: String) -> some View {
         Toggle(title, isOn: value)
             .settingsFocus(id, scope: scope, adjust: { value.wrappedValue = $0 > 0 }) { value.wrappedValue.toggle() }
@@ -937,6 +1021,77 @@ private struct ActionSymbolEffects: ViewModifier {
                 }
         } else {
             content
+        }
+    }
+}
+
+
+// MARK: - Connected controller (Settings › Stream Settings › Controller)
+
+/// The controller connected to this device and the extras it has; whether a PC supports each one comes from
+/// Rubylight (which supports them all) or from what the PC did in earlier streams
+struct ConnectedController {
+    struct Feature: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let detail: String
+    }
+
+    enum Support { case supported, unsupported, unknown }
+
+    let name: String
+    let kindName: String
+    let features: [Feature]
+
+    static func current() -> ConnectedController? {
+        guard let pad = GCController.controllers().first(where: { $0.extendedGamepad != nil }) else { return nil }
+        let names = "\(pad.productCategory) \(pad.vendorName ?? "")".lowercased()
+        let kindName: String
+        if pad.extendedGamepad is GCDualSenseGamepad || names.contains("dualsense") {
+            kindName = "DualSense"
+        } else if pad.extendedGamepad is GCDualShockGamepad || names.contains("dualshock") {
+            kindName = "DualShock 4"
+        } else if pad.extendedGamepad is GCXboxGamepad || names.contains("xbox") {
+            kindName = "Xbox"
+        } else if names.contains("switch") || names.contains("joy-con") || names.contains("nintendo") || names.contains("pro controller") {
+            kindName = "Nintendo Switch"
+        } else {
+            kindName = "Controller"
+        }
+
+        var features: [Feature] = []
+        if pad.extendedGamepad is GCDualSenseGamepad {
+            features.append(Feature(id: "adaptiveTriggers", title: "Adaptive Triggers", symbol: "l2.button.roundedtop.horizontal",
+                detail: "The trigger resistance a game asks for (a bow, an accelerator, a weapon) reaches the controller. The triggers go back to normal when you leave the stream, open the menu or disconnect the controller."))
+        }
+        if pad.physicalInputProfile.dpads[GCInputDualShockTouchpadOne] != nil {
+            features.append(Feature(id: "touchpad", title: "Touchpad", symbol: "hand.point.up.left",
+                detail: "Up to two fingers on the touchpad, and its click, reach the PC as the controller's touchpad, for games that use it and for Steam Input."))
+        }
+        if let motion = pad.motion, motion.hasRotationRate {
+            features.append(Feature(id: "motion", title: "Motion (Gyro)", symbol: "gyroscope",
+                detail: "The controller's gyroscope and accelerometer reach the PC when a game asks for them, for aiming and steering by moving the controller."))
+        }
+        if pad.light != nil {
+            features.append(Feature(id: "lightbar", title: "Light Bar", symbol: "lightbulb.fill",
+                detail: "The light bar takes the colour the game sets (health, team, police lights)."))
+        }
+        if pad.haptics != nil {
+            features.append(Feature(id: "rumble", title: "Vibration", symbol: "waveform",
+                detail: "The game's vibration reaches the controller. HD vibration, the speaker and the microphone stay on the device: iOS doesn't let apps use them."))
+        }
+        return ConnectedController(name: pad.vendorName ?? kindName, kindName: kindName, features: features)
+    }
+
+    static func support(_ feature: String, host: HostItem?) -> Support {
+        guard let host else { return .unknown }
+        if feature == "rumble" || host.server == "Rubylight" { return .supported }
+        let seen = (UserDefaults.standard.dictionary(forKey: "StarlightHostControllerFeatures")?[host.id] as? [String: Any])?[feature] as? Bool
+        switch seen {
+        case true?: return .supported
+        case false?: return .unsupported
+        default: return .unknown
         }
     }
 }

@@ -35,7 +35,12 @@
 -(id) initWithConfig:(StreamConfiguration*)streamConfig delegate:(id<ControllerSupportDelegate>)delegate;
 -(void) connectionEstablished;
 
--(void) initAutoOnScreenControlMode:(OnScreenControls*)osc;
+// Starlight: the on-screen controller (Off / Xbox / DualSense / Nintendo Switch, an OnScreenControlsLevel).
+// It hides while a physical controller is connected, and comes back in that controller's style when it's
+// disconnected. Pass nil to stop managing it (touchscreen mode, or Off).
+-(void) configureOnScreenControls:(OnScreenControls*)osc choice:(NSInteger)choice;
+// The ••• in the middle of the on-screen controller
+-(void) oscMenuTapped;
 -(void) cleanup;
 -(Controller*) getOscController;
 
@@ -56,6 +61,14 @@
 -(void) rumbleTriggers:(uint16_t)controllerNumber leftTrigger:(uint16_t)leftTrigger rightTrigger:(uint16_t)rightTrigger;
 -(void) setMotionEventState:(uint16_t)controllerNumber motionType:(uint8_t)motionType reportRateHz:(uint16_t)reportRateHz;
 -(void) setControllerLed:(uint16_t)controllerNumber r:(uint8_t)r g:(uint8_t)g b:(uint8_t)b;
+-(void) setAdaptiveTriggers:(uint16_t)controllerNumber eventFlags:(uint8_t)eventFlags typeLeft:(uint8_t)typeLeft left:(NSData*)left typeRight:(uint8_t)typeRight right:(NSData*)right;
+// Starlight: triggers go back to normal while the stream menu is open, and get the game's effect back after
+-(void) setAdaptiveTriggersSuspended:(BOOL)suspended;
+
+// "dualsense", "dualshock", "xbox", "switch" or "generic"
++(NSString*) kindForController:(GCController*)controller;
+// What a PC was seen doing with controllers ("touchpad", "motion", "lightbar", "adaptiveTriggers"), for Settings
++(void) noteHostControllerFeature:(NSString*)feature supported:(BOOL)supported host:(NSString*)hostUUID;
 
 +(int) getConnectedGamepadMask:(StreamConfiguration*)streamConfig;
 

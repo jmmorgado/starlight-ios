@@ -141,7 +141,18 @@
     __block TemporarySettings *tempSettings;
     
     [_managedObjectContext performBlockAndWait:^{
-        tempSettings = [[TemporarySettings alloc] initFromSettings:[self retrieveSettings]];
+        Settings* settings = [self retrieveSettings];
+        // Starlight 0.62: On-Screen Controls went from Off/Auto/Simple/Full to Off/Xbox/DualSense/Switch.
+        // Anything that was on becomes the Xbox controller, once.
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        if (![defaults boolForKey:@"StarlightOSCStylesMigrated"]) {
+            [defaults setBool:YES forKey:@"StarlightOSCStylesMigrated"];
+            if ([settings.onscreenControls integerValue] > 1) {
+                settings.onscreenControls = @1;
+                [self saveData];
+            }
+        }
+        tempSettings = [[TemporarySettings alloc] initFromSettings:settings];
     }];
     
     return tempSettings;

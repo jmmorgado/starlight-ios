@@ -78,16 +78,14 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     controllerSupportRef = controllerSupport;
     onScreenControls = [[OnScreenControls alloc] initWithView:self controllerSup:controllerSupport streamConfig:streamConfig];
     OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
-    if (settings.absoluteTouchMode) {
-        Log(LOG_I, @"On-screen controls disabled in absolute touch mode");
+    if (settings.absoluteTouchMode || level == OnScreenControlsLevelOff) {
+        Log(LOG_I, @"On-screen controller off");
         [onScreenControls setLevel:OnScreenControlsLevelOff];
-    }
-    else if (level == OnScreenControlsLevelAuto) {
-        [controllerSupport initAutoOnScreenControlMode:onScreenControls];
+        [controllerSupport configureOnScreenControls:nil choice:OnScreenControlsLevelOff];
     }
     else {
-        Log(LOG_I, @"Setting manual on-screen controls level: %d", (int)level);
-        [onScreenControls setLevel:level];
+        Log(LOG_I, @"On-screen controller style: %d", (int)level);
+        [controllerSupport configureOnScreenControls:onScreenControls choice:level];
     }
     
     // It would be nice to just use GCMouse on iOS 14+ and the older API on iOS 13
@@ -176,13 +174,12 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         touchHandler = absoluteTouch ? [[AbsoluteTouchHandler alloc] initWithView:self]
                                      : [[RelativeTouchHandler alloc] initWithView:self];
     }
-    if (!absoluteTouch && level == OnScreenControlsLevelAuto) {
-        [controllerSupportRef initAutoOnScreenControlMode:onScreenControls];
+    if (!absoluteTouch && level != OnScreenControlsLevelOff) {
+        [controllerSupportRef configureOnScreenControls:onScreenControls choice:level];
     }
     else {
-        // Stop the automatic mode from changing a level chosen by hand
-        [controllerSupportRef initAutoOnScreenControlMode:nil];
-        [onScreenControls setLevel:absoluteTouch ? OnScreenControlsLevelOff : level];
+        [controllerSupportRef configureOnScreenControls:nil choice:OnScreenControlsLevelOff];
+        [onScreenControls setLevel:OnScreenControlsLevelOff];
     }
 #endif
 }
@@ -190,6 +187,26 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 - (void) setOnScreenControlsSuppressed:(BOOL)suppressed {
 #if !TARGET_OS_TV
     [onScreenControls setSuppressed:suppressed];
+#endif
+}
+
+- (void) setOnScreenControlsFaded:(BOOL)faded {
+#if !TARGET_OS_TV
+    [onScreenControls setFaded:faded];
+#endif
+}
+
+- (void) setOnScreenControlsSwapABXY:(BOOL)swap {
+#if !TARGET_OS_TV
+    [onScreenControls setSwapABXY:swap];
+#endif
+}
+
+- (BOOL) onScreenControlsVisible {
+#if !TARGET_OS_TV
+    return [onScreenControls isVisible];
+#else
+    return NO;
 #endif
 }
 
@@ -645,6 +662,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
+#if !TARGET_OS_TV
+    [onScreenControls handleTouchCancelledEvent:touches];
+#endif
     [touchHandler touchesCancelled:touches withEvent:event];
     [self handleMouseButtonEvent:BUTTON_ACTION_RELEASE
                       forTouches:touches

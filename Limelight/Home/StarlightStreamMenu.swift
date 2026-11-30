@@ -12,10 +12,10 @@ import Security
 // MARK: - Stream menu (shown over a running stream)
 
 /// Liquid Glass menu over a running stream. It lives for the whole stream: closed, it is a small
-/// ••• glass button in the top-left corner (shown for a few seconds, then hidden); pulling from the
-/// left edge or dragging the button stretches it, and past a threshold it morphs into the menu panel
-/// (and back into the button when closed). Holding Start on a controller opens it too.
-/// The game is never dimmed. Works by touch and with the D-pad / left stick and the face buttons.
+/// Opened from the ••• in the middle of the on-screen controller, by a long press at the top centre of the
+/// screen, or by holding Start on a controller. The press and the hold stretch a ••• glass button at the
+/// top centre, which morphs into the menu panel (and back into the button when closed).
+/// While it's open the game is slightly blurred behind it. Works by touch and with the D-pad / left stick and the face buttons.
 @objc(StarlightStreamMenu)
 final class StarlightStreamMenu: NSObject {
     private let state: StreamMenuState
@@ -34,6 +34,11 @@ final class StarlightStreamMenu: NSObject {
     @objc func open() { state.open() }
 
     @objc func close() { state.close() }
+
+    /// Called when the menu opens (true) or closes (false), however that happened
+    @objc var onOpenChanged: ((Bool) -> Void)? {
+        didSet { state.onOpenChanged = onOpenChanged }
+    }
 
     /// Shows the ••• button for a few seconds (when the stream starts)
     @objc func flashButton() { state.flashButton(seconds: 4) }
@@ -281,16 +286,18 @@ final class StreamMenuState: ObservableObject {
 
     @Published private(set) var isOpen = false
     @Published private(set) var buttonVisible = false
-    /// How far the button is being pulled (points, from the left edge or the button itself)
+    /// How far the button is being pulled (points: by a long press, holding Start, or dragging the button)
     @Published private(set) var drag: CGFloat = 0
     private var hideWork: DispatchWorkItem?
     private var passedThreshold = false
+    var onOpenChanged: ((Bool) -> Void)?
     /// Pull this far (or flick) to open
     static let openDistance: CGFloat = 70
     private static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
 
     func open() {
         hideWork?.cancel()
+        let wasOpen = isOpen
         // Each opening starts on the main page
         page = .main
         confirmQuit = false
@@ -300,6 +307,7 @@ final class StreamMenuState: ObservableObject {
             isOpen = true
             drag = 0
         }
+        if !wasOpen { onOpenChanged?(true) }
     }
 
     func close() {
@@ -309,7 +317,8 @@ final class StreamMenuState: ObservableObject {
             isOpen = false
             buttonVisible = true
         }
-        scheduleHide(after: 2.5)
+        onOpenChanged?(false)
+        scheduleHide(after: 1.2)
     }
 
     func flashButton(seconds: Double) {
@@ -488,7 +497,7 @@ final class StreamMenuState: ObservableObject {
         return resolutions + [Resolution(label: "Custom", width: video.width, height: video.height)]
     }
     private static let codecNames = ["Automatic", "H.264", "HEVC", "AV1"]
-    private static let oscNames = ["Off", "Auto", "Simple", "Full"]
+    static let oscNames = ["Off", "Xbox", "DualSense", "Nintendo Switch"]
 
     var videoRows: [SettingRow] {
         let res = resolutionOptions.first { $0.width == video.width && $0.height == video.height }
@@ -664,15 +673,16 @@ struct StreamMenuView: View {
 
     var body: some View {
         StreamGlassContainer {
-            ZStack(alignment: .topLeading) {
+            ZStack(alignment: .top) {
                 if state.isOpen {
-                    // Tap outside the panel to go back to the game (the game stays undimmed)
-                    Color.clear
-                        .contentShape(Rectangle())
+                    // The game, slightly blurred behind the menu; tap it to go back to the game
+                    StreamMenuBackdrop()
                         .ignoresSafeArea()
+                        .contentShape(Rectangle())
                         .onTapGesture { state.onAction?("resume") }
                         .accessibilityLabel("Back to game")
                         .accessibilityAddTraits(.isButton)
+                        .transition(.opacity)
 
                     panel
                         .transition(Self.panelTransition)
@@ -681,7 +691,7 @@ struct StreamMenuView: View {
                         .transition(.opacity)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.focus)
     }
@@ -691,7 +701,7 @@ struct StreamMenuView: View {
         if #available(iOS 26.0, *) {
             return .opacity
         }
-        return .move(edge: .leading).combined(with: .opacity)
+        return .move(edge: .top).combined(with: .opacity)
     }
 
     // MARK: ••• button
@@ -711,7 +721,6 @@ struct StreamMenuView: View {
                     .onChanged { state.dragChanged($0.translation.width) }
                     .onEnded { state.dragEnded($0.translation.width, predicted: $0.predictedEndTranslation.width) }
             )
-            .padding(.leading, StreamMenuHostController.margin)
             .padding(.top, StreamMenuHostController.margin)
             .accessibilityLabel("Stream menu")
             .accessibilityAddTraits(.isButton)
@@ -937,7 +946,6 @@ struct StreamMenuView: View {
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .modifier(StreamMenuGlass(namespace: glassSpace))
         .padding(.vertical, 12)
-        .padding(.leading, 12)
     }
 
     @ViewBuilder
@@ -1132,11 +1140,12 @@ private final class StreamMenuPassthroughView: UIView {
             return super.hitTest(point, with: event)
         }
         guard state.buttonVisible else { return nil }
-        // The button's corner, with room for it to stretch and a forgiving margin
+        // The button at the top centre, with room for it to stretch and a forgiving margin
         let size = StreamMenuHostController.buttonSize
         let margin = StreamMenuHostController.margin
-        let area = CGRect(x: safeAreaInsets.left, y: safeAreaInsets.top,
-                          width: margin + size + 70 + 24, height: margin + size + 24)
+        let width = size + 70 + 48
+        let area = CGRect(x: bounds.midX - width / 2, y: safeAreaInsets.top,
+                          width: width, height: margin + size + 24)
         return area.contains(point) ? super.hitTest(point, with: event) : nil
     }
 }
@@ -1160,4 +1169,14 @@ private struct StreamMenuButtonStyle: ViewModifier {
             }
         }
     }
+}
+
+
+/// The game behind the open menu: a light native blur (glass on iOS 26)
+private struct StreamMenuBackdrop: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIVisualEffectView {
+        UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+    }
+
+    func updateUIView(_ uiView: UIVisualEffectView, context: Context) {}
 }

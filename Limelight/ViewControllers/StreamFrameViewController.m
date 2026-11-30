@@ -40,7 +40,7 @@
 @end
 
 #if !TARGET_OS_TV
-@interface StreamFrameViewController () <AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
+@interface StreamFrameViewController () <AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate, UIGestureRecognizerDelegate>
 @end
 #endif
 
@@ -84,7 +84,10 @@
     CGSize _keyboardSize;
     
 #if !TARGET_OS_TV
-    UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+    // Starlight: without the on-screen controller, a long press at the top centre opens the stream menu
+    UILongPressGestureRecognizer *_menuPressRecognizer;
+    CADisplayLink *_menuPressLink;
+    CFTimeInterval _menuPressStart;
     
     // Starlight: Picture in Picture (AVPictureInPictureController, iOS 15+)
     id _pipController;
@@ -231,12 +234,13 @@
     [self.view addGestureRecognizer:_playPauseTapGestureRecognizer];
 
 #else
-    _exitSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(edgeSwiped)];
-    _exitSwipeRecognizer.edges = UIRectEdgeLeft;
-    _exitSwipeRecognizer.delaysTouchesBegan = NO;
-    _exitSwipeRecognizer.delaysTouchesEnded = NO;
+    _menuPressRecognizer = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(topCenterPressed:)];
+    _menuPressRecognizer.minimumPressDuration = 0.2;
+    _menuPressRecognizer.allowableMovement = 24;
+    _menuPressRecognizer.delaysTouchesBegan = NO;
+    _menuPressRecognizer.delegate = self;
     
-    [self.view addGestureRecognizer:_exitSwipeRecognizer];
+    [self.view addGestureRecognizer:_menuPressRecognizer];
 #endif
     
     _tipLabel = [[UILabel alloc] init];
@@ -245,7 +249,7 @@
 #if TARGET_OS_TV
     [_tipLabel setText:@"Tip: Tap the Play/Pause button on the Apple TV Remote to disconnect from your PC"];
 #else
-    [_tipLabel setText:@"Tip: Swipe from the left edge or hold Start for the stream menu"];
+    [_tipLabel setText:@"Tip: Hold the top of the screen or hold Start for the stream menu"];
 #endif
     
     [_tipLabel sizeToFit];
@@ -479,6 +483,7 @@
     
     self.streamConfig.swapABXYButtons = _settings.swapABXYButtons;
     [_controllerSupport setSwapABXYButtons:_settings.swapABXYButtons];
+    [_streamView setOnScreenControlsSwapABXY:_settings.swapABXYButtons];
     [_streamView applyOnScreenControlsLevel:(OnScreenControlsLevel)[_settings.onscreenControls integerValue]
                               absoluteTouch:_settings.absoluteTouchMode];
     
@@ -819,38 +824,82 @@
 }
 
 - (void)edgeSwiped {
-#if !TARGET_OS_TV
-    // Starlight: the swipe pulls out the ••• button, which morphs into the stream menu past a threshold
-    if ([self streamMenuVisible]) {
-        return;
-    }
-    CGFloat translation = [_exitSwipeRecognizer translationInView:self.view].x;
-    switch (_exitSwipeRecognizer.state) {
-        case UIGestureRecognizerStateBegan:
-            [self prepareStreamMenuOn:self];
-            [_streamMenu dragChanged:translation];
-            break;
-        case UIGestureRecognizerStateChanged:
-            [_streamMenu dragChanged:translation];
-            break;
-        case UIGestureRecognizerStateEnded: {
-            CGFloat velocity = [_exitSwipeRecognizer velocityInView:self.view].x;
-            Log(LOG_I, @"User swiped from the edge (%.0f pt)", translation);
-            [_streamMenu dragEnded:translation predicted:translation + velocity * 0.25];
-            break;
-        }
-        case UIGestureRecognizerStateCancelled:
-        case UIGestureRecognizerStateFailed:
-            [_streamMenu dragEnded:0 predicted:0];
-            break;
-        default:
-            break;
-    }
-#else
+#if TARGET_OS_TV
     Log(LOG_I, @"User swiped to end stream");
     [self returnToMainFrame];
 #endif
 }
+
+#if !TARGET_OS_TV
+#pragma mark - Long press at the top centre (Starlight)
+
+// The middle of the top of the screen, where the menu's ••• stretches out from
+- (BOOL)pointInMenuPressZone:(CGPoint)point {
+    CGRect bounds = self.view.bounds;
+    CGFloat width = MAX(160, bounds.size.width * 0.3);
+    CGFloat top = self.view.safeAreaInsets.top;
+    return point.y <= top + 80 && fabs(point.x - CGRectGetMidX(bounds)) <= width / 2;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    if (gestureRecognizer != _menuPressRecognizer) {
+        return YES;
+    }
+    // With the on-screen controller, its ••• opens the menu; on a TV the menu is driven from the device's page
+    if (_externalWindow != nil || [self streamMenuVisible] || [_streamView onScreenControlsVisible]) {
+        return NO;
+    }
+    return [self pointInMenuPressZone:[touch locationInView:self.view]];
+}
+
+- (void)stopMenuPressLink {
+    [_menuPressLink invalidate];
+    _menuPressLink = nil;
+}
+
+- (void)topCenterPressed:(UILongPressGestureRecognizer*)recognizer {
+    switch (recognizer.state) {
+        case UIGestureRecognizerStateBegan:
+            if ([self streamMenuVisible]) {
+                return;
+            }
+            Log(LOG_I, @"Long press at the top of the screen");
+            _menuPressStart = CACurrentMediaTime();
+            [self stopMenuPressLink];
+            _menuPressLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(menuPressTick)];
+            [_menuPressLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+            [self streamMenuHoldProgress:0];
+            break;
+        case UIGestureRecognizerStateEnded:
+        case UIGestureRecognizerStateCancelled:
+        case UIGestureRecognizerStateFailed:
+            if (_menuPressLink != nil) {
+                // Let go before it opened: the ••• shrinks back
+                [self stopMenuPressLink];
+                [self streamMenuHoldCancelled];
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+// Same as holding Start: the ••• stretches as if pulled, then morphs into the menu
+- (void)menuPressTick {
+    if (self.view.window == nil) {
+        [self stopMenuPressLink];
+        return;
+    }
+    CGFloat progress = (CACurrentMediaTime() - _menuPressStart) / 0.55;
+    if (progress < 1) {
+        [self streamMenuHoldProgress:progress];
+        return;
+    }
+    [self stopMenuPressLink];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    [self showStreamMenu];
+}
+#endif
 
 #if !TARGET_OS_TV
 #pragma mark - Stream menu (Starlight)
@@ -1377,6 +1426,13 @@
     }
 }
 
+// Open: the game blurs behind the menu (in the menu itself), the on-screen controller fades away and
+// the DualSense's triggers go back to normal; closed, they all come back
+- (void)streamMenuOpenChanged:(BOOL)open {
+    [_streamView setOnScreenControlsFaded:open];
+    [_controllerSupport setAdaptiveTriggersSuspended:open];
+}
+
 - (BOOL)streamMenuVisible {
     return _streamMenu.isOpen;
 }
@@ -1400,6 +1456,9 @@
         };
         _streamMenu.onGuestAction = ^(NSString* action, NSString* guestId, NSString* permission) {
             [weakSelf guestAction:action guest:guestId permission:permission];
+        };
+        _streamMenu.onOpenChanged = ^(BOOL open) {
+            [weakSelf streamMenuOpenChanged:open];
         };
     }
     [_streamMenu setStatsVisible:(_statsUpdateTimer != nil)];
@@ -1560,10 +1619,9 @@
         [self->_controllerSupport connectionEstablished];
         
 #if !TARGET_OS_TV
-        // Starlight: show the ••• menu button for a few seconds so the menu is easy to find
+        // Starlight: the menu is ready behind the on-screen controller's ••• (or the long press at the top)
         if (self->_externalWindow == nil) {
             [self prepareStreamMenuOn:self];
-            [self->_streamMenu flashButton];
         }
 #endif
         
@@ -1778,6 +1836,12 @@
     Log(LOG_I, @"Set controller LED on gamepad %d: l%02x%02x%02x", controllerNumber, r, g, b);
     
     [_controllerSupport setControllerLed:controllerNumber r:r g:g b:b];
+}
+
+- (void) setAdaptiveTriggers:(uint16_t)controllerNumber eventFlags:(uint8_t)eventFlags typeLeft:(uint8_t)typeLeft left:(NSData*)left typeRight:(uint8_t)typeRight right:(NSData*)right {
+    Log(LOG_I, @"Set adaptive triggers on gamepad %d: flags %02x left %02x right %02x", controllerNumber, eventFlags, typeLeft, typeRight);
+    
+    [_controllerSupport setAdaptiveTriggers:controllerNumber eventFlags:eventFlags typeLeft:typeLeft left:left typeRight:typeRight right:right];
 }
 
 - (void)connectionStatusUpdate:(int)status {

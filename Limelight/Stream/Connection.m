@@ -371,6 +371,14 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     [_callbacks setControllerLed:controllerNumber r:r g:g b:b];
 }
 
+// Starlight: DualSense adaptive trigger effects requested by the game on the PC
+void ClSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags, uint8_t typeLeft, uint8_t typeRight, uint8_t *left, uint8_t *right)
+{
+    NSData* leftData = [NSData dataWithBytes:left length:DS_EFFECT_PAYLOAD_SIZE];
+    NSData* rightData = [NSData dataWithBytes:right length:DS_EFFECT_PAYLOAD_SIZE];
+    [_callbacks setAdaptiveTriggers:controllerNumber eventFlags:eventFlags typeLeft:typeLeft left:leftData typeRight:typeRight right:rightData];
+}
+
 -(void) terminateWithCompletion:(void (^)(void))completion
 {
     LiInterruptConnection();
@@ -502,6 +510,7 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _clCallbacks.rumbleTriggers = ClRumbleTriggers;
     _clCallbacks.setMotionEventState = ClSetMotionEventState;
     _clCallbacks.setControllerLED = ClSetControllerLED;
+    _clCallbacks.setAdaptiveTriggers = ClSetAdaptiveTriggers;
 
     return self;
 }

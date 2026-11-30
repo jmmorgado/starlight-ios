@@ -44,6 +44,11 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 #define EMULATING_SPECIAL    0x2
     
     bool _oscEnabled;
+    // Starlight: the on-screen controller chosen in Settings, and the style it shows now
+    NSInteger _oscChoice;
+    NSInteger _oscStyle;
+    BOOL _adaptiveSuspended;
+    NSString* _hostUUID;
     char _controllerNumbers;
     bool _multiController;
     bool _swapABXYButtons;
@@ -87,6 +92,9 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 
 - (void) setMotionEventState:(uint16_t)controllerNumber motionType:(uint8_t)motionType reportRateHz:(uint16_t)reportRateHz
 {
+    if (reportRateHz) {
+        [ControllerSupport noteHostControllerFeature:@"motion" supported:YES host:_hostUUID];
+    }
     if (@available(iOS 14.0, tvOS 14.0, *)) {
         Controller* controller = [_controllers objectForKey:[NSNumber numberWithInteger:controllerNumber]];
         if (controller == nil) {
@@ -174,6 +182,7 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 }
 
 -(void) setControllerLed:(uint16_t)controllerNumber r:(uint8_t)r g:(uint8_t)g b:(uint8_t)b {
+    [ControllerSupport noteHostControllerFeature:@"lightbar" supported:YES host:_hostUUID];
     if (@available(iOS 14.0, tvOS 14.0, *)) {
         Controller* controller = [_controllers objectForKey:[NSNumber numberWithInteger:controllerNumber]];
         if (controller == nil) {
@@ -188,6 +197,297 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
         
         controller.gamepad.light.color = [[GCColor alloc] initWithRed:(r / 255.0f) green:(g / 255.0f) blue:(b / 255.0f)];
     }
+}
+
+#pragma mark - DualSense adaptive triggers (Starlight)
+
+// The PC sends the effect the game asked for in the DualSense's own format: an effect type and its
+// 10 parameter bytes. Apple's API offers feedback, weapon and vibration modes (positional ones on
+// iOS 15.4+), so each DualSense effect is played with the closest of those.
+
+static float ATClamp(float value) {
+    return value < 0 ? 0 : (value > 1 ? 1 : value);
+}
+
+static uint16_t ATZones16(const uint8_t* p) {
+    return (uint16_t)(p[0] | (p[1] << 8));
+}
+
+static uint32_t ATZones32(const uint8_t* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+// First and last zone (0…9) set in a bit field, as 0…1 positions
+static BOOL ATZoneRange(uint16_t zones, float* start, float* end) {
+    int first = -1, last = -1;
+    for (int i = 0; i < 10; i++) {
+        if (zones & (1 << i)) {
+            if (first < 0) first = i;
+            last = i;
+        }
+    }
+    if (first < 0) {
+        return NO;
+    }
+    *start = first / 9.0f;
+    *end = last / 9.0f;
+    return YES;
+}
+
+API_AVAILABLE(ios(14.5), tvos(14.5))
+static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSData* data) {
+    if (data.length < DS_EFFECT_PAYLOAD_SIZE) {
+        [trigger setModeOff];
+        return;
+    }
+    const uint8_t* p = data.bytes;
+    
+    switch (type) {
+        case 0x01: // Simple feedback (resistance from a position): position, strength (0-255)
+            if (p[1] == 0) {
+                [trigger setModeOff];
+            }
+            else {
+                [trigger setModeFeedbackWithStartPosition:ATClamp(p[0] / 255.0f) resistiveStrength:ATClamp(p[1] / 255.0f)];
+            }
+            break;
+            
+        case 0x02: // Simple weapon (a section that gives way): start, end, strength (0-255)
+        case 0x12: { // Limited weapon: start, end, strength (0-10)
+            float strength = type == 0x02 ? p[2] / 255.0f : p[2] / 10.0f;
+            float start = ATClamp(p[0] / 255.0f);
+            float end = ATClamp(p[1] / 255.0f);
+            if (strength <= 0 || end <= start) {
+                [trigger setModeOff];
+            }
+            else {
+                [trigger setModeWeaponWithStartPosition:start endPosition:end resistiveStrength:ATClamp(strength)];
+            }
+            break;
+        }
+            
+        case 0x06: // Simple vibration: frequency, amplitude, position
+            if (p[1] == 0 || p[0] == 0) {
+                [trigger setModeOff];
+            }
+            else {
+                [trigger setModeVibrationWithStartPosition:ATClamp(p[2] / 255.0f) amplitude:ATClamp(p[1] / 255.0f) frequency:ATClamp(p[0] / 255.0f)];
+            }
+            break;
+            
+        case 0x11: // Limited feedback: position, strength (0-10)
+            if (p[1] == 0) {
+                [trigger setModeOff];
+            }
+            else {
+                [trigger setModeFeedbackWithStartPosition:ATClamp(p[0] / 255.0f) resistiveStrength:ATClamp(p[1] / 10.0f)];
+            }
+            break;
+            
+        case 0x21: { // Feedback: active zones (16 bits), 3-bit strength per zone (32 bits)
+            uint16_t active = ATZones16(p);
+            uint32_t strengths = ATZones32(p + 2);
+            if (active == 0) {
+                [trigger setModeOff];
+                break;
+            }
+            if (@available(iOS 15.4, tvOS 15.4, *)) {
+                GCDualSenseAdaptiveTriggerPositionalResistiveStrengths values = {{0}};
+                for (int i = 0; i < 10; i++) {
+                    if (active & (1 << i)) {
+                        values.values[i] = (((strengths >> (3 * i)) & 7) + 1) / 8.0f;
+                    }
+                }
+                [trigger setModeFeedbackWithResistiveStrengths:values];
+            }
+            else {
+                for (int i = 0; i < 10; i++) {
+                    if (active & (1 << i)) {
+                        [trigger setModeFeedbackWithStartPosition:i / 9.0f resistiveStrength:(((strengths >> (3 * i)) & 7) + 1) / 8.0f];
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+            
+        case 0x22: // Bow: start/end zones, strength (3 bits) | snap force (3 bits)
+        case 0x25: { // Weapon: start/end zones, strength - 1
+            float start, end;
+            if (!ATZoneRange(ATZones16(p), &start, &end) || end <= start) {
+                [trigger setModeOff];
+                break;
+            }
+            float strength = ((p[2] & 7) + 1) / 8.0f;
+            [trigger setModeWeaponWithStartPosition:start endPosition:end resistiveStrength:strength];
+            break;
+        }
+            
+        case 0x23: // Galloping: start/end zones, feet, frequency
+        case 0x27: { // Machine: start/end zones, amplitudes A/B, frequency, period
+            float start, end;
+            if (!ATZoneRange(ATZones16(p), &start, &end) || p[3] == 0) {
+                [trigger setModeOff];
+                break;
+            }
+            float amplitude = type == 0x27 ? MAX(p[2] & 7, (p[2] >> 3) & 7) / 7.0f : 0.6f;
+            if (amplitude <= 0) {
+                [trigger setModeOff];
+                break;
+            }
+            [trigger setModeVibrationWithStartPosition:start amplitude:ATClamp(amplitude) frequency:ATClamp(p[3] / 255.0f)];
+            break;
+        }
+            
+        case 0x26: { // Vibration: active zones, 3-bit amplitude per zone, frequency at byte 8
+            uint16_t active = ATZones16(p);
+            uint32_t amplitudes = ATZones32(p + 2);
+            float frequency = ATClamp(p[8] / 255.0f);
+            if (active == 0 || p[8] == 0) {
+                [trigger setModeOff];
+                break;
+            }
+            if (@available(iOS 15.4, tvOS 15.4, *)) {
+                GCDualSenseAdaptiveTriggerPositionalAmplitudes values = {{0}};
+                for (int i = 0; i < 10; i++) {
+                    if (active & (1 << i)) {
+                        values.values[i] = (((amplitudes >> (3 * i)) & 7) + 1) / 8.0f;
+                    }
+                }
+                [trigger setModeVibrationWithAmplitudes:values frequency:frequency];
+            }
+            else {
+                for (int i = 0; i < 10; i++) {
+                    if (active & (1 << i)) {
+                        [trigger setModeVibrationWithStartPosition:i / 9.0f amplitude:(((amplitudes >> (3 * i)) & 7) + 1) / 8.0f frequency:frequency];
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+            
+        case 0x00:
+        case 0x05: // Off
+        default:
+            [trigger setModeOff];
+            break;
+    }
+}
+
+// Plays the game's effects on a DualSense (or turns them off), on the main thread
+-(void) applyAdaptiveTriggers:(Controller*)controller off:(BOOL)off
+{
+    if (@available(iOS 14.5, tvOS 14.5, *)) {
+        GCExtendedGamepad* gamepad = controller.gamepad.extendedGamepad;
+        if (![gamepad isKindOfClass:[GCDualSenseGamepad class]]) {
+            return;
+        }
+        GCDualSenseGamepad* dualSense = (GCDualSenseGamepad*)gamepad;
+        if (off || controller.adaptiveLeft == nil) {
+            [dualSense.leftTrigger setModeOff];
+        }
+        else {
+            ATApplyEffect(dualSense.leftTrigger, controller.adaptiveTypeLeft, controller.adaptiveLeft);
+        }
+        if (off || controller.adaptiveRight == nil) {
+            [dualSense.rightTrigger setModeOff];
+        }
+        else {
+            ATApplyEffect(dualSense.rightTrigger, controller.adaptiveTypeRight, controller.adaptiveRight);
+        }
+    }
+}
+
+-(void) setAdaptiveTriggers:(uint16_t)controllerNumber eventFlags:(uint8_t)eventFlags typeLeft:(uint8_t)typeLeft left:(NSData*)left typeRight:(uint8_t)typeRight right:(NSData*)right
+{
+    [ControllerSupport noteHostControllerFeature:@"adaptiveTriggers" supported:YES host:_hostUUID];
+    
+    dispatch_async(dispatch_get_main_queue(), ^{
+        Controller* controller = [self->_controllers objectForKey:[NSNumber numberWithInteger:controllerNumber]];
+        if (controller == nil) {
+            return;
+        }
+        // No trigger named: both are meant
+        BOOL both = (eventFlags & (DS_EFFECT_LEFT_TRIGGER | DS_EFFECT_RIGHT_TRIGGER)) == 0;
+        if (both || (eventFlags & DS_EFFECT_LEFT_TRIGGER)) {
+            controller.adaptiveTypeLeft = typeLeft;
+            controller.adaptiveLeft = left;
+        }
+        if (both || (eventFlags & DS_EFFECT_RIGHT_TRIGGER)) {
+            controller.adaptiveTypeRight = typeRight;
+            controller.adaptiveRight = right;
+        }
+        [self applyAdaptiveTriggers:controller off:self->_adaptiveSuspended];
+    });
+}
+
+-(void) setAdaptiveTriggersSuspended:(BOOL)suspended
+{
+    if (_adaptiveSuspended == suspended) {
+        return;
+    }
+    _adaptiveSuspended = suspended;
+    for (Controller* controller in [_controllers allValues]) {
+        [self applyAdaptiveTriggers:controller off:suspended];
+    }
+}
+
+// Triggers back to normal (stream over, or the controller is going away)
+-(void) resetAdaptiveTriggers:(Controller*)controller
+{
+    [self applyAdaptiveTriggers:controller off:YES];
+    controller.adaptiveLeft = nil;
+    controller.adaptiveRight = nil;
+}
+
+#pragma mark - Controller kinds and what PCs support (Starlight)
+
++(NSString*) kindForController:(GCController*)controller
+{
+    if (@available(iOS 14.5, tvOS 14.5, *)) {
+        if ([controller.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]]) {
+            return @"dualsense";
+        }
+    }
+    if ([controller.extendedGamepad isKindOfClass:[GCDualShockGamepad class]]) {
+        return @"dualshock";
+    }
+    if ([controller.extendedGamepad isKindOfClass:[GCXboxGamepad class]]) {
+        return @"xbox";
+    }
+    NSString* names = [NSString stringWithFormat:@"%@ %@", controller.productCategory ?: @"", controller.vendorName ?: @""].lowercaseString;
+    if ([names containsString:@"switch"] || [names containsString:@"joy-con"] || [names containsString:@"nintendo"] || [names containsString:@"pro controller"]) {
+        return @"switch";
+    }
+    if ([names containsString:@"dualsense"]) {
+        return @"dualsense";
+    }
+    if ([names containsString:@"dualshock"]) {
+        return @"dualshock";
+    }
+    if ([names containsString:@"xbox"]) {
+        return @"xbox";
+    }
+    return @"generic";
+}
+
++(void) noteHostControllerFeature:(NSString*)feature supported:(BOOL)supported host:(NSString*)hostUUID
+{
+    if (hostUUID.length == 0 || feature.length == 0) {
+        return;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        NSMutableDictionary* all = [[defaults dictionaryForKey:@"StarlightHostControllerFeatures"] mutableCopy] ?: [NSMutableDictionary dictionary];
+        NSMutableDictionary* host = [all[hostUUID] mutableCopy] ?: [NSMutableDictionary dictionary];
+        if ([host[feature] isEqual:@(supported)]) {
+            return;
+        }
+        host[feature] = @(supported);
+        all[hostUUID] = host;
+        [defaults setObject:all forKey:@"StarlightHostControllerFeatures"];
+    });
 }
 
 -(void) updateLeftStick:(Controller*)controller x:(short)x y:(short)y
@@ -817,6 +1117,20 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
                 }
             }
             
+            // Starlight: Nintendo controllers (Switch Pro, Joy-Con) are announced as such
+            if (type == LI_CTYPE_UNKNOWN) {
+                NSString* kind = [ControllerSupport kindForController:controller];
+                if ([kind isEqualToString:@"switch"]) {
+                    type = LI_CTYPE_NINTENDO;
+                }
+                else if ([kind isEqualToString:@"dualsense"] || [kind isEqualToString:@"dualshock"]) {
+                    type = LI_CTYPE_PS;
+                }
+                else if ([kind isEqualToString:@"xbox"]) {
+                    type = LI_CTYPE_XBOX;
+                }
+            }
+            
             // Detect supported haptics localities
             if (controller.haptics) {
                 if ([controller.haptics.supportedLocalities containsObject:GCHapticsLocalityHandles]) {
@@ -850,12 +1164,24 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
         else {
             // This is a virtual controller corresponding to our OSC
 
-            // TODO: Support various layouts and button labels on the OSC
-            type = LI_CTYPE_XBOX;
+            // Starlight: announced as the controller it's drawn as
             capabilities = 0;
             supportedButtonFlags =
                 PLAY_FLAG | BACK_FLAG | UP_FLAG | DOWN_FLAG | LEFT_FLAG | RIGHT_FLAG |
                 LB_FLAG | RB_FLAG | LS_CLK_FLAG | RS_CLK_FLAG | A_FLAG | B_FLAG | X_FLAG | Y_FLAG;
+            switch (_oscStyle) {
+                case OnScreenControlsLevelDualSense:
+                    type = LI_CTYPE_PS;
+                    supportedButtonFlags |= TOUCHPAD_FLAG;
+                    break;
+                case OnScreenControlsLevelSwitch:
+                    type = LI_CTYPE_NINTENDO;
+                    supportedButtonFlags |= MISC_FLAG;
+                    break;
+                default:
+                    type = LI_CTYPE_XBOX;
+                    break;
+            }
         }
     }
 
@@ -1157,59 +1483,91 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 #endif
 }
 
+// Starlight: the on-screen controller shows in the style chosen in Settings, and hides while a physical
+// controller is connected. When that controller is disconnected it comes back in that controller's style.
+-(BOOL) physicalGamepadConnected
+{
+    for (GCController* controller in [GCController controllers]) {
+        if ([ControllerSupport isSupportedGamepad:controller]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 -(void) updateAutoOnScreenControlMode
 {
-    // Auto on-screen control support may not be enabled
     if (_osc == NULL) {
         return;
     }
     
-    OnScreenControlsLevel level = OnScreenControlsLevelFull;
-    
-    // We currently stop after the first controller we find.
-    // Maybe we'll want to change that logic later.
-    for (int i = 0; i < [[GCController controllers] count]; i++) {
-        GCController *controller = [GCController controllers][i];
-        
-        if (controller != NULL) {
-            if (controller.extendedGamepad != NULL) {
-                level = OnScreenControlsLevelAutoGCExtendedGamepad;
-                if (@available(iOS 12.1, tvOS 12.1, *)) {
-                    if (controller.extendedGamepad.leftThumbstickButton != nil &&
-                        controller.extendedGamepad.rightThumbstickButton != nil) {
-                        level = OnScreenControlsLevelAutoGCExtendedGamepadWithStickButtons;
-                        if (@available(iOS 13.0, tvOS 13.0, *)) {
-                            if (controller.extendedGamepad.buttonOptions != nil) {
-                                // Has L3/R3 and Select, so we can show nothing :)
-                                level = OnScreenControlsLevelOff;
-                            }
-                        }
-                    }
-                }
-                break;
-            }
-        }
+    if (_oscChoice == OnScreenControlsLevelOff || [self physicalGamepadConnected]) {
+        [_osc setLevel:OnScreenControlsLevelOff];
     }
-    
-    // If we didn't find a gamepad present and we have a keyboard or mouse, turn
-    // the on-screen controls off to get the overlays out of the way.
-    if (level == OnScreenControlsLevelFull && [ControllerSupport hasKeyboardOrMouse]) {
-        level = OnScreenControlsLevelOff;
-        
-        // Ensure the virtual gamepad disappears to avoid confusing some games.
-        // If the mouse and keyboard disconnect later, it will reappear when the
-        // first OSC input is received.
-        LiSendMultiControllerEvent(0, 0, 0, 0, 0, 0, 0, 0, 0);
+    else {
+        [_osc setLevel:_oscStyle];
     }
-    
-    [_osc setLevel:level];
 }
 
--(void) initAutoOnScreenControlMode:(OnScreenControls*)osc
+// The PC should see the on-screen controller as the new style: take the old one away, and announce
+// the new one with its next input
+-(void) resetOscArrival
 {
+    if (!_oscController.reportedArrival) {
+        return;
+    }
+    _oscController.reportedArrival = NO;
+    if ([_controllers objectForKey:@0] == nil) {
+        uint16_t mask = [self getActiveGamepadMask] & ~1;
+        LiSendMultiControllerEvent(0, mask, 0, 0, 0, 0, 0, 0, 0);
+    }
+}
+
+-(void) setOscStyle:(NSInteger)style
+{
+    if (style == OnScreenControlsLevelOff || style == _oscStyle) {
+        return;
+    }
+    _oscStyle = style;
+    [self resetOscArrival];
+}
+
++(NSInteger) oscStyleForKind:(NSString*)kind
+{
+    if ([kind isEqualToString:@"dualsense"] || [kind isEqualToString:@"dualshock"]) {
+        return OnScreenControlsLevelDualSense;
+    }
+    if ([kind isEqualToString:@"switch"]) {
+        return OnScreenControlsLevelSwitch;
+    }
+    if ([kind isEqualToString:@"xbox"]) {
+        return OnScreenControlsLevelXbox;
+    }
+    return OnScreenControlsLevelOff;
+}
+
+-(void) configureOnScreenControls:(OnScreenControls*)osc choice:(NSInteger)choice
+{
+    if (choice < OnScreenControlsLevelOff || choice > OnScreenControlsLevelSwitch) {
+        choice = OnScreenControlsLevelXbox;
+    }
+    BOOL choiceChanged = choice != _oscChoice;
     _osc = osc;
-    
+    _oscChoice = osc != nil ? choice : OnScreenControlsLevelOff;
+    _oscEnabled = _oscChoice != OnScreenControlsLevelOff;
+    if (choiceChanged && _oscChoice != OnScreenControlsLevelOff) {
+        [self setOscStyle:_oscChoice];
+    }
     [self updateAutoOnScreenControlMode];
+}
+
+-(void) oscMenuTapped
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([self->_delegate respondsToSelector:@selector(streamMenuRequested)]) {
+            [self->_delegate streamMenuRequested];
+        }
+    });
 }
 
 -(Controller*) assignController:(GCController*)controller {
@@ -1303,10 +1661,9 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     TemporarySettings* settings = [dataMan getSettings];
     OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
     
-    // Even if no gamepads are present, we will always count one if OSC is enabled,
-    // or it's set to auto and no keyboard or mouse is present. Absolute touch mode
-    // disables the OSC.
-    if (level != OnScreenControlsLevelOff && (![ControllerSupport hasKeyboardOrMouse] || level != OnScreenControlsLevelAuto) && !settings.absoluteTouchMode) {
+    // Even if no gamepads are present, we will always count one if the on-screen controller is on.
+    // Touchscreen mode turns it off.
+    if (level != OnScreenControlsLevelOff && !settings.absoluteTouchMode) {
         mask |= 0x1;
     }
     
@@ -1333,7 +1690,14 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     _oscController.playerIndex = 0;
 
     DataManager* dataMan = [[DataManager alloc] init];
-    _oscEnabled = (OnScreenControlsLevel)[[dataMan getSettings].onscreenControls integerValue] != OnScreenControlsLevelOff;
+    TemporarySettings* oscSettings = [dataMan getSettings];
+    _oscChoice = [oscSettings.onscreenControls integerValue];
+    if (_oscChoice < OnScreenControlsLevelOff || _oscChoice > OnScreenControlsLevelSwitch || oscSettings.absoluteTouchMode) {
+        _oscChoice = OnScreenControlsLevelOff;
+    }
+    _oscStyle = _oscChoice != OnScreenControlsLevelOff ? _oscChoice : OnScreenControlsLevelXbox;
+    _oscEnabled = _oscChoice != OnScreenControlsLevelOff;
+    _hostUUID = streamConfig.hostUUID;
     
     Log(LOG_I, @"Number of supported controllers connected: %d", [ControllerSupport getGamepadCount]);
     Log(LOG_I, @"Multi-controller: %d", _multiController);
@@ -1369,6 +1733,13 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
             // Register callbacks on the new controller
             [self registerControllerCallbacks:controller];
             
+            // Starlight: player 1 was the on-screen controller on the PC: take it away so this one is
+            // announced as what it is
+            if (limeController.playerIndex == 0 && self->_oscController.reportedArrival) {
+                self->_oscController.reportedArrival = NO;
+                LiSendMultiControllerEvent(0, [self getActiveGamepadMask] & ~1, 0, 0, 0, 0, 0, 0, 0);
+            }
+            
             // Report the controller arrival to the host if we're connected
             [self reportControllerArrival:limeController];
             
@@ -1395,6 +1766,9 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
         
         Controller* limeController = [self->_controllers objectForKey:[NSNumber numberWithInteger:controller.playerIndex]];
         if (limeController) {
+            // Starlight: triggers back to normal
+            [self resetAdaptiveTriggers:limeController];
+            
             // Stop haptics on this controller
             [self cleanupControllerHaptics:limeController];
             
@@ -1413,6 +1787,19 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
             // Inform the server of the updated active gamepads before removing this controller
             [self updateFinished:limeController];
             [self->_controllers removeObjectForKey:[NSNumber numberWithInteger:controller.playerIndex]];
+            
+            // Starlight: the on-screen controller comes back looking like the controller that just left
+            // (announced to the PC as such with its first input)
+            if (self->_oscEnabled && ![self physicalGamepadConnected]) {
+                NSInteger style = [ControllerSupport oscStyleForKind:[ControllerSupport kindForController:controller]];
+                if (style != OnScreenControlsLevelOff) {
+                    self->_oscStyle = style;
+                }
+                if (controller.playerIndex == 0 || !self->_multiController) {
+                    self->_oscController.reportedArrival = NO;
+                    LiSendMultiControllerEvent(0, [self getActiveGamepadMask] & ~1, 0, 0, 0, 0, 0, 0, 0);
+                }
+            }
             
             // Re-evaluate the on-screen control mode
             [self updateAutoOnScreenControlMode];
@@ -1482,6 +1869,11 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 
 -(void) connectionEstablished
 {
+    // Starlight: remember whether this PC takes the controller's touchpad (for Settings)
+    [ControllerSupport noteHostControllerFeature:@"touchpad"
+                                       supported:(LiGetHostFeatureFlags() & LI_FF_CONTROLLER_TOUCH_EVENTS) != 0
+                                            host:_hostUUID];
+
     for (Controller* controller in [_controllers allValues]) {
         // Report the controller arrival to the host if we haven't done so yet
         [self reportControllerArrival:controller];
@@ -1507,6 +1899,7 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     _controllerNumbers = 0;
     
     for (Controller* controller in [_controllers allValues]) {
+        [self resetAdaptiveTriggers:controller];
         [self cleanupControllerHaptics:controller];
         [self cleanupControllerMotion:controller];
         [self cleanupControllerBattery:controller];

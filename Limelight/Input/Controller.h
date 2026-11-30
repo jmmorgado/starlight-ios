@@ -62,6 +62,12 @@ typedef struct {
 @property (nonatomic)                   GCDeviceBatteryState lastBatteryState;
 @property (nonatomic)                   float lastBatteryLevel;
 
+// Starlight: the DualSense adaptive trigger effects the game asked for (kept so they can come back after the menu)
+@property (nonatomic)                   uint8_t adaptiveTypeLeft;
+@property (nonatomic)                   uint8_t adaptiveTypeRight;
+@property (nonatomic, nullable)         NSData* adaptiveLeft;
+@property (nonatomic, nullable)         NSData* adaptiveRight;
+
 @property (nonatomic)                   BOOL reportedArrival;
 @property (nonatomic)                   Controller* _Nullable mergedWithController;
 
