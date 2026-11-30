@@ -88,6 +88,9 @@
     UILongPressGestureRecognizer *_menuPressRecognizer;
     CADisplayLink *_menuPressLink;
     CFTimeInterval _menuPressStart;
+    // Where the on-screen controller wants the menu's ••• ball (in the stream view)
+    BOOL _menuAnchorShown;
+    CGPoint _menuAnchor;
     
     // Starlight: Picture in Picture (AVPictureInPictureController, iOS 15+)
     id _pipController;
@@ -214,6 +217,12 @@
     
     _streamView = [[StreamView alloc] initWithFrame:self.view.frame];
     [_streamView setupStreamView:_controllerSupport interactionDelegate:self config:self.streamConfig];
+#if !TARGET_OS_TV
+    __weak StreamFrameViewController* weakSelfForAnchor = self;
+    [_streamView setOnScreenMenuAnchorChanged:^(BOOL shown, CGPoint center) {
+        [weakSelfForAnchor onScreenMenuAnchorChanged:shown center:center];
+    }];
+#endif
     
 #if TARGET_OS_TV
     if (!_menuTapGestureRecognizer || !_menuDoubleTapGestureRecognizer || !_playPauseTapGestureRecognizer) {
@@ -1481,6 +1490,29 @@
     }
     else {
         [host.view bringSubviewToFront:menuVC.view];
+    }
+    [self applyMenuAnchor];
+}
+
+// With the on-screen controller, the menu's ••• ball is the button in the middle of its centre row: always
+// shown there, it opens into the menu and the menu closes back into it
+- (void)onScreenMenuAnchorChanged:(BOOL)shown center:(CGPoint)center {
+    _menuAnchorShown = shown;
+    _menuAnchor = center;
+    [self applyMenuAnchor];
+}
+
+- (void)applyMenuAnchor {
+    if (_streamMenu == nil) {
+        return;
+    }
+    UIViewController* menuVC = _streamMenu.viewController;
+    if (_menuAnchorShown && _externalWindow == nil && menuVC.parentViewController == self) {
+        CGPoint point = [_streamView convertPoint:_menuAnchor toView:menuVC.view];
+        [_streamMenu pinButtonAt:point];
+    }
+    else {
+        [_streamMenu unpinButton];
     }
 }
 

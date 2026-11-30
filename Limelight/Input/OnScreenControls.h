@@ -40,5 +40,10 @@ typedef NS_ENUM(NSInteger, OnScreenControlsLevel) {
 - (BOOL) isVisible;
 - (void) setSwapABXY:(BOOL)swap;
 - (void) show;
+// StreamView's size changed
+- (void) viewLayoutChanged;
+// Where the stream menu's ••• ball goes (the middle of the controller's centre row), in the view's coordinates;
+// shown NO when the controller isn't on screen. Called with the current state when set.
+@property (nonatomic, copy) void (^onMenuAnchorChanged)(BOOL shown, CGPoint center);
 
 @end

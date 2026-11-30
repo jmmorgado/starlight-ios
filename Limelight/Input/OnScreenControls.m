@@ -76,6 +76,9 @@ typedef NS_ENUM(NSInteger, OSCShape) {
 
     NSMutableArray<OSCElement*>* _elements;
     NSMutableSet<UITouch*>* _deadTouches;
+    
+    BOOL _reportedAnchorShown;
+    CGPoint _reportedAnchor;
 }
 
 static const CFTimeInterval STICK_DOUBLE_TAP = 0.3;
@@ -156,10 +159,44 @@ static const float STICK_DEAD_ZONE = 0.08f;
     return [self shown] && !_faded;
 }
 
+- (void) setOnMenuAnchorChanged:(void (^)(BOOL, CGPoint))onMenuAnchorChanged {
+    _onMenuAnchorChanged = [onMenuAnchorChanged copy];
+    _reportedAnchorShown = NO;
+    _reportedAnchor = CGPointZero;
+    if (onMenuAnchorChanged != nil) {
+        onMenuAnchorChanged(NO, CGPointZero);
+    }
+    [self reportMenuAnchor];
+}
+
+// Where the menu's ball sits: the middle of the centre row, while the controller is shown (also while it's
+// faded behind the open menu, so the menu closes back into it)
+- (void) reportMenuAnchor {
+    BOOL shown = NO;
+    CGPoint center = CGPointZero;
+    if ([self shown]) {
+        for (OSCElement* element in _elements) {
+            if (element.kind == OSCKindMenu && !CGRectIsEmpty(element.frame)) {
+                shown = YES;
+                center = CGPointMake(CGRectGetMidX(element.frame), CGRectGetMidY(element.frame));
+            }
+        }
+    }
+    if (shown == _reportedAnchorShown && CGPointEqualToPoint(center, _reportedAnchor)) {
+        return;
+    }
+    _reportedAnchorShown = shown;
+    _reportedAnchor = center;
+    if (_onMenuAnchorChanged != nil) {
+        _onMenuAnchorChanged(shown, center);
+    }
+}
+
 - (void) updateControls {
     if (![self shown]) {
         [self releaseAll];
         _container.hidden = YES;
+        [self reportMenuAnchor];
         return;
     }
     if (_container.superview != _view) {
@@ -176,6 +213,14 @@ static const float STICK_DEAD_ZONE = 0.08f;
     [self layoutIfNeeded];
     _container.hidden = NO;
     _container.alpha = _faded ? 0 : 1;
+    [self reportMenuAnchor];
+}
+
+- (void) viewLayoutChanged {
+    if ([self shown]) {
+        [self layoutIfNeeded];
+        [self reportMenuAnchor];
+    }
 }
 
 #pragma mark - Building
@@ -243,8 +288,9 @@ static const float STICK_DEAD_ZONE = 0.08f;
             [self addKind:OSCKindButton flag:PLAY_FLAG shape:OSCShapeCircle frame:CGRectMake(643.2, 34, 44, 44) label:nil symbol:@"line.3.horizontal"];
         }
 
-        [self addKind:OSCKindLeftStick flag:LS_CLK_FLAG shape:OSCShapeCircle frame:CGRectMake(66, 516, 168, 168) label:nil symbol:nil];
-        [self addKind:OSCKindDpad flag:0 shape:OSCShapeRounded frame:CGRectMake(718, 596, 144, 144) label:nil symbol:nil];
+        // Left: stick level with the face buttons, D-pad below it level with the right stick (mirroring it)
+        [self addKind:OSCKindLeftStick flag:LS_CLK_FLAG shape:OSCShapeCircle frame:CGRectMake(66, 356, 168, 168) label:nil symbol:nil];
+        [self addKind:OSCKindDpad flag:0 shape:OSCShapeRounded frame:CGRectMake(132, 600, 144, 144) label:nil symbol:nil];
         [self addKind:OSCKindRightStick flag:RS_CLK_FLAG shape:OSCShapeCircle frame:CGRectMake(914, 596, 152, 152) label:nil symbol:nil];
 
         CGRect top = CGRectMake(1028, 338, 64, 64), left = CGRectMake(958, 408, 64, 64);
@@ -275,8 +321,9 @@ static const float STICK_DEAD_ZONE = 0.08f;
             [self addKind:OSCKindButton flag:PLAY_FLAG shape:OSCShapeCircle frame:CGRectMake(472.7, 26, 34, 34) label:nil symbol:@"line.3.horizontal"];
         }
 
-        [self addKind:OSCKindLeftStick flag:LS_CLK_FLAG shape:OSCShapeCircle frame:CGRectMake(70, 224, 116, 116) label:nil symbol:nil];
-        [self addKind:OSCKindDpad flag:0 shape:OSCShapeRounded frame:CGRectMake(416, 264, 104, 104) label:nil symbol:nil];
+        // Left: stick level with the face buttons, D-pad below it level with the right stick (mirroring it)
+        [self addKind:OSCKindLeftStick flag:LS_CLK_FLAG shape:OSCShapeCircle frame:CGRectMake(70, 154, 116, 116) label:nil symbol:nil];
+        [self addKind:OSCKindDpad flag:0 shape:OSCShapeRounded frame:CGRectMake(192, 264, 104, 104) label:nil symbol:nil];
         [self addKind:OSCKindRightStick flag:RS_CLK_FLAG shape:OSCShapeCircle frame:CGRectMake(578, 264, 104, 104) label:nil symbol:nil];
 
         CGRect top = CGRectMake(745, 139, 46, 46), left = CGRectMake(695, 189, 46, 46);
@@ -313,7 +360,7 @@ static const float STICK_DEAD_ZONE = 0.08f;
 static UIView* OSCMakeGlass(void) {
     UIVisualEffectView* view;
     if (@available(iOS 26.0, *)) {
-        view = [[UIVisualEffectView alloc] initWithEffect:[UIGlassEffect effectWithStyle:UIGlassEffectStyleClear]];
+        view = [[UIVisualEffectView alloc] initWithEffect:[UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular]];
     }
     else {
         view = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
@@ -333,6 +380,9 @@ static UIView* OSCContentView(UIView* glass) {
 
 - (void) createViewsFor:(OSCElement*)element {
     switch (element.kind) {
+        case OSCKindMenu:
+            // The ••• is the stream menu's own ball, placed here (it opens into the menu and comes back)
+            break;
         case OSCKindLeftStick:
         case OSCKindRightStick: {
             UIView* glass = OSCMakeGlass();
@@ -488,6 +538,8 @@ static UIView* OSCContentView(UIView* glass) {
                 }
                 break;
             }
+            case OSCKindMenu:
+                break;
             default: {
                 element.glass.frame = frame;
                 CGFloat radius;
@@ -533,6 +585,9 @@ static UIView* OSCContentView(UIView* glass) {
     OSCElement* best = nil;
     CGFloat bestDistance = CGFLOAT_MAX;
     for (OSCElement* element in _elements) {
+        if (element.kind == OSCKindMenu) {
+            continue;
+        }
         CGRect area = CGRectInset(element.frame, -slack, -slack);
         if (!CGRectContainsPoint(area, point)) {
             continue;

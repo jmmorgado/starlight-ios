@@ -19,6 +19,9 @@ struct SettingsTab: View {
     /// Read by MainFrameViewController when a pinned game, link or Shortcut launches a game
     @AppStorage("StarlightAutoWake") private var autoWake = true
     @State private var confirmReset = false
+    @State private var featureInfo: ServerFeature?
+    @State private var controllerFeatureInfo: ConnectedController.Feature?
+    @State private var controller = ConnectedController.current()
     /// Read by MainFrameViewController on opening the app and a game page
     @AppStorage("StarlightConnectEarly") private var connectEarly = true
     /// "wifi", "always", "off" (HomeTrailerState)
@@ -45,6 +48,9 @@ struct SettingsTab: View {
         NavigationView {
             ScrollViewReader { proxy in
                 List {
+                    PCAndControllerSections(model: model, featureInfo: $featureInfo,
+                                            controllerFeatureInfo: $controllerFeatureInfo, controller: controller)
+
                     Section("Streaming") {
                         NavigationLink(tag: "stream", selection: $route) {
                             StreamSettingsView(model: model)
@@ -231,6 +237,18 @@ struct SettingsTab: View {
             .modifier(FadingTabTitle(title: "Settings"))
             .starlightToolbar(model)
             .modifier(TabBarAutoHideVisibility())
+            .background(
+                Color.clear.alert(item: $featureInfo) { feature in
+                    Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
+                }
+            )
+            .background(
+                Color.clear.alert(item: $controllerFeatureInfo) { feature in
+                    Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
+                }
+            )
+            .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in controller = ConnectedController.current() }
+            .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in controller = ConnectedController.current() }
         }
         .navigationViewStyle(.stack)
     }
@@ -505,9 +523,6 @@ struct StreamSettingsView: View {
     /// Per-PC settings: "" = the settings every PC shares; a PC's uuid = that PC
     @State private var selectedHost = ""
     @State private var hostOwn = false
-    @State private var featureInfo: ServerFeature?
-    @State private var controller = ConnectedController.current()
-    @State private var controllerFeatureInfo: ConnectedController.Feature?
 
     private var pairedHosts: [HostItem] { model.hosts.filter(\.paired) }
     private var selectedHostItem: HostItem? { pairedHosts.first { $0.id == selectedHost } }
@@ -554,41 +569,6 @@ struct StreamSettingsView: View {
                 }
             }
 
-            if let host = selectedHostItem, !host.server.isEmpty {
-                Section {
-                    HStack {
-                        Text("Server")
-                        Spacer()
-                        Text(host.serverVersion.isEmpty ? host.server : "\(host.server) \(host.serverVersion)")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(ServerFeature.offered(by: host)) { feature in
-                        HStack {
-                            Label(feature.title, systemImage: feature.symbol)
-                                .opacity(feature.enabled ? 1 : 0.45)
-                            Spacer()
-                            if !feature.enabled {
-                                Text("Off on the PC")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Button { featureInfo = feature } label: {
-                                Image(systemName: "info.circle")
-                                    .font(.system(size: 20))
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("About \(feature.title)")
-                        }
-                        .settingsFocus("st-feature-\(feature.id)", scope: scope) { featureInfo = feature }
-                    }
-                } header: {
-                    Text("This PC")
-                } footer: {
-                    Text("Extras this PC's server offers to this device. Tap ⓘ to see what each one does.")
-                }
-            }
-
-            controllerSection
 
             if showsStreamValues {
             Section("Video") {
@@ -688,16 +668,6 @@ struct StreamSettingsView: View {
         .navigationTitle("Stream Settings")
         .onChange(of: customField) { GameFocus.shared.textEditing = $0 != nil }
         .settingsScreen(scope, dismiss: dismiss)
-        .alert(item: $featureInfo) { feature in
-            Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
-        }
-        .background(
-            Color.clear.alert(item: $controllerFeatureInfo) { feature in
-                Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
-            }
-        )
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in controller = ConnectedController.current() }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in controller = ConnectedController.current() }
         .onAppear { load() }
         .onChange(of: selectedHost) { _ in
             loaded = false
@@ -726,75 +696,6 @@ struct StreamSettingsView: View {
     }
 
     /// A switch row: ✕ flips it, ← off, → on
-    /// The PC whose support is shown next to the controller's features: the one chosen above, or the only one
-    private var controllerHost: HostItem? {
-        if let host = selectedHostItem { return host }
-        return pairedHosts.count == 1 ? pairedHosts.first : nil
-    }
-
-    // MARK: Controller (Settings › Stream Settings)
-
-    @ViewBuilder private var controllerSection: some View {
-        Section {
-            if let controller {
-                HStack {
-                    Label(controller.name, systemImage: "gamecontroller.fill")
-                    Spacer()
-                    Text(controller.kindName)
-                        .foregroundStyle(.secondary)
-                }
-                if controller.features.isEmpty {
-                    Text("Buttons and sticks only")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(controller.features) { feature in
-                    let support = ConnectedController.support(feature.id, host: controllerHost)
-                    HStack {
-                        Label(feature.title, systemImage: feature.symbol)
-                            .opacity(support == .unsupported ? 0.45 : 1)
-                        Spacer()
-                        if controllerHost != nil {
-                            switch support {
-                            case .supported:
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(.green)
-                                    .accessibilityLabel("Works with this PC")
-                            case .unsupported:
-                                Text("Not supported by this PC")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            case .unknown:
-                                Text("Confirmed when you stream")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Button { controllerFeatureInfo = feature } label: {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 20))
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("About \(feature.title)")
-                    }
-                    .settingsFocus("st-pad-\(feature.id)", scope: scope) { controllerFeatureInfo = feature }
-                }
-            } else {
-                Label("No controller connected", systemImage: "gamecontroller")
-                    .foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("Controller")
-        } footer: {
-            if controller == nil {
-                Text("Connect a controller to see what it can do while you stream.")
-            } else if let host = controllerHost {
-                Text("What this controller does while you stream from \(host.name). It's all automatic: what the controller and the PC support is on.")
-            } else {
-                Text("It's all automatic: what the controller and the PC support is on. Choose a PC above to see what it supports.")
-            }
-        }
-    }
-
     private func switchRow(_ title: String, _ value: Binding<Bool>, id: String) -> some View {
         Toggle(title, isOn: value)
             .settingsFocus(id, scope: scope, adjust: { value.wrappedValue = $0 > 0 }) { value.wrappedValue.toggle() }
@@ -1026,7 +927,122 @@ private struct ActionSymbolEffects: ViewModifier {
 }
 
 
-// MARK: - Connected controller (Settings › Stream Settings › Controller)
+// MARK: - This PC and Controller (top of Settings)
+
+/// What the PC chosen on Home offers (its server's extras) and what the connected controller can do with it.
+/// First in Settings, so it's visible straight away.
+struct PCAndControllerSections: View {
+    @ObservedObject var model: HomeModel
+    @Binding var featureInfo: ServerFeature?
+    @Binding var controllerFeatureInfo: ConnectedController.Feature?
+    let controller: ConnectedController?
+
+    private var host: HostItem? {
+        guard let host = model.currentHost, host.paired else { return nil }
+        return host
+    }
+
+    @ViewBuilder var body: some View {
+        if let host = model.currentHost, host.paired, !host.server.isEmpty {
+            Section {
+                HStack {
+                    Text("Server")
+                    Spacer()
+                    Text(host.serverVersion.isEmpty ? host.server : "\(host.server) \(host.serverVersion)")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(ServerFeature.offered(by: host)) { feature in
+                    HStack {
+                        Label(feature.title, systemImage: feature.symbol)
+                            .opacity(feature.enabled ? 1 : 0.45)
+                        Spacer()
+                        if !feature.enabled {
+                            Text("Off on the PC")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Button { featureInfo = feature } label: {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 20))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("About \(feature.title)")
+                    }
+                    .settingsFocus("set-feature-\(feature.id)", scope: "settings") { featureInfo = feature }
+                }
+            } header: {
+                Text("This PC")
+            } footer: {
+                Text("Extras this PC's server offers to this device. Tap ⓘ to see what each one does.")
+            }
+        }
+
+        controllerSection
+    }
+
+    @ViewBuilder private var controllerSection: some View {
+        Section {
+            if let controller {
+                HStack {
+                    Label(controller.name, systemImage: "gamecontroller.fill")
+                    Spacer()
+                    Text(controller.kindName)
+                        .foregroundStyle(.secondary)
+                }
+                if controller.features.isEmpty {
+                    Text("Buttons and sticks only")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(controller.features) { feature in
+                    let support = ConnectedController.support(feature.id, host: host)
+                    HStack {
+                        Label(feature.title, systemImage: feature.symbol)
+                            .opacity(support == .unsupported ? 0.45 : 1)
+                        Spacer()
+                        if host != nil {
+                            switch support {
+                            case .supported:
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.green)
+                                    .accessibilityLabel("Works with this PC")
+                            case .unsupported:
+                                Text("Not supported by this PC")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            case .unknown:
+                                Text("Confirmed when you stream")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Button { controllerFeatureInfo = feature } label: {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 20))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("About \(feature.title)")
+                    }
+                    .settingsFocus("set-pad-\(feature.id)", scope: "settings") { controllerFeatureInfo = feature }
+                }
+            } else {
+                Label("No controller connected", systemImage: "gamecontroller")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Controller")
+        } footer: {
+            if controller == nil {
+                Text("Connect a controller to see what it can do while you stream.")
+            } else if let host = host {
+                Text("What this controller does while you stream from \(host.name). It's all automatic: what the controller and the PC support is on.")
+            } else {
+                Text("It's all automatic: what the controller and the PC support is on. Choose a PC on Home to see what it supports.")
+            }
+        }
+    }
+}
+
+// MARK: - Connected controller (Settings › Controller)
 
 /// The controller connected to this device and the extras it has; whether a PC supports each one comes from
 /// Rubylight (which supports them all) or from what the PC did in earlier streams

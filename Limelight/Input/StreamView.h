@@ -35,6 +35,8 @@
 - (void) setOnScreenControlsSwapABXY:(BOOL)swap;
 // The on-screen controller is on screen (so its ••• opens the menu, not the long press at the top)
 - (BOOL) onScreenControlsVisible;
+// Starlight: where the stream menu's ••• ball sits on the on-screen controller (shown NO when it's not on screen)
+- (void) setOnScreenMenuAnchorChanged:(void (^)(BOOL shown, CGPoint center))block;
 // Starlight: Touch Mode and On-Screen Controls changed from the stream menu, applied right away
 - (void) applyOnScreenControlsLevel:(OnScreenControlsLevel)level absoluteTouch:(BOOL)absoluteTouch;
 // Starlight: the stream was reconnected at another resolution

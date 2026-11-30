@@ -40,8 +40,15 @@ final class StarlightStreamMenu: NSObject {
         didSet { state.onOpenChanged = onOpenChanged }
     }
 
-    /// Shows the ••• button for a few seconds (when the stream starts)
+    /// Shows the ••• button for a few seconds
     @objc func flashButton() { state.flashButton(seconds: 4) }
+
+    /// With the on-screen controller: the ••• ball stays at this point (the middle of its centre row), in
+    /// viewController's view, always shown; the menu opens from it and closes back into it
+    @objc(pinButtonAt:) func pinButton(at point: CGPoint) { state.pin(at: point) }
+
+    /// Without it: the ball only shows while the top centre is held (or Start), and after the menu closes
+    @objc func unpinButton() { state.unpin() }
 
     /// The left-edge swipe, from UIKit: horizontal translation while the finger moves
     @objc func dragChanged(_ translation: CGFloat) { state.dragChanged(translation) }
@@ -286,6 +293,8 @@ final class StreamMenuState: ObservableObject {
 
     @Published private(set) var isOpen = false
     @Published private(set) var buttonVisible = false
+    /// Where the ball stays while the on-screen controller is shown
+    @Published private(set) var pinnedCenter: CGPoint?
     /// How far the button is being pulled (points: by a long press, holding Start, or dragging the button)
     @Published private(set) var drag: CGFloat = 0
     private var hideWork: DispatchWorkItem?
@@ -364,10 +373,28 @@ final class StreamMenuState: ObservableObject {
         }
     }
 
+    func pin(at point: CGPoint) {
+        hideWork?.cancel()
+        pinnedCenter = point
+        if !isOpen && !buttonVisible {
+            withAnimation(.easeOut(duration: 0.25)) { buttonVisible = true }
+        }
+    }
+
+    func unpin() {
+        guard pinnedCenter != nil else { return }
+        pinnedCenter = nil
+        if !isOpen && drag == 0 {
+            withAnimation(.easeOut(duration: 0.25)) { buttonVisible = false }
+        }
+    }
+
     private func scheduleHide(after seconds: Double) {
         hideWork?.cancel()
+        // Pinned on the on-screen controller: it stays
+        guard pinnedCenter == nil else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.isOpen, self.drag == 0 else { return }
+            guard let self, !self.isOpen, self.drag == 0, self.pinnedCenter == nil else { return }
             withAnimation(.easeOut(duration: 0.4)) { self.buttonVisible = false }
         }
         hideWork = work
@@ -686,12 +713,24 @@ struct StreamMenuView: View {
 
                     panel
                         .transition(Self.panelTransition)
-                } else if state.buttonVisible {
+                } else if state.buttonVisible, state.pinnedCenter == nil {
                     moreButton
+                        .padding(.top, StreamMenuHostController.margin)
                         .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .overlay {
+                // On the on-screen controller: the ball sits in the middle of its centre row
+                if !state.isOpen, state.buttonVisible, let center = state.pinnedCenter {
+                    GeometryReader { _ in
+                        moreButton
+                            .position(center)
+                    }
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                }
+            }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.focus)
     }
@@ -716,12 +755,6 @@ struct StreamMenuView: View {
             .modifier(StreamMenuGlass(namespace: glassSpace, capsule: true))
             .contentShape(Capsule())
             .onTapGesture { state.open() }
-            .gesture(
-                DragGesture(minimumDistance: 6)
-                    .onChanged { state.dragChanged($0.translation.width) }
-                    .onEnded { state.dragEnded($0.translation.width, predicted: $0.predictedEndTranslation.width) }
-            )
-            .padding(.top, StreamMenuHostController.margin)
             .accessibilityLabel("Stream menu")
             .accessibilityAddTraits(.isButton)
     }
@@ -1051,7 +1084,7 @@ private struct StreamMenuGlass: ViewModifier {
         if #available(iOS 26.0, *) {
             if capsule {
                 content
-                    .glassEffect(.clear.interactive(), in: Capsule())
+                    .glassEffect(.regular.interactive(), in: Capsule())
                     .streamGlassID(namespace)
             } else {
                 content
@@ -1098,7 +1131,8 @@ private struct StreamGlassContainer<Content: View>: View {
 /// Hosts the menu over the stream for the whole session. Only the ••• button (closed) or the
 /// whole screen (open) takes touches; everything else falls through to the game.
 final class StreamMenuHostController: UIViewController {
-    static let buttonSize: CGFloat = 44
+    /// The ••• ball: the same size with and without the on-screen controller (a touch larger than its centre buttons)
+    static let buttonSize: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 48 : 38
     static let margin: CGFloat = 12
 
     private let state: StreamMenuState
@@ -1140,9 +1174,14 @@ private final class StreamMenuPassthroughView: UIView {
             return super.hitTest(point, with: event)
         }
         guard state.buttonVisible else { return nil }
-        // The button at the top centre, with room for it to stretch and a forgiving margin
         let size = StreamMenuHostController.buttonSize
         let margin = StreamMenuHostController.margin
+        if let center = state.pinnedCenter {
+            // The ball on the on-screen controller, with a forgiving margin
+            let area = CGRect(x: center.x - size / 2 - 40, y: center.y - size / 2 - 12, width: size + 80, height: size + 24)
+            return area.contains(point) ? super.hitTest(point, with: event) : nil
+        }
+        // The button at the top centre, with room for it to stretch and a forgiving margin
         let width = size + 70 + 48
         let area = CGRect(x: bounds.midX - width / 2, y: safeAreaInsets.top,
                           width: width, height: margin + size + 24)

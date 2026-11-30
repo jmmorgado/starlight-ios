@@ -202,6 +202,19 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 #endif
 }
 
+- (void) setOnScreenMenuAnchorChanged:(void (^)(BOOL, CGPoint))block {
+#if !TARGET_OS_TV
+    onScreenControls.onMenuAnchorChanged = block;
+#endif
+}
+
+- (void) layoutSubviews {
+    [super layoutSubviews];
+#if !TARGET_OS_TV
+    [onScreenControls viewLayoutChanged];
+#endif
+}
+
 - (BOOL) onScreenControlsVisible {
 #if !TARGET_OS_TV
     return [onScreenControls isVisible];

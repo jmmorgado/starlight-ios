@@ -7,14 +7,16 @@ DualSense support and a new on-screen controller.
 - It's all automatic: what the controller and the PC support is on. HD vibration, the speaker and the microphone stay out: iOS doesn't let apps use them.
 - Nintendo controllers (Switch Pro, Joy-Con) now reach the PC as Nintendo controllers.
 
-## Settings › Stream Settings › Controller
+## Settings: This PC and Controller first
 
-- Shows the connected controller and what it can do while you stream (adaptive triggers, touchpad, motion, light bar, vibration). For the chosen PC, each one shows whether it works there: Rubylight supports them all; for other PCs it's confirmed when you stream.
+- The top of Settings now shows the PC chosen on Home: its server and extras (This PC), and the connected controller with what it can do while you stream (adaptive triggers, touchpad, motion, light bar, vibration). Each one shows whether it works with that PC: Rubylight supports them all; for other PCs it's confirmed when you stream.
+- Stream Settings keeps All PCs or one PC, as before.
 
 ## On-screen controller
 
 - **On-Screen Controls:** Off, Xbox, DualSense or Nintendo Switch. A new glass controller with each one's buttons and symbols, for iPhone and iPad, and the PC sees it as that controller.
-- The **•••** in its middle opens the stream menu with one tap.
+- Left stick level with the face buttons, D-pad below it level with the right stick.
+- The **•••** ball in its middle is the stream menu's: always there, one tap opens it into the menu, and the menu closes back into it. It's the same ball, and the same size, as without the on-screen controller.
 - It hides while a controller, keyboard or mouse is connected. After a controller, it comes back looking like the one you disconnect.
 
 ## Stream menu
