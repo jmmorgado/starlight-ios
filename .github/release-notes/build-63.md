@@ -10,3 +10,14 @@ Freezes the game on the PC, so it stays cool and quiet, and picks it up later. O
 - Never used for Handoff or Continue Here.
 - A game left suspended stays so until a device resumes it, or until the PC's grace period ends (2 hours by default).
 - Settings › This PC lists Quick Suspend with the other extras (greyed when it's off on the PC), and the setup guide mentions it.
+
+## Settings, reorganised
+
+Same options, fewer sections. After This PC, Controller, Streaming and PCs:
+
+- **Connection:** Wake PC Automatically and Connect Early.
+- **While Streaming:** Picture in Picture, External Display (and Match TV Resolution) and Suspend When the Menu Opens.
+- **Library:** Steam, Game Artwork, Autoplay Trailers and Hidden Games.
+- **About**, as before.
+
+Explanations are one sentence under a section, only where the effect isn't obvious; ⓘ stays only on This PC and Controller, where what you see depends on the PC and the controller.

@@ -61,63 +61,6 @@ struct SettingsTab: View {
                         .settingsFocus("set-stream", scope: "settings") { route = "stream" }
                     }
 
-                    Section {
-                        Toggle(isOn: $pipEnabled) {
-                            Label("Picture in Picture", systemImage: "pip")
-                        }
-                        .settingsFocus("set-pip", scope: "settings", adjust: { pipEnabled = $0 > 0 }) { pipEnabled.toggle() }
-                        if pipEnabled {
-                            Toggle(isOn: $pipAuto) {
-                                Label("Start Automatically", systemImage: "arrow.down.right.and.arrow.up.left")
-                            }
-                            .settingsFocus("set-pipauto", scope: "settings", adjust: { pipAuto = $0 > 0 }) { pipAuto.toggle() }
-                        }
-                    } header: {
-                        Text("Picture in Picture")
-                    } footer: {
-                        Text(pipEnabled
-                             ? "Start Automatically: leaving Starlight during a stream moves it to a floating window. When off, use Picture in Picture in the stream menu.\nThe window is for watching: iOS sends the controller and touch to the app in front, not to Starlight.\nThe PC keeps streaming at full quality, which uses more battery. Closing the window ends the stream."
-                             : "When off, leaving Starlight ends the stream, as before.")
-                    }
-
-                    Section {
-                        Picker(selection: $externalMode) {
-                            Text("Mirror").tag(0)
-                            Text("Second Screen").tag(1)
-                        } label: {
-                            Label("External Display", systemImage: "tv")
-                        }
-                        .settingsFocus("set-external", scope: "settings", adjust: { externalMode = $0 > 0 ? 1 : 0 }) {
-                            externalMode = externalMode == 0 ? 1 : 0
-                        }
-                        if externalMode == 1 {
-                            Toggle(isOn: $externalMatchResolution) {
-                                Label("Match TV Resolution", systemImage: "rectangle.expand.vertical")
-                            }
-                            .settingsFocus("set-externalres", scope: "settings", adjust: { externalMatchResolution = $0 > 0 }) { externalMatchResolution.toggle() }
-                        }
-                    } header: {
-                        Text("External Display")
-                    } footer: {
-                        Text(externalMode == 1
-                             ? "With a TV connected by USB-C (or AirPlay), the stream plays on the TV and the iPhone or iPad shows the game's artwork. Holding Start opens the stream menu on the TV (tap the artwork to open it on the device). Play with a controller. Keep the iPhone unlocked; a hub with charging (and Ethernet) helps.\nMatch TV Resolution: stream at the TV's resolution (up to 4K) instead of the one in Stream Settings. Switching between the TV and the device mid-stream (stream menu, or plugging the TV in or out) reconnects at the right resolution in a few seconds; the game keeps running."
-                             : "Mirror: the TV shows the same as the iPhone (iOS default).\nWith a TV connected, the stream menu also switches between the two for the current stream.")
-                    }
-
-                    // Rubylight with Quick Suspend on: only for the PC chosen on Home
-                    if let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
-                        Section {
-                            Toggle(isOn: $quickSuspendAuto) {
-                                Label("Suspend When the Menu Opens", systemImage: "pause.circle")
-                            }
-                            .settingsFocus("set-qsauto", scope: "settings", adjust: { quickSuspendAuto = $0 > 0 }) { quickSuspendAuto.toggle() }
-                        } header: {
-                            Text("Quick Suspend")
-                        } footer: {
-                            Text("Opening ••• during a game freezes it on \(host.name), and going back to the game resumes it, as does Resume from this or another device. Stop Streaming without quitting leaves it suspended. Never for Handoff or Continue Here. If the PC refuses (anti-cheat, guests, co-op), the menu says why and opens as usual.\nQuick Suspend is also in the stream menu.")
-                        }
-                    }
-
                     Section("PCs") {
                         ForEach(model.hosts) { host in
                             NavigationLink(tag: "pc-\(host.id)", selection: $route) {
@@ -148,12 +91,68 @@ struct SettingsTab: View {
                         }
                         .settingsFocus("set-connectearly", scope: "settings", adjust: { connectEarly = $0 > 0 }) { connectEarly.toggle() }
                     } header: {
-                        Text("Launching")
+                        Text("Connection")
                     } footer: {
-                        Text("Wake PC Automatically: when a pinned game, a starlight:// link or a Shortcut starts a game and the PC is asleep, Starlight wakes it and waits before streaming.\nConnect Early: when you open Starlight or a game page, Starlight checks the PC and wakes it if it's asleep, so it's ready when you press Play.\nBoth need Wake-on-LAN enabled on the PC.")
+                        Text("Wakes the PC with Wake-on-LAN when a shortcut or link starts a game, and as soon as you open Starlight or a game page.")
                     }
 
                     Section {
+                        Toggle(isOn: $pipEnabled) {
+                            Label("Picture in Picture", systemImage: "pip")
+                        }
+                        .settingsFocus("set-pip", scope: "settings", adjust: { pipEnabled = $0 > 0 }) { pipEnabled.toggle() }
+                        if pipEnabled {
+                            Toggle(isOn: $pipAuto) {
+                                Label("Start Automatically", systemImage: "arrow.down.right.and.arrow.up.left")
+                            }
+                            .settingsFocus("set-pipauto", scope: "settings", adjust: { pipAuto = $0 > 0 }) { pipAuto.toggle() }
+                        }
+                        Picker(selection: $externalMode) {
+                            Text("Mirror").tag(0)
+                            Text("Second Screen").tag(1)
+                        } label: {
+                            Label("External Display", systemImage: "tv")
+                        }
+                        .settingsFocus("set-external", scope: "settings", adjust: { externalMode = $0 > 0 ? 1 : 0 }) {
+                            externalMode = externalMode == 0 ? 1 : 0
+                        }
+                        if externalMode == 1 {
+                            Toggle(isOn: $externalMatchResolution) {
+                                Label("Match TV Resolution", systemImage: "rectangle.expand.vertical")
+                            }
+                            .settingsFocus("set-externalres", scope: "settings", adjust: { externalMatchResolution = $0 > 0 }) { externalMatchResolution.toggle() }
+                        }
+                        // Rubylight with Quick Suspend on, for the PC chosen on Home
+                        if let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
+                            Toggle(isOn: $quickSuspendAuto) {
+                                Label("Suspend When the Menu Opens", systemImage: "pause.circle")
+                            }
+                            .settingsFocus("set-qsauto", scope: "settings", adjust: { quickSuspendAuto = $0 > 0 }) { quickSuspendAuto.toggle() }
+                        }
+                    } header: {
+                        Text("While Streaming")
+                    } footer: {
+                        Text("Second Screen plays the stream on a connected TV while this device shows the game's art.")
+                    }
+
+                    Section {
+                        NavigationLink(tag: "steam", selection: $route) {
+                            SteamSettingsView()
+                        } label: {
+                            SteamSettingsRow()
+                        }
+                        .settingsFocus("set-steam", scope: "settings") { route = "steam" }
+                        NavigationLink(tag: "artwork", selection: $route) {
+                            ArtworkSettingsView(model: model)
+                        } label: {
+                            HStack {
+                                Label("Game Artwork", systemImage: "photo.on.rectangle.angled")
+                                Spacer()
+                                Text(model.artworkConfigured ? "SteamGridDB" : "Not set up")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .settingsFocus("set-artwork", scope: "settings") { route = "artwork" }
                         Picker(selection: $trailerAutoplay) {
                             Text("Always").tag("always")
                             Text("Wi-Fi Only").tag("wifi")
@@ -170,13 +169,6 @@ struct SettingsTab: View {
                             let i = options.firstIndex(of: trailerAutoplay) ?? 1
                             trailerAutoplay = options[(i + 1) % options.count]
                         }
-                    } header: {
-                        Text("Home")
-                    } footer: {
-                        Text("The carousel plays each game's Steam trailer, muted, 5 seconds after it appears. Wi-Fi Only skips them on cellular data and Personal Hotspot.")
-                    }
-
-                    Section("Library") {
                         NavigationLink(tag: "hidden", selection: $route) {
                             HiddenGamesView(model: model)
                         } label: {
@@ -187,29 +179,10 @@ struct SettingsTab: View {
                             }
                         }
                         .settingsFocus("set-hidden", scope: "settings") { route = "hidden" }
-                    }
-
-                    Section("Accounts") {
-                        NavigationLink(tag: "steam", selection: $route) {
-                            SteamSettingsView()
-                        } label: {
-                            SteamSettingsRow()
-                        }
-                        .settingsFocus("set-steam", scope: "settings") { route = "steam" }
-                    }
-
-                    Section("Appearance") {
-                        NavigationLink(tag: "artwork", selection: $route) {
-                            ArtworkSettingsView(model: model)
-                        } label: {
-                            HStack {
-                                Label("Game Artwork", systemImage: "photo.on.rectangle.angled")
-                                Spacer()
-                                Text(model.artworkConfigured ? "SteamGridDB" : "Not set up")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .settingsFocus("set-artwork", scope: "settings") { route = "artwork" }
+                    } header: {
+                        Text("Library")
+                    } footer: {
+                        Text("Trailers play muted on the Home carousel; Wi-Fi Only skips them on cellular data.")
                     }
 
                     Section {
@@ -991,8 +964,6 @@ struct PCAndControllerSections: View {
                 }
             } header: {
                 Text("This PC")
-            } footer: {
-                Text("Extras this PC's server offers to this device. Tap ⓘ to see what each one does.")
             }
         }
 
@@ -1049,14 +1020,6 @@ struct PCAndControllerSections: View {
             }
         } header: {
             Text("Controller")
-        } footer: {
-            if controller == nil {
-                Text("Connect a controller to see what it can do while you stream.")
-            } else if let host = host {
-                Text("What this controller does while you stream from \(host.name). It's all automatic: what the controller and the PC support is on.")
-            } else {
-                Text("It's all automatic: what the controller and the PC support is on. Choose a PC on Home to see what it supports.")
-            }
         }
     }
 }
