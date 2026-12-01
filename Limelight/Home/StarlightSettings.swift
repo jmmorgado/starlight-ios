@@ -34,6 +34,21 @@ struct SettingsTab: View {
     @AppStorage("StarlightExternalDisplayMode") private var externalMode = 0
     @AppStorage("StarlightExternalMatchResolution") private var externalMatchResolution = true
 
+    /// What isn't obvious from the While Streaming rows, for the options as they're set
+    private var whileStreamingFooter: String {
+        var lines: [String] = []
+        if pipEnabled {
+            lines.append("In Picture in Picture you watch the game but can't control it from Starlight.")
+        }
+        if externalMode == 1 {
+            lines.append("Second Screen plays the stream on a connected TV while this device shows the game's art.")
+        }
+        if let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
+            lines.append("Quick Suspend: opening ••• during a game freezes it on the PC, and going back to the game resumes it.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -125,14 +140,16 @@ struct SettingsTab: View {
                         // Rubylight with Quick Suspend on, for the PC chosen on Home
                         if let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
                             Toggle(isOn: $quickSuspendAuto) {
-                                Label("Suspend When the Menu Opens", systemImage: "pause.circle")
+                                Label("Quick Suspend", systemImage: "pause.circle")
                             }
                             .settingsFocus("set-qsauto", scope: "settings", adjust: { quickSuspendAuto = $0 > 0 }) { quickSuspendAuto.toggle() }
                         }
                     } header: {
                         Text("While Streaming")
                     } footer: {
-                        Text("Second Screen plays the stream on a connected TV while this device shows the game's art.")
+                        if !whileStreamingFooter.isEmpty {
+                            Text(whileStreamingFooter)
+                        }
                     }
 
                     Section {
@@ -802,7 +819,7 @@ struct ServerFeature: Identifiable {
                     + (has("session.launch_curtain") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Launch curtain."),
                 enabled: has("session.launch_curtain")),
             ServerFeature(id: "suspend", title: "Quick Suspend", symbol: "pause.circle.fill",
-                detail: "Freezes the game on the PC, so it stays cool and quiet, and picks it up later from this device or another. Use Quick Suspend in the stream menu, or turn on Suspend When the Menu Opens in Settings. Stop Streaming leaves a suspended game suspended until a device resumes it (or the PC's grace period ends, 2 hours by default). The PC refuses games with anti-cheat, guests or co-op.\n\nNever used for Handoff or Continue Here."
+                detail: "Freezes the game on the PC, so it stays cool and quiet, and picks it up later from this device or another. Use Quick Suspend in the stream menu, or turn on Quick Suspend in Settings › While Streaming to suspend whenever the menu opens. Stop Streaming leaves a suspended game suspended until a device resumes it (or the PC's grace period ends, 2 hours by default). The PC refuses games with anti-cheat, guests or co-op.\n\nNever used for Handoff or Continue Here."
                     + (has("session.quick_suspend") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Quick Suspend → When a device asks."),
                 enabled: has("session.quick_suspend")),
         ]
@@ -992,9 +1009,7 @@ struct PCAndControllerSections: View {
                         if host != nil {
                             switch support {
                             case .supported:
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(.green)
-                                    .accessibilityLabel("Works with this PC")
+                                EmptyView()
                             case .unsupported:
                                 Text("Not supported by this PC")
                                     .font(.footnote)

@@ -1510,7 +1510,7 @@
     });
 }
 
-// Opening ••• asks the PC how the game stands; with Suspend When the Menu Opens on, it suspends it
+// Opening ••• asks the PC how the game stands; with Quick Suspend on in Settings, it suspends it
 - (void)quickSuspendMenuOpened {
     if (!self.streamConfig.nativeQuickSuspend || _streamMenu == nil) {
         [_streamMenu setQuickSuspend:@{ @"visible": @NO }];
