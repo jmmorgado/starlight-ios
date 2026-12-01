@@ -33,6 +33,14 @@
     else if ([nativeApi intValue] > 0) {
         host.nativeApiVersion = [nativeApi intValue];
     }
+    // Starlight: Quick Suspend turned on or off on the PC changes the native features: read them again
+    if ([nativeApi intValue] > 0) {
+        int quickSuspend = [[[self getStringTag:@"QuickSuspendVersion"] trim] intValue];
+        if (quickSuspend != host.quickSuspendVersion) {
+            host.quickSuspendVersion = quickSuspend;
+            host.nativeFeatures = nil;
+        }
+    }
     NSString* curtain = [[self getStringTag:@"LaunchCurtainVersion"] trim];
     if (curtain == nil || nativeApi == nil) {
         host.launchCurtainVersion = 0;

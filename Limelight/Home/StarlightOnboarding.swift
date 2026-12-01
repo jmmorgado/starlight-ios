@@ -364,6 +364,7 @@ struct OnboardingView: View {
                 ("person.2.fill", "Join", "Play together on the game another device is playing"),
                 ("person.crop.circle.badge.checkmark", "Guests", "Let others in from the stream menu and choose what they can do"),
                 ("theatermasks.fill", "Launch Curtain", "See the game's art instead of the PC's desktop while it starts"),
+                ("pause.circle.fill", "Quick Suspend", "Freeze the game on the PC and pick it up later, here or on another device"),
             ]
         case .vibepollo:
             return [

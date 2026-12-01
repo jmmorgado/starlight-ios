@@ -88,6 +88,10 @@
     UILongPressGestureRecognizer *_menuPressRecognizer;
     CADisplayLink *_menuPressLink;
     CFTimeInterval _menuPressStart;
+    // Starlight: Rubylight's Quick Suspend (the game frozen on the PC while the menu is open)
+    BOOL _quickSuspended;
+    BOOL _quickSuspendBusy;
+    NSUInteger _quickSuspendMenuSession;
     // Where the on-screen controller wants the menu's ••• ball (in the stream view)
     BOOL _menuAnchorShown;
     CGPoint _menuAnchor;
@@ -1440,6 +1444,140 @@
 - (void)streamMenuOpenChanged:(BOOL)open {
     [_streamView setOnScreenControlsFaded:open];
     [_controllerSupport setAdaptiveTriggersSuspended:open];
+    if (open) {
+        [self quickSuspendMenuOpened];
+    }
+    else {
+        [self quickSuspendMenuClosed];
+    }
+}
+
+#pragma mark - Quick Suspend (Rubylight)
+
+// Plain English for why the PC won't suspend (Rubylight's message when it sends one)
+- (NSString*)quickSuspendReasonText:(NSDictionary*)info {
+    NSString* message = [info[@"message"] isKindOfClass:[NSString class]] ? info[@"message"] : nil;
+    if (message.length > 0) {
+        return message;
+    }
+    NSString* reason = [info[@"reason"] isKindOfClass:[NSString class]] ? info[@"reason"] : @"";
+    NSDictionary* texts = @{
+        @"anti_cheat_detected": @"Not with anti-cheat running",
+        @"guests_active": @"Not while guests are playing",
+        @"coop_session": @"Not in a co-op session",
+        @"disabled_for_app": @"Turned off for this game on the PC",
+        @"no_owned_process": @"The PC didn't start this game, so it can't suspend it",
+        @"protected_process": @"The game runs as a protected process",
+        @"denylisted_process": @"The PC never suspends this game",
+        @"not_owner": @"Only the device that started the game can suspend it",
+        @"session_busy": @"The PC is busy, try again in a moment",
+        @"no_session": @"No game to suspend",
+    };
+    return texts[reason] ?: @"The PC can't suspend this game right now";
+}
+
+// The button in ••• follows what the PC says: Quick Suspend, Suspended, or greyed with the reason
+- (void)applyQuickSuspendStatus:(NSDictionary*)info {
+    NSString* state = [info[@"state"] isKindOfClass:[NSString class]] ? info[@"state"] : @"";
+    if ([state isEqualToString:@"suspended"] || [state isEqualToString:@"resuming"]) {
+        _quickSuspended = [state isEqualToString:@"suspended"];
+        [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @NO,
+                                        @"title": _quickSuspended ? @"Suspended" : @"Resuming…" }];
+    }
+    else if ([state isEqualToString:@"ready"]) {
+        _quickSuspended = NO;
+        [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @YES, @"title": @"Quick Suspend" }];
+    }
+    else {
+        // unavailable, or refused (the state is unchanged, so not suspended by this request)
+        if (![state isEqualToString:@"refused"]) {
+            _quickSuspended = NO;
+        }
+        [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @NO, @"title": @"Quick Suspend",
+                                        @"detail": [self quickSuspendReasonText:info] }];
+    }
+}
+
+- (void)quickSuspendRequest:(NSString*)method path:(NSString*)path completion:(void (^)(NSDictionary* info, NSInteger code))completion {
+    HttpManager* hMan = [self streamHttpManager];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSInteger code = 0;
+        NSDictionary* info = [hMan nativeRequest:method path:path body:([method isEqualToString:@"POST"] ? @{} : nil)
+                                         timeout:6 statusCode:&code errorMessage:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(info, code);
+        });
+    });
+}
+
+// Opening ••• asks the PC how the game stands; with Suspend When the Menu Opens on, it suspends it
+- (void)quickSuspendMenuOpened {
+    if (!self.streamConfig.nativeQuickSuspend || _streamMenu == nil) {
+        [_streamMenu setQuickSuspend:@{ @"visible": @NO }];
+        return;
+    }
+    NSUInteger session = ++_quickSuspendMenuSession;
+    BOOL automatic = [[NSUserDefaults standardUserDefaults] boolForKey:@"StarlightQuickSuspendAuto"];
+    [self quickSuspendRequest:@"GET" path:@"/session/suspend" completion:^(NSDictionary* info, NSInteger code) {
+        if (session != self->_quickSuspendMenuSession || ![self streamMenuVisible]) {
+            return;
+        }
+        if (code != 200 || info == nil) {
+            [self->_streamMenu setQuickSuspend:@{ @"visible": @NO }];
+            return;
+        }
+        [self applyQuickSuspendStatus:info];
+        if (automatic && [info[@"state"] isEqual:@"ready"]) {
+            Log(LOG_I, @"Quick Suspend: suspending as the menu opens");
+            [self quickSuspendNow];
+        }
+    }];
+}
+
+- (void)quickSuspendNow {
+    if (_quickSuspendBusy) {
+        return;
+    }
+    _quickSuspendBusy = YES;
+    [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @NO, @"title": @"Suspending…" }];
+    NSUInteger session = _quickSuspendMenuSession;
+    [self quickSuspendRequest:@"POST" path:@"/session/suspend" completion:^(NSDictionary* info, NSInteger code) {
+        self->_quickSuspendBusy = NO;
+        if (info == nil) {
+            info = @{ @"state": @"refused", @"reason": code == 403 ? @"not_owner" : @"" };
+        }
+        Log(LOG_I, @"Quick Suspend: suspend answered %ld %@ %@", (long)code, info[@"state"], info[@"reason"]);
+        BOOL suspended = [info[@"state"] isEqual:@"suspended"];
+        if (suspended) {
+            self->_quickSuspended = YES;
+        }
+        if (session != self->_quickSuspendMenuSession || ![self streamMenuVisible]) {
+            // The menu closed meanwhile: back to the game
+            if (suspended) {
+                [self quickResume];
+            }
+            return;
+        }
+        [self applyQuickSuspendStatus:info];
+    }];
+}
+
+// Back from the menu to the game: a game suspended from here (or already suspended) carries on.
+// Stop Streaming, Quit and the stream ending otherwise leave it as it is.
+- (void)quickSuspendMenuClosed {
+    _quickSuspendMenuSession++;
+    if (!self.streamConfig.nativeQuickSuspend || !_quickSuspended || _leavingStream) {
+        return;
+    }
+    [self quickResume];
+}
+
+- (void)quickResume {
+    _quickSuspended = NO;
+    Log(LOG_I, @"Quick Suspend: resuming the game");
+    [self quickSuspendRequest:@"POST" path:@"/session/resume" completion:^(NSDictionary* info, NSInteger code) {
+        Log(LOG_I, @"Quick Suspend: resume answered %ld %@", (long)code, info[@"state"]);
+    }];
 }
 
 - (BOOL)streamMenuVisible {
@@ -1613,11 +1751,17 @@
         _externalOverride = _externalWindow != nil ? 2 : 1;
         [self updateExternalDisplay];
     }
+    else if ([action isEqualToString:@"quickSuspend"]) {
+        [self quickSuspendNow];
+    }
     else if ([action isEqualToString:@"disconnect"]) {
+        // A suspended game stays suspended
+        _leavingStream = YES;
         [self hideStreamMenu];
         [self returnToMainFrame];
     }
     else if ([action isEqualToString:@"quit"]) {
+        _leavingStream = YES;
         [self hideStreamMenu];
         // The main screen sends the quit request once the stream has closed
         UIViewController* root = self.navigationController.viewControllers.firstObject;

@@ -761,6 +761,7 @@ static NSMutableSet* hostList;
 #if !TARGET_OS_TV
     _streamConfig.nativeGuests = [self hostHasNativeFeature:@"session.guests" host:app.host];
     _streamConfig.nativeLauncher = [self hostHasNativeFeature:@"session.launcher" host:app.host];
+    _streamConfig.nativeQuickSuspend = [self hostHasNativeFeature:@"session.quick_suspend" host:app.host];
     _streamConfig.launchCurtain = app.host.launchCurtainVersion >= 1 && app.host.nativeApiVersion >= 1;
 #endif
     // Same rule as when the stream switches screens mid-stream (StreamFrameViewController)

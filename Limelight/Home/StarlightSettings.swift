@@ -29,6 +29,7 @@ struct SettingsTab: View {
     /// Read by StreamFrameViewController when a stream starts
     @AppStorage("StarlightPiPEnabled") private var pipEnabled = false
     @AppStorage("StarlightPiPAuto") private var pipAuto = true
+    @AppStorage("StarlightQuickSuspendAuto") private var quickSuspendAuto = false
     /// 0 = Mirror, 1 = Second Screen. Read by StreamFrameViewController and MainFrameViewController
     @AppStorage("StarlightExternalDisplayMode") private var externalMode = 0
     @AppStorage("StarlightExternalMatchResolution") private var externalMatchResolution = true
@@ -101,6 +102,20 @@ struct SettingsTab: View {
                         Text(externalMode == 1
                              ? "With a TV connected by USB-C (or AirPlay), the stream plays on the TV and the iPhone or iPad shows the game's artwork. Holding Start opens the stream menu on the TV (tap the artwork to open it on the device). Play with a controller. Keep the iPhone unlocked; a hub with charging (and Ethernet) helps.\nMatch TV Resolution: stream at the TV's resolution (up to 4K) instead of the one in Stream Settings. Switching between the TV and the device mid-stream (stream menu, or plugging the TV in or out) reconnects at the right resolution in a few seconds; the game keeps running."
                              : "Mirror: the TV shows the same as the iPhone (iOS default).\nWith a TV connected, the stream menu also switches between the two for the current stream.")
+                    }
+
+                    // Rubylight with Quick Suspend on: only for the PC chosen on Home
+                    if let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
+                        Section {
+                            Toggle(isOn: $quickSuspendAuto) {
+                                Label("Suspend When the Menu Opens", systemImage: "pause.circle")
+                            }
+                            .settingsFocus("set-qsauto", scope: "settings", adjust: { quickSuspendAuto = $0 > 0 }) { quickSuspendAuto.toggle() }
+                        } header: {
+                            Text("Quick Suspend")
+                        } footer: {
+                            Text("Opening ••• during a game freezes it on \(host.name), and going back to the game resumes it, as does Resume from this or another device. Stop Streaming without quitting leaves it suspended. Never for Handoff or Continue Here. If the PC refuses (anti-cheat, guests, co-op), the menu says why and opens as usual.\nQuick Suspend is also in the stream menu.")
+                        }
                     }
 
                     Section("PCs") {
@@ -813,6 +828,10 @@ struct ServerFeature: Identifiable {
                 detail: "While a game starts, its art covers the stream instead of the PC's desktop, store windows and splash screens. It says what the PC is doing and lifts as soon as the game is in front. If Steam or Windows needs you, it says so and shows the PC's screen. It never lasts more than 45 seconds."
                     + (has("session.launch_curtain") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Launch curtain."),
                 enabled: has("session.launch_curtain")),
+            ServerFeature(id: "suspend", title: "Quick Suspend", symbol: "pause.circle.fill",
+                detail: "Freezes the game on the PC, so it stays cool and quiet, and picks it up later from this device or another. Use Quick Suspend in the stream menu, or turn on Suspend When the Menu Opens in Settings. Stop Streaming leaves a suspended game suspended until a device resumes it (or the PC's grace period ends, 2 hours by default). The PC refuses games with anti-cheat, guests or co-op.\n\nNever used for Handoff or Continue Here."
+                    + (has("session.quick_suspend") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Quick Suspend → When a device asks."),
+                enabled: has("session.quick_suspend")),
         ]
     }
 }

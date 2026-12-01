@@ -26,6 +26,8 @@
 @property (atomic, nullable, retain) NSString * nativeServerVersion;
 // Rubylight's launch curtain (LaunchCurtainVersion in /serverinfo while the PC has it on), 0 = none
 @property (atomic) int launchCurtainVersion;
+// Starlight: QuickSuspendVersion from serverinfo (1 while Quick Suspend is on in Rubylight, else 0)
+@property (atomic) int quickSuspendVersion;
 @property (atomic) unsigned short httpsPort;
 @property (atomic) BOOL isNvidiaServerSoftware;
 

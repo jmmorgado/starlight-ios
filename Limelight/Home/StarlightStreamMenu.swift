@@ -102,6 +102,11 @@ final class StarlightStreamMenu: NSObject {
     }
 
     /// Guest actions: ("approve" | "deny" | "kick" | "revoke" | "permission", guest id, permission or "")
+    /// Rubylight's Quick Suspend: visible (Bool), enabled (Bool), title (String), detail (String, optional)
+    @objc func setQuickSuspend(_ info: [String: Any]) {
+        state.setQuickSuspend(info)
+    }
+
     @objc var onGuestAction: ((String, String, String) -> Void)? {
         didSet { state.onGuestAction = onGuestAction }
     }
@@ -114,6 +119,9 @@ final class StreamMenuState: ObservableObject {
         let symbol: String
         var prominent = false
         var destructive = false
+        /// Shown greyed and can't be pressed, with `detail` below saying why
+        var disabled = false
+        var detail: String? = nil
     }
 
     enum Page { case main, settings, controls, guests }
@@ -173,6 +181,22 @@ final class StreamMenuState: ObservableObject {
 
     /// The PC offers guests and this device may manage them (it plays the game)
     @Published private(set) var guestsAvailable = false
+    /// Quick Suspend button (Rubylight with it on): nil when it doesn't show
+    @Published private(set) var quickSuspend: Item?
+
+    func setQuickSuspend(_ info: [String: Any]) {
+        guard info["visible"] as? Bool == true else {
+            if quickSuspend != nil { quickSuspend = nil }
+            return
+        }
+        let enabled = info["enabled"] as? Bool ?? false
+        let item = Item(id: "quickSuspend", title: info["title"] as? String ?? "Quick Suspend",
+                        symbol: enabled ? "pause.circle" : "pause.circle.fill",
+                        disabled: !enabled, detail: info["detail"] as? String)
+        if item != quickSuspend {
+            withAnimation(.easeInOut(duration: 0.2)) { quickSuspend = item }
+        }
+    }
     @Published private(set) var guestRequests: [Guest] = []
     @Published private(set) var guests: [Guest] = []
     private var seenRequests = Set<String>()
@@ -429,6 +453,9 @@ final class StreamMenuState: ObservableObject {
             let title = waiting > 0 ? "Guests · \(waiting) waiting" : (guests.isEmpty ? "Guests" : "Guests · \(guests.count)")
             list.append(Item(id: "guests", title: title, symbol: "person.2.fill", prominent: waiting > 0))
         }
+        if let quickSuspend {
+            list.append(quickSuspend)
+        }
         if pipAvailable {
             list.append(Item(id: "pip", title: "Picture in Picture", symbol: "pip.enter"))
         }
@@ -465,6 +492,9 @@ final class StreamMenuState: ObservableObject {
                 confirmQuit = true
                 focus = 1   // Cancel first, so a stray press doesn't quit
             }
+        case "quickSuspend" where quickSuspend?.disabled ?? true:
+            // Greyed: nothing to do (the reason is under it)
+            break
         case "cancelQuit":
             withAnimation(Self.pageSpring) {
                 confirmQuit = false
@@ -1041,12 +1071,24 @@ struct StreamMenuView: View {
         Button(role: item.destructive ? .destructive : nil) {
             state.activate(item.id)
         } label: {
-            Label(item.title, systemImage: item.symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 6)
+            VStack(alignment: .leading, spacing: 2) {
+                Label(item.title, systemImage: item.symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                if let detail = item.detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 30)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
         }
         .modifier(StreamMenuButtonStyle(prominent: item.prominent, destructive: item.destructive))
+        .disabled(item.disabled)
+        .opacity(item.disabled ? 0.5 : 1)
         .overlay(focusRing(Capsule(), lineWidth: 3, visible: focused))
         .scaleEffect(focused ? 1.03 : 1)
         .accessibilityAddTraits(focused ? .isSelected : [])
