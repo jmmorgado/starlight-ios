@@ -22,6 +22,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     KeyboardInputField* keyInputField;
     BOOL isInputingText;
+    BOOL closingKeyboardProgrammatically;
     NSMutableSet* keysDown;
     
     float streamAspectRatio;
@@ -406,6 +407,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         // activation of one or two finger gestures when a three finger gesture
         // is triggered.
         [touchHandler touchesBegan:touches withEvent:event];
+        if ([interactionDelegate respondsToSelector:@selector(userMovedMouseByTouch)]) {
+            [interactionDelegate userMovedMouseByTouch];
+        }
         
         if ([[event allTouches] count] == 3) {
             [self toggleKeyboard];
@@ -415,10 +419,63 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (void)toggleKeyboard {
     if (isInputingText) {
-        Log(LOG_D, @"Closing the keyboard");
-        [keyInputField resignFirstResponder];
-        isInputingText = false;
+        [self closeNativeKeyboard];
     } else {
+        [self openNativeKeyboardForInputType:-1 flags:0];
+    }
+}
+
+- (BOOL) nativeKeyboardOpen {
+    return isInputingText;
+}
+
+- (void) closeNativeKeyboard {
+    if (!isInputingText) {
+        return;
+    }
+    Log(LOG_D, @"Closing the keyboard");
+    closingKeyboardProgrammatically = YES;
+    [keyInputField resignFirstResponder];
+    closingKeyboardProgrammatically = NO;
+    isInputingText = false;
+}
+
+// Starlight: the keyboard type and Return key follow the PC's text field (Rubylight's input_type and flags)
+- (void) applyKeyboardTraitsForInputType:(int)inputType flags:(int)flags {
+    UIKeyboardType type = UIKeyboardTypeDefault;
+    UIReturnKeyType returnKey = UIReturnKeyDefault;
+    switch (inputType) {
+        case 1: type = UIKeyboardTypeNumberPad; break;
+        case 2: type = UIKeyboardTypeDecimalPad; break;
+        case 3: type = UIKeyboardTypePhonePad; break;
+        case 4: type = UIKeyboardTypeEmailAddress; break;
+        case 5: type = UIKeyboardTypeURL; break;
+        case 7: type = UIKeyboardTypeWebSearch; returnKey = UIReturnKeySearch; break;
+        default: break;
+    }
+    if ((flags & 0x08) && returnKey == UIReturnKeyDefault && inputType != 8) {
+        returnKey = UIReturnKeyGo;
+    }
+    keyInputField.keyboardType = type;
+    keyInputField.returnKeyType = returnKey;
+    // Passwords and sensitive fields: no suggestions; the text never stays on this device anyway
+    keyInputField.autocorrectionType = UITextAutocorrectionTypeNo;
+    keyInputField.spellCheckingType = UITextSpellCheckingTypeNo;
+    keyInputField.autocapitalizationType = (inputType == 0 && !(flags & 0x04)) ? UITextAutocapitalizationTypeSentences : UITextAutocapitalizationTypeNone;
+    if (@available(iOS 11.0, *)) {
+        keyInputField.smartQuotesType = UITextSmartQuotesTypeNo;
+        keyInputField.smartDashesType = UITextSmartDashesTypeNo;
+    }
+}
+
+- (void) openNativeKeyboardForInputType:(int)inputType flags:(int)flags {
+    [self applyKeyboardTraitsForInputType:inputType flags:flags];
+    if (isInputingText) {
+        // Already open: just switch its type
+        [keyInputField reloadInputViews];
+        return;
+    }
+    {
         Log(LOG_D, @"Opening the keyboard");
         // Prepare the textbox used to capture keyboard events.
         keyInputField.delegate = self;
@@ -448,6 +505,35 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         
         isInputingText = true;
     }
+}
+
+- (void) sendTextToPC:(NSString*)text {
+    if (text.length == 0) {
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+        // Plain keys where they exist, otherwise the whole text as UTF-8
+        for (int i = 0; i < [text length]; i++) {
+            struct KeyEvent event = [KeyboardSupport translateKeyEvent:[text characterAtIndex:i] withModifierFlags:0];
+            if (event.keycode == 0) {
+                const char* utf8String = [text UTF8String];
+                LiSendUtf8TextEvent(utf8String, (int)strlen(utf8String));
+                return;
+            }
+        }
+        for (int i = 0; i < [text length]; i++) {
+            struct KeyEvent event = [KeyboardSupport translateKeyEvent:[text characterAtIndex:i] withModifierFlags:0];
+            [self sendLowLevelEvent:event];
+        }
+    });
+}
+
+- (void) sendKeyTapToPC:(short)keyCode {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+        LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
+        usleep(50 * 1000);
+        LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
+    });
 }
 
 - (UIBarButtonItem *)createButtonWithImageNamed:(NSString *)imageName backgroundColor:(UIColor *)backgroundColor target:(id)target action:(SEL)action keyCode:(NSInteger)keyCode isToggleable:(BOOL)isToggleable {
@@ -604,6 +690,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     if (![onScreenControls handleTouchMovedEvent:touches]) {
         [touchHandler touchesMoved:touches withEvent:event];
+        if ([interactionDelegate respondsToSelector:@selector(userMovedMouseByTouch)]) {
+            [interactionDelegate userMovedMouseByTouch];
+        }
     }
 }
 
@@ -843,6 +932,13 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 - (void)textFieldDidEndEditing:(UITextField *)textField {
+    // Starlight: closed by the user (Done, or iOS hid it), not by the app
+    if (!closingKeyboardProgrammatically) {
+        isInputingText = false;
+        if ([interactionDelegate respondsToSelector:@selector(nativeKeyboardClosedByUser)]) {
+            [interactionDelegate nativeKeyboardClosedByUser];
+        }
+    }
     for (NSNumber* keyCode in keysDown) {
         LiSendKeyboardEvent([keyCode shortValue], KEY_ACTION_UP, 0);
     }

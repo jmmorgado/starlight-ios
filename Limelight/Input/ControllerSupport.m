@@ -52,6 +52,7 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     // Starlight: player 1 is being handed between the on-screen controller and a physical one; nothing is
     // announced or sent for it until the PC has had a moment to unplug the old one
     BOOL _handoverPending;
+    CFTimeInterval _lastControllerUsedNotice;
     NSUInteger _handoverGeneration;
     char _controllerNumbers;
     bool _multiController;
@@ -733,6 +734,194 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     return flags;
 }
 
+// Starlight: holding Select alone for a second opens the keyboard (with the same stretch as the menu's ball,
+// from the bottom centre); a shorter press reaches the PC as a Select tap when it's released. Select with
+// other buttons goes to the PC straight away; Start+Select stays the Guide combo.
+-(int) handleKeyboardCombo:(Controller*)controller flags:(int)flags
+{
+    if (![_delegate respondsToSelector:@selector(keyboardRequested)]) {
+        return flags;
+    }
+    BOOL menuOpen = [_delegate respondsToSelector:@selector(streamMenuVisible)] && [_delegate streamMenuVisible];
+    BOOL keyboardOpen = [_delegate respondsToSelector:@selector(controllerKeyboardVisible)] && [_delegate controllerKeyboardVisible];
+    
+    // Start joined in (Guide combo) or a screen of ours took over: the hold is off, with no tap
+    if (controller.guideComboActive || menuOpen || keyboardOpen) {
+        if (controller.selectComboActive) {
+            controller.selectComboActive = NO;
+            controller.selectComboFired = NO;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self cancelKeyboardHold:controller];
+            });
+        }
+        return flags;
+    }
+    
+    BOOL selectDown = (flags & BACK_FLAG) != 0;
+    int others = flags & ~BACK_FLAG;
+    
+    if (controller.selectPassThrough) {
+        if (!selectDown) {
+            controller.selectPassThrough = NO;
+        }
+        return flags;
+    }
+    
+    if (controller.selectComboActive) {
+        if (!selectDown) {
+            controller.selectComboActive = NO;
+            BOOL fired = controller.selectComboFired;
+            controller.selectComboFired = NO;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self cancelKeyboardHold:controller];
+                if (!fired) {
+                    [self sendSelectTap:controller];
+                }
+            });
+            return flags;
+        }
+        if (others != 0 && !controller.selectComboFired) {
+            controller.selectComboActive = NO;
+            controller.selectPassThrough = YES;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self cancelKeyboardHold:controller];
+            });
+            return flags;
+        }
+        return flags & ~BACK_FLAG;
+    }
+    
+    if (selectDown) {
+        if (others != 0) {
+            controller.selectPassThrough = YES;
+            return flags;
+        }
+        controller.selectComboActive = YES;
+        controller.selectComboFired = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [controller.selectComboTimer invalidate];
+            controller.selectComboStart = CACurrentMediaTime();
+            controller.selectComboShowedHold = NO;
+            controller.selectComboTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60.0 repeats:YES block:^(NSTimer* timer) {
+                if (!controller.selectComboActive || controller.selectComboFired) {
+                    [timer invalidate];
+                    return;
+                }
+                CFTimeInterval elapsed = CACurrentMediaTime() - controller.selectComboStart;
+                if (elapsed >= 1.0) {
+                    [timer invalidate];
+                    controller.selectComboTimer = nil;
+                    controller.selectComboFired = YES;
+                    controller.selectComboShowedHold = NO;
+                    [self->_delegate keyboardRequested];
+                    return;
+                }
+                CGFloat progress = (elapsed - 0.15) / 0.85;
+                if (progress > 0 && [self->_delegate respondsToSelector:@selector(keyboardHoldProgress:)]) {
+                    controller.selectComboShowedHold = YES;
+                    [self->_delegate keyboardHoldProgress:progress];
+                }
+            }];
+        });
+        return flags & ~BACK_FLAG;
+    }
+    return flags;
+}
+
+// Called on the main queue: a Select hold that ended before the keyboard opened shrinks the ball back
+-(void) cancelKeyboardHold:(Controller*)controller
+{
+    [controller.selectComboTimer invalidate];
+    controller.selectComboTimer = nil;
+    if (controller.selectComboShowedHold) {
+        controller.selectComboShowedHold = NO;
+        if ([_delegate respondsToSelector:@selector(keyboardHoldCancelled)]) {
+            [_delegate keyboardHoldCancelled];
+        }
+    }
+}
+
+// Called on the main queue: a short Select press, sent once it's clear it wasn't a hold
+-(void) sendSelectTap:(Controller*)controller
+{
+    controller.selectTapInProgress = YES;
+    [self updateFinished:controller];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        controller.selectTapInProgress = NO;
+        [self updateFinished:controller];
+    });
+}
+
+// While the controller keyboard is open, the controller types on it. Returns YES if it consumed the input.
+-(BOOL) handleKeyboardNavigation:(Controller*)controller flags:(int)flags leftTrigger:(uint8_t)leftTrigger rightTrigger:(uint8_t)rightTrigger stickX:(short)stickX stickY:(short)stickY
+{
+    BOOL visible = [_delegate respondsToSelector:@selector(controllerKeyboardVisible)] && [_delegate controllerKeyboardVisible];
+    if (!visible) {
+        controller.keyboardWasVisible = NO;
+        return NO;
+    }
+    BOOL l2 = leftTrigger > 128;
+    BOOL r2 = rightTrigger > 128;
+    if (!controller.keyboardWasVisible) {
+        // Just opened: what's already held doesn't count
+        controller.keyboardWasVisible = YES;
+        controller.keyboardPrevFlags = flags;
+        controller.keyboardPrevL2 = l2;
+        controller.keyboardPrevR2 = r2;
+        controller.keyboardStickXDirection = 0;
+        controller.keyboardStickYDirection = 0;
+        return YES;
+    }
+    int pressed = flags & ~controller.keyboardPrevFlags;
+    int released = controller.keyboardPrevFlags & ~flags;
+    controller.keyboardPrevFlags = flags;
+    
+    // By position, whatever the A/B swap setting maps them to: bottom types, right closes, left deletes,
+    // top dictates while held
+    int bottomFlag = _swapABXYButtons ? B_FLAG : A_FLAG;
+    int rightFlag = _swapABXYButtons ? A_FLAG : B_FLAG;
+    int leftFlag = _swapABXYButtons ? Y_FLAG : X_FLAG;
+    int topFlag = _swapABXYButtons ? X_FLAG : Y_FLAG;
+    
+    NSMutableArray<NSString*>* actions = [NSMutableArray array];
+    if (pressed & UP_FLAG) [actions addObject:@"up"];
+    if (pressed & DOWN_FLAG) [actions addObject:@"down"];
+    if (pressed & LEFT_FLAG) [actions addObject:@"left"];
+    if (pressed & RIGHT_FLAG) [actions addObject:@"right"];
+    if (pressed & bottomFlag) [actions addObject:@"type"];
+    if (pressed & leftFlag) [actions addObject:@"delete"];
+    if (pressed & rightFlag) [actions addObject:@"close"];
+    if (pressed & PLAY_FLAG) [actions addObject:@"enter"];
+    if (pressed & topFlag) [actions addObject:@"dictateBegin"];
+    if (released & topFlag) [actions addObject:@"dictateEnd"];
+    if (r2 && !controller.keyboardPrevR2) [actions addObject:@"shift"];
+    if (l2 && !controller.keyboardPrevL2) [actions addObject:@"symbols"];
+    controller.keyboardPrevL2 = l2;
+    controller.keyboardPrevR2 = r2;
+    
+    int directionY = stickY > 16000 ? 1 : (stickY < -16000 ? -1 : 0);
+    if (directionY != controller.keyboardStickYDirection) {
+        controller.keyboardStickYDirection = directionY;
+        if (directionY == 1) [actions addObject:@"up"];
+        else if (directionY == -1) [actions addObject:@"down"];
+    }
+    int directionX = stickX > 16000 ? 1 : (stickX < -16000 ? -1 : 0);
+    if (directionX != controller.keyboardStickXDirection) {
+        controller.keyboardStickXDirection = directionX;
+        if (directionX == 1) [actions addObject:@"right"];
+        else if (directionX == -1) [actions addObject:@"left"];
+    }
+    
+    if (actions.count > 0 && [_delegate respondsToSelector:@selector(controllerKeyboardAction:)]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            for (NSString* action in actions) {
+                [self->_delegate controllerKeyboardAction:action];
+            }
+        });
+    }
+    return YES;
+}
+
 // Called on the main queue: a Start hold that ended before the menu opened springs the ••• button back
 -(void) cancelMenuHold:(Controller*)controller
 {
@@ -885,15 +1074,31 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
                 rightStickY = MAX_MAGNITUDE(rightStickY, controller.mergedWithController.lastRightStickY);
             }
             
-            // Starlight: stream menu combo and menu navigation
+            // Starlight: stream menu and keyboard combos, then menu or keyboard navigation
+            BOOL anyInput = buttonFlags != 0 || leftTrigger > 30 || rightTrigger > 30 ||
+                            abs(leftStickX) > 8000 || abs(leftStickY) > 8000 || abs(rightStickX) > 8000 || abs(rightStickY) > 8000;
+            // (the on-screen controller is touch, so it doesn't count)
+            CFTimeInterval now = CACurrentMediaTime();
+            if (anyInput && controller != _oscController && now - _lastControllerUsedNotice > 0.5 &&
+                [_delegate respondsToSelector:@selector(controllerUsed)]) {
+                _lastControllerUsedNotice = now;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self->_delegate controllerUsed];
+                });
+            }
             buttonFlags = [self handleMenuCombo:controller flags:buttonFlags];
+            buttonFlags = [self handleKeyboardCombo:controller flags:buttonFlags];
             if (controller.guideTapInProgress) {
                 buttonFlags |= SPECIAL_FLAG;
             }
             if (controller.startTapInProgress) {
                 buttonFlags |= PLAY_FLAG;
             }
-            if ([self handleMenuNavigation:controller flags:buttonFlags stickX:leftStickX stickY:leftStickY]) {
+            if (controller.selectTapInProgress) {
+                buttonFlags |= BACK_FLAG;
+            }
+            if ([self handleMenuNavigation:controller flags:buttonFlags stickX:leftStickX stickY:leftStickY] ||
+                [self handleKeyboardNavigation:controller flags:buttonFlags leftTrigger:leftTrigger rightTrigger:rightTrigger stickX:leftStickX stickY:leftStickY]) {
                 buttonFlags = 0;
                 leftTrigger = rightTrigger = 0;
                 leftStickX = leftStickY = rightStickX = rightStickY = 0;

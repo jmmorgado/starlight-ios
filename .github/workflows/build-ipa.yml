@@ -30,6 +30,13 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Apply Starlight patches to moonlight-common-c
+        run: |
+          for p in patches/moonlight-common-c/*.patch; do
+            echo "Applying $p"
+            git -C moonlight-common/moonlight-common-c apply --whitespace=nowarn "$GITHUB_WORKSPACE/$p"
+          done
+
       - name: Show Xcode version
         run: xcodebuild -version
 

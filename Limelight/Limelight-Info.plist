@@ -76,6 +76,10 @@
 	<array>
 		<string>_nvstream._tcp</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Starlight listens while you dictate with the controller keyboard, and sends the text to your PC.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Starlight turns what you dictate with the controller keyboard into text for your PC.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Moonlight uses the local network to connect to your gaming PC for streaming.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

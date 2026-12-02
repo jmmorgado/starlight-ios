@@ -92,6 +92,28 @@
     BOOL _quickSuspended;
     BOOL _quickSuspendBusy;
     NSUInteger _quickSuspendMenuSession;
+    // Starlight: the keyboard (Rubylight's focus notices, the controller grid, the iOS keyboard)
+    uint32_t _textSerial;
+    uint32_t _textElement;
+    uint32_t _dismissedElement;
+    int _textInputType;
+    int _textInputFlags;
+    BOOL _keyboardAutomatic;
+    volatile BOOL _controllerKeyboardOpen;
+    CFTimeInterval _lastControllerUse;
+    CFTimeInterval _lastTouchUse;
+    // Starlight: the PC's cursor drawn on this device (Rubylight)
+    BOOL _cursorEnabled;
+    UIImageView* _cursorView;
+    NSMutableDictionary<NSNumber*, NSDictionary*>* _cursorShapes;
+    NSMutableArray<NSNumber*>* _cursorShapeOrder;
+    NSDictionary* _cursorShape;
+    BOOL _cursorHostVisible;
+    BOOL _cursorHavePosition;
+    CGPoint _cursorNorm;
+    uint32_t _cursorSeq;
+    CFTimeInterval _lastMouseActivity;
+    NSTimer* _cursorTimer;
     // Where the on-screen controller wants the menu's ••• ball (in the stream view)
     BOOL _menuAnchorShown;
     CGPoint _menuAnchor;
@@ -1452,6 +1474,422 @@
     }
 }
 
+#pragma mark - Rubylight control messages
+
+static uint16_t RLRead16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+
+- (void)rubylightControlMessage:(uint16_t)type data:(NSData*)data {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_leavingStream) {
+            return;
+        }
+        switch (type) {
+            case 0x553B: [self handleTextInputNotice:data]; break;
+            case 0x5541: [self handleCursorShape:data]; break;
+            case 0x5542: [self handleCursorPosition:data]; break;
+            default: break;
+        }
+    });
+}
+
+// Asks the PC for what it offers this stream: text field focus notices, and the cursor's shape and position
+- (void)startRubylightExtensions {
+    if (LiIsRubylightControlOffered(0x553B)) {
+        // Version 1; notices on (bit 0) with the field's id (bit 2); no text around the cursor
+        uint8_t request[4] = { 1, 0x01 | 0x04, 0, 0 };
+        int err = LiSendRubylightControlMessage(0x553B, request, sizeof(request), true);
+        Log(LOG_I, @"Rubylight: keyboard follows focus %@", err == 0 ? @"on" : @"failed");
+    }
+    if (LiIsRubylightControlOffered(0x5540)) {
+        BOOL positions = LiIsRubylightControlOffered(0x5542);
+        // Version 2: enabled, at most 96 pixels a side, positions too when offered
+        uint8_t request[5] = { 2, 1, 96, 0, positions ? 1 : 0 };
+        int err = LiSendRubylightControlMessage(0x5540, request, sizeof(request), true);
+        _cursorEnabled = err == 0 && positions;
+        Log(LOG_I, @"Rubylight: device-drawn cursor %@ (positions %@)", err == 0 ? @"on" : @"failed", positions ? @"yes" : @"no");
+        if (_cursorEnabled) {
+            _cursorShapes = [NSMutableDictionary dictionary];
+            _cursorShapeOrder = [NSMutableArray array];
+            __weak StreamFrameViewController* weakSelf = self;
+            [_cursorTimer invalidate];
+            _cursorTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer* timer) {
+                StreamFrameViewController* strongSelf = weakSelf;
+                if (strongSelf == nil || strongSelf->_leavingStream) {
+                    [timer invalidate];
+                    return;
+                }
+                [strongSelf updateCursorView];
+            }];
+        }
+    }
+    else {
+        Log(LOG_I, @"Rubylight: device-drawn cursor not offered for this stream");
+    }
+}
+
+#pragma mark - Keyboard (Starlight)
+
+// A physical controller is connected and was used more recently than the screen
+- (BOOL)controllerInUse {
+    BOOL connected = NO;
+    for (GCController* controller in [GCController controllers]) {
+        if (controller.extendedGamepad != nil) {
+            connected = YES;
+            break;
+        }
+    }
+    return connected && _lastControllerUse >= _lastTouchUse;
+}
+
+- (BOOL)keyboardShowing {
+    return [_streamView nativeKeyboardOpen] || _controllerKeyboardOpen;
+}
+
+- (void)prepareKeyboardHost {
+    UIViewController* host = [self streamMenuHost];
+    if (_streamMenu == nil || _streamMenu.viewController.parentViewController != host) {
+        [self prepareStreamMenuOn:host];
+    }
+}
+
+- (void)openControllerKeyboard {
+    [self prepareKeyboardHost];
+    _controllerKeyboardOpen = YES;
+    [_streamMenu openKeyboard];
+}
+
+// With a controller: the grid; with touch: the iOS keyboard of the field's type (-1 when there's none)
+- (void)showKeyboardForInputType:(int)inputType flags:(int)flags {
+    if ([self controllerInUse]) {
+        [_streamView closeNativeKeyboard];
+        [self openControllerKeyboard];
+    }
+    else {
+        [_streamView openNativeKeyboardForInputType:inputType flags:flags];
+    }
+}
+
+- (void)closeKeyboards {
+    if (_controllerKeyboardOpen) {
+        _controllerKeyboardOpen = NO;
+        [_streamMenu closeKeyboard];
+    }
+    [_streamView closeNativeKeyboard];
+}
+
+// The menu's Keyboard button and holding Select: works with any PC. Stays open until you close it.
+- (void)openKeyboardByHand {
+    _keyboardAutomatic = NO;
+    BOOL field = _textElement != 0;
+    [self showKeyboardForInputType:field ? _textInputType : -1 flags:field ? _textInputFlags : 0];
+}
+
+- (void)handleTextInputNotice:(NSData*)data {
+    if (data.length < 16) {
+        return;
+    }
+    const uint8_t* p = data.bytes;
+    uint8_t version = p[0];
+    uint8_t kind = p[1];
+    uint8_t inputType = p[2];
+    uint8_t flags = p[3];
+    uint32_t serial = RLRead32(p + 4);
+    uint16_t textLength = RLRead16(p + 12);
+    uint32_t element = 0;
+    if (version >= 2 && data.length >= 16 + (NSUInteger)textLength + 4) {
+        element = RLRead32(p + 16 + textLength);
+    }
+    // Only newer notices
+    if (_textSerial != 0 && serial <= _textSerial) {
+        return;
+    }
+    _textSerial = serial;
+    
+    if (kind == 0) {
+        // No text field has the focus: an automatic keyboard closes; one opened by hand stays
+        Log(LOG_I, @"Rubylight: text field lost focus");
+        _textElement = 0;
+        if (_keyboardAutomatic) {
+            _keyboardAutomatic = NO;
+            [self closeKeyboards];
+        }
+        return;
+    }
+    
+    // The field the keyboard was closed on stays without it; any other field clears that
+    if (element != 0 && element == _dismissedElement) {
+        _textElement = element;
+        return;
+    }
+    _dismissedElement = 0;
+    _textElement = element != 0 ? element : 1;
+    _textInputType = inputType;
+    _textInputFlags = flags;
+    Log(LOG_I, @"Rubylight: text field focused (type %d)", inputType);
+    
+    if ([self keyboardShowing]) {
+        if ([_streamView nativeKeyboardOpen]) {
+            [_streamView openNativeKeyboardForInputType:inputType flags:flags];
+        }
+        return;
+    }
+    if ([self streamMenuVisible] || _pipActive) {
+        return;
+    }
+    _keyboardAutomatic = YES;
+    [self showKeyboardForInputType:inputType flags:flags];
+}
+
+// From the controller grid
+- (void)controllerKeyboardEvent:(NSString*)kind value:(NSString*)value {
+    if ([kind isEqualToString:@"text"]) {
+        [_streamView sendTextToPC:value];
+    }
+    else if ([kind isEqualToString:@"key"]) {
+        [_streamView sendKeyTapToPC:[value isEqualToString:@"enter"] ? 0x0D : 0x08];
+    }
+    else if ([kind isEqualToString:@"closed"]) {
+        _controllerKeyboardOpen = NO;
+        if ([value isEqualToString:@"touch"]) {
+            // The screen was touched: the iOS keyboard takes over
+            _lastTouchUse = CACurrentMediaTime();
+            BOOL field = _textElement != 0;
+            [_streamView openNativeKeyboardForInputType:field ? _textInputType : -1 flags:field ? _textInputFlags : 0];
+        }
+        else {
+            [self keyboardClosedByUser];
+        }
+    }
+}
+
+- (void)nativeKeyboardClosedByUser {
+    [self keyboardClosedByUser];
+}
+
+- (void)keyboardClosedByUser {
+    if (_keyboardAutomatic && _textElement != 0) {
+        _dismissedElement = _textElement;
+    }
+    _keyboardAutomatic = NO;
+}
+
+// ControllerSupportDelegate: holding Select
+- (void)keyboardRequested {
+    if ([self keyboardShowing] || [self streamMenuVisible]) {
+        return;
+    }
+    // From a physical controller this is the grid; from the on-screen controller's button (touch), the iOS keyboard
+    [self openKeyboardByHand];
+    if (!_controllerKeyboardOpen) {
+        [_streamMenu keyboardHoldCancelled];
+    }
+}
+
+- (void)keyboardHoldProgress:(CGFloat)progress {
+    if ([self keyboardShowing] || [self streamMenuVisible]) {
+        return;
+    }
+    [self prepareKeyboardHost];
+    [_streamMenu keyboardHoldProgress:progress];
+}
+
+- (void)keyboardHoldCancelled {
+    [_streamMenu keyboardHoldCancelled];
+}
+
+- (BOOL)controllerKeyboardVisible {
+    return _controllerKeyboardOpen;
+}
+
+- (void)controllerKeyboardAction:(NSString*)action {
+    [_streamMenu keyboardAction:action];
+}
+
+- (void)controllerUsed {
+    _lastControllerUse = CACurrentMediaTime();
+    if (_cursorEnabled && _cursorView != nil && !_cursorView.hidden) {
+        [self updateCursorView];
+    }
+}
+
+- (void)userMovedMouseByTouch {
+    _lastTouchUse = CACurrentMediaTime();
+    if (!_settings.absoluteTouchMode) {
+        _lastMouseActivity = _lastTouchUse;
+        if (_cursorEnabled) {
+            [self updateCursorView];
+        }
+    }
+}
+
+#pragma mark - Device-drawn cursor (Rubylight)
+
+- (void)handleCursorShape:(NSData*)data {
+    if (!_cursorEnabled || data.length < 8) {
+        return;
+    }
+    const uint8_t* p = data.bytes;
+    uint8_t version = p[0];
+    uint8_t kind = p[1];
+    uint32_t shapeId = RLRead32(p + 4);
+    switch (kind) {
+        case 0: // hidden (a game holds the mouse)
+            _cursorHostVisible = NO;
+            break;
+        case 1: // the device's own arrow
+            _cursorShape = [self defaultCursorShape];
+            _cursorHostVisible = YES;
+            break;
+        case 2: { // one already sent
+            NSDictionary* shape = _cursorShapes[@(shapeId)];
+            _cursorShape = shape ?: [self defaultCursorShape];
+            _cursorHostVisible = YES;
+            if (shape != nil) {
+                [_cursorShapeOrder removeObject:@(shapeId)];
+                [_cursorShapeOrder addObject:@(shapeId)];
+            }
+            break;
+        }
+        case 3: { // a new image
+            NSUInteger header = version >= 2 ? 24 : 20;
+            if (data.length < 20) {
+                return;
+            }
+            uint16_t width = RLRead16(p + 8);
+            uint16_t height = RLRead16(p + 10);
+            uint16_t hotX = RLRead16(p + 12);
+            uint16_t hotY = RLRead16(p + 14);
+            uint8_t format = p[16];
+            if (format != 1 || width == 0 || height == 0 || width > 1024 || height > 1024 ||
+                data.length < header + (NSUInteger)width * height * 4) {
+                Log(LOG_W, @"Rubylight: cursor image dropped (%ux%u, format %u)", width, height, format);
+                _cursorShape = [self defaultCursorShape];
+                _cursorHostVisible = YES;
+                break;
+            }
+            NSData* pixels = [data subdataWithRange:NSMakeRange(header, (NSUInteger)width * height * 4)];
+            CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)pixels);
+            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            CGImageRef cgImage = CGImageCreate(width, height, 8, 32, width * 4, space,
+                                               (CGBitmapInfo)kCGBitmapByteOrderDefault | (CGBitmapInfo)kCGImageAlphaLast,
+                                               provider, NULL, false, kCGRenderingIntentDefault);
+            CGColorSpaceRelease(space);
+            CGDataProviderRelease(provider);
+            if (cgImage == NULL) {
+                break;
+            }
+            UIImage* image = [UIImage imageWithCGImage:cgImage];
+            CGImageRelease(cgImage);
+            NSDictionary* shape = @{ @"image": image, @"hotX": @(hotX), @"hotY": @(hotY),
+                                     @"width": @(width), @"height": @(height), @"pixels": @YES };
+            _cursorShapes[@(shapeId)] = shape;
+            [_cursorShapeOrder removeObject:@(shapeId)];
+            [_cursorShapeOrder addObject:@(shapeId)];
+            // The PC keeps the 32 most recent; keep a few more
+            while (_cursorShapeOrder.count > 40) {
+                [_cursorShapes removeObjectForKey:_cursorShapeOrder.firstObject];
+                [_cursorShapeOrder removeObjectAtIndex:0];
+            }
+            _cursorShape = shape;
+            _cursorHostVisible = YES;
+            break;
+        }
+        default:
+            return;
+    }
+    [self updateCursorView];
+}
+
+- (void)handleCursorPosition:(NSData*)data {
+    if (!_cursorEnabled || data.length < 12) {
+        return;
+    }
+    const uint8_t* p = data.bytes;
+    uint32_t seq = RLRead32(p + 8);
+    if (_cursorSeq != 0 && seq <= _cursorSeq) {
+        return;
+    }
+    _cursorSeq = seq;
+    _cursorHostVisible = (p[1] & 1) != 0;
+    CGPoint norm = CGPointMake(RLRead16(p + 2) / 65535.0, RLRead16(p + 4) / 65535.0);
+    BOOL moved = !_cursorHavePosition || fabs(norm.x - _cursorNorm.x) > 0.0005 || fabs(norm.y - _cursorNorm.y) > 0.0005;
+    _cursorNorm = norm;
+    _cursorHavePosition = YES;
+    // With a mouse or trackpad connected, the cursor moving means it's being used
+    if (moved && [self mouseConnected]) {
+        _lastMouseActivity = CACurrentMediaTime();
+    }
+    [self updateCursorView];
+}
+
+- (BOOL)mouseConnected {
+    if (@available(iOS 14.0, *)) {
+        return GCMouse.mice.count > 0;
+    }
+    return NO;
+}
+
+- (NSDictionary*)defaultCursorShape {
+    static NSDictionary* shape;
+    if (shape == nil) {
+        UIImageSymbolConfiguration* config = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular];
+        UIImage* image = [[UIImage systemImageNamed:@"cursorarrow" withConfiguration:config] imageWithTintColor:[UIColor whiteColor] renderingMode:UIImageRenderingModeAlwaysOriginal];
+        shape = @{ @"image": image ?: [UIImage new], @"hotX": @(6), @"hotY": @(3), @"pixels": @NO };
+    }
+    return shape;
+}
+
+// Shown only while it's being used: a mouse or trackpad (connected and moving), or a finger in trackpad
+// mode (for 3 s after the touch). Hidden at the start, while a controller is in use, and while the PC hides it.
+- (void)updateCursorView {
+    if (!_cursorEnabled) {
+        return;
+    }
+    CFTimeInterval now = CACurrentMediaTime();
+    BOOL mouse = [self mouseConnected];
+    BOOL recentlyUsed = _lastMouseActivity > 0 && (mouse || now - _lastMouseActivity < 3.0);
+    BOOL controllerLater = _lastControllerUse > _lastMouseActivity;
+    BOOL show = _cursorHostVisible && _cursorHavePosition && _cursorShape != nil && recentlyUsed && !controllerLater &&
+                !(_settings.absoluteTouchMode && !mouse) && ![self streamMenuVisible] && !_controllerKeyboardOpen;
+    if (!show) {
+        _cursorView.hidden = YES;
+        return;
+    }
+    if (_cursorView == nil) {
+        _cursorView = [[UIImageView alloc] init];
+        _cursorView.userInteractionEnabled = NO;
+        _cursorView.layer.shadowColor = [UIColor blackColor].CGColor;
+        _cursorView.layer.shadowOpacity = 0.35;
+        _cursorView.layer.shadowRadius = 1.5;
+        _cursorView.layer.shadowOffset = CGSizeMake(0, 1);
+    }
+    if (_cursorView.superview != _streamView) {
+        [_streamView addSubview:_cursorView];
+    }
+    [_streamView bringSubviewToFront:_cursorView];
+    
+    // The picture's place in the view (it's fitted, keeping its shape)
+    CGSize video = [_streamView getVideoAreaSize];
+    CGRect bounds = _streamView.bounds;
+    CGRect videoRect = CGRectMake((bounds.size.width - video.width) / 2, (bounds.size.height - video.height) / 2, video.width, video.height);
+    UIImage* image = _cursorShape[@"image"];
+    CGFloat scale = 1;
+    CGSize size = image.size;
+    if ([_cursorShape[@"pixels"] boolValue] && self.streamConfig.width > 0) {
+        // The PC's pixels at the size the picture is shown
+        scale = videoRect.size.width / self.streamConfig.width;
+        size = CGSizeMake([_cursorShape[@"width"] doubleValue] * scale, [_cursorShape[@"height"] doubleValue] * scale);
+    }
+    CGFloat hotX = [_cursorShape[@"hotX"] doubleValue] * ([_cursorShape[@"pixels"] boolValue] ? scale : 1);
+    CGFloat hotY = [_cursorShape[@"hotY"] doubleValue] * ([_cursorShape[@"pixels"] boolValue] ? scale : 1);
+    CGPoint point = CGPointMake(videoRect.origin.x + _cursorNorm.x * videoRect.size.width,
+                                videoRect.origin.y + _cursorNorm.y * videoRect.size.height);
+    _cursorView.image = image;
+    _cursorView.frame = CGRectMake(point.x - hotX, point.y - hotY, size.width, size.height);
+    _cursorView.hidden = NO;
+}
+
 #pragma mark - Quick Suspend (Rubylight)
 
 // Plain English for why the PC won't suspend (Rubylight's message when it sends one)
@@ -1604,6 +2042,9 @@
         _streamMenu.onGuestAction = ^(NSString* action, NSString* guestId, NSString* permission) {
             [weakSelf guestAction:action guest:guestId permission:permission];
         };
+        _streamMenu.onKeyboard = ^(NSString* kind, NSString* value) {
+            [weakSelf controllerKeyboardEvent:kind value:value];
+        };
         _streamMenu.onOpenChanged = ^(BOOL open) {
             [weakSelf streamMenuOpenChanged:open];
         };
@@ -1722,7 +2163,7 @@
     else if ([action isEqualToString:@"keyboard"]) {
         [self hideStreamMenu];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self->_streamView toggleKeyboard];
+            [self openKeyboardByHand];
         });
     }
     else if ([action isEqualToString:@"stats"]) {
@@ -1808,6 +2249,9 @@
         
         // Rubylight: watch for devices asking to join this game
         [self startGuestsPolling];
+        
+        // Rubylight: keyboard follows the PC's text fields, and the cursor is drawn here
+        [self startRubylightExtensions];
         
         // The stream may have changed screens while connecting
         self->_connectionReady = YES;
@@ -2120,6 +2564,7 @@
 }
 
 - (void)userInteractionBegan {
+    _lastTouchUse = CACurrentMediaTime();
     // Disable hiding home bar when user is interacting.
     // iOS will force it to be shown anyway, but it will
     // also discard our edges deferring system gestures unless

@@ -28,6 +28,19 @@
 - (void) streamMenuHoldProgress:(CGFloat)progress;
 - (void) streamMenuHoldCancelled;
 
+// Starlight: holding Select opens the keyboard (the grid, since a controller is in use); same timing and
+// stretch as the menu's, from a ball at the bottom centre
+- (void) keyboardRequested;
+- (void) keyboardHoldProgress:(CGFloat)progress;
+- (void) keyboardHoldCancelled;
+// While the controller keyboard is open the controller types on it and nothing reaches the PC.
+// Actions: up, down, left, right, type (✕), delete (□), close (○), enter (Options), shift (R2),
+// symbols (L2), dictateBegin / dictateEnd (△ held)
+- (BOOL) controllerKeyboardVisible;
+- (void) controllerKeyboardAction:(NSString*)action;
+// A physical controller (or the on-screen one) was used: the keyboard opens as the grid
+- (void) controllerUsed;
+
 @end
 
 @interface ControllerSupport : NSObject
