@@ -1,11 +1,21 @@
-The keyboard follows the PC, a keyboard for the controller, and the PC's cursor drawn on your device.
+One glass keyboard that follows the PC and your languages, and the PC's cursor drawn on your device.
 
 ## Keyboard
 
-- **Opens by itself** (Rubylight): tap a text field on the PC and the keyboard opens, of the right type (numbers, email, web address, password without suggestions…); it closes when the field loses focus. Close it on a field and it stays closed for that field until another one gets the focus.
-- **With touch:** the iOS keyboard. To dictate, use its microphone.
-- **With a controller:** a Liquid Glass keyboard at the bottom of the screen, with the focus on a key. ✕ types, □ deletes, R2 shift, L2 symbols and numbers, Options Enter, ○ closes. Hold △ to dictate (in the iOS keyboard's language): the text goes to the PC when you let go; or choose 🎤 and press ✕. Touch the screen and the iOS keyboard takes over.
-- **Open it yourself, with any PC:** Keyboard in the ••• menu, or hold Select (as long as Start for the menu): a glass ball rises at the bottom centre and becomes the keyboard. For games that draw their own text boxes, which the PC can't see. A tap on Select still reaches the game.
+- **One Liquid Glass keyboard, for touch and the controller.** Tap the keys, or move the focus with the controller; the first touch or button press switches between the two. Touches outside the keyboard still reach the game.
+- **Opens by itself** (Rubylight): tap a text field on the PC and the keyboard opens, laid out for it: a number pad for numbers and phone numbers, @ and . for email, / and . for web addresses, Go or Search on Enter when the field asks for it. It closes when the field loses focus. Close it on a field and it stays closed for that field until another one gets the focus.
+- **Your languages:** the layouts follow the keyboards installed on your device (Settings › General › Keyboard). Portuguese, Spanish, English and Italian use QWERTY, French AZERTY, German QWERTZ, with ç, ñ and the like on their own key. 🌐 switches between them. Accents ´ ` ^ ~ ¨ are in the symbols: tap one, then the letter (á, ã, ê…). Other languages use English QWERTY.
+- **Typed as characters:** what you type reaches the PC as text, whatever keyboard layout the PC uses.
+- **With a controller:** ✕ types, □ deletes, R2 shift, L2 symbols, Options Enter, ○ closes. Hold △ to dictate: the text goes to the PC when you let go. Or tap 🎤.
+- **Dictation** in the language of the keyboard on screen.
+- **Open it yourself, with any PC:** Keyboard in the ••• menu, hold Select (as long as Start for the menu), or tap with three fingers. For games that draw their own text boxes, which the PC can't see. A tap on Select still reaches the game.
+- **Sized to the screen:** wide and low on iPhone, bigger keys on iPad. Darker glass, so the keys read on any picture.
+- Not available on this keyboard: autocorrect, swipe typing, emoji and password autofill.
+
+## Quick Suspend
+
+- The button in ••• shows only when the game can be suspended, or greyed as Suspended when it already is.
+- With Quick Suspend on in Settings, if the game can't be suspended when you open the menu, a short card says why. The menu opens as usual.
 
 ## Cursor drawn on your device (Rubylight)
 

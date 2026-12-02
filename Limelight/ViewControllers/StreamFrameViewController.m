@@ -1543,7 +1543,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 }
 
 - (BOOL)keyboardShowing {
-    return [_streamView nativeKeyboardOpen] || _controllerKeyboardOpen;
+    return _controllerKeyboardOpen;
 }
 
 - (void)prepareKeyboardHost {
@@ -1553,21 +1553,13 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     }
 }
 
-- (void)openControllerKeyboard {
+// One glass keyboard for touch and the controller: the controller shows the focus and button hints,
+// touch types on the keys. inputType -1 when there's no field.
+- (void)showKeyboardForInputType:(int)inputType flags:(int)flags {
+    [_streamView closeNativeKeyboard];
     [self prepareKeyboardHost];
     _controllerKeyboardOpen = YES;
-    [_streamMenu openKeyboard];
-}
-
-// With a controller: the grid; with touch: the iOS keyboard of the field's type (-1 when there's none)
-- (void)showKeyboardForInputType:(int)inputType flags:(int)flags {
-    if ([self controllerInUse]) {
-        [_streamView closeNativeKeyboard];
-        [self openControllerKeyboard];
-    }
-    else {
-        [_streamView openNativeKeyboardForInputType:inputType flags:flags];
-    }
+    [_streamMenu openKeyboardWithInputType:inputType flags:flags controller:[self controllerInUse]];
 }
 
 - (void)closeKeyboards {
@@ -1578,11 +1570,24 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     [_streamView closeNativeKeyboard];
 }
 
-// The menu's Keyboard button and holding Select: works with any PC. Stays open until you close it.
+// The menu's Keyboard button, holding Select or a 3-finger tap: works with any PC. Stays open until you close it.
 - (void)openKeyboardByHand {
     _keyboardAutomatic = NO;
     BOOL field = _textElement != 0;
     [self showKeyboardForInputType:field ? _textInputType : -1 flags:field ? _textInputFlags : 0];
+}
+
+// 3-finger tap: opens the glass keyboard, or closes it
+- (void)toggleKeyboardByTouch {
+    _lastTouchUse = CACurrentMediaTime();
+    if (_controllerKeyboardOpen) {
+        _controllerKeyboardOpen = NO;
+        [_streamMenu closeKeyboard];
+        [self keyboardClosedByUser];
+    }
+    else if (![self streamMenuVisible]) {
+        [self openKeyboardByHand];
+    }
 }
 
 - (void)handleTextInputNotice:(NSData*)data {
@@ -1629,9 +1634,8 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     Log(LOG_I, @"Rubylight: text field focused (type %d)", inputType);
     
     if ([self keyboardShowing]) {
-        if ([_streamView nativeKeyboardOpen]) {
-            [_streamView openNativeKeyboardForInputType:inputType flags:flags];
-        }
+        // Another field: the keyboard follows its type (number pad, Go…)
+        [_streamMenu updateKeyboardFieldWithInputType:inputType flags:flags];
         return;
     }
     if ([self streamMenuVisible] || _pipActive) {
@@ -1651,15 +1655,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     }
     else if ([kind isEqualToString:@"closed"]) {
         _controllerKeyboardOpen = NO;
-        if ([value isEqualToString:@"touch"]) {
-            // The screen was touched: the iOS keyboard takes over
-            _lastTouchUse = CACurrentMediaTime();
-            BOOL field = _textElement != 0;
-            [_streamView openNativeKeyboardForInputType:field ? _textInputType : -1 flags:field ? _textInputFlags : 0];
-        }
-        else {
-            [self keyboardClosedByUser];
-        }
+        [self keyboardClosedByUser];
     }
 }
 
@@ -1679,11 +1675,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     if ([self keyboardShowing] || [self streamMenuVisible]) {
         return;
     }
-    // From a physical controller this is the grid; from the on-screen controller's button (touch), the iOS keyboard
     [self openKeyboardByHand];
-    if (!_controllerKeyboardOpen) {
-        [_streamMenu keyboardHoldCancelled];
-    }
 }
 
 - (void)keyboardHoldProgress:(CGFloat)progress {
@@ -1715,6 +1707,9 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 
 - (void)userMovedMouseByTouch {
     _lastTouchUse = CACurrentMediaTime();
+    if (_controllerKeyboardOpen) {
+        [_streamMenu keyboardTouched];
+    }
     if (!_settings.absoluteTouchMode) {
         _lastMouseActivity = _lastTouchUse;
         if (_cursorEnabled) {
@@ -1927,12 +1922,11 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
         [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @YES, @"title": @"Quick Suspend" }];
     }
     else {
-        // unavailable, or refused (the state is unchanged, so not suspended by this request)
+        // unavailable, or refused (the state is unchanged, so not suspended by this request): no button
         if (![state isEqualToString:@"refused"]) {
             _quickSuspended = NO;
         }
-        [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @NO, @"title": @"Quick Suspend",
-                                        @"detail": [self quickSuspendReasonText:info] }];
+        [_streamMenu setQuickSuspend:@{ @"visible": @NO }];
     }
 }
 
@@ -1965,9 +1959,15 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
             return;
         }
         [self applyQuickSuspendStatus:info];
-        if (automatic && [info[@"state"] isEqual:@"ready"]) {
+        NSString* state = info[@"state"];
+        if (automatic && [state isEqual:@"ready"]) {
             Log(LOG_I, @"Quick Suspend: suspending as the menu opens");
             [self quickSuspendNow];
+        }
+        else if (automatic && ![state isEqual:@"suspended"] && ![state isEqual:@"resuming"]) {
+            // The menu opens as usual; a card says why the game keeps running
+            Log(LOG_I, @"Quick Suspend: not suspending (%@)", info[@"reason"]);
+            [self->_streamMenu showNotice:[NSString stringWithFormat:@"Game not suspended: %@", [self quickSuspendReasonText:info]]];
         }
     }];
 }
@@ -1997,6 +1997,9 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
             return;
         }
         [self applyQuickSuspendStatus:info];
+        if (!suspended) {
+            [self->_streamMenu showNotice:[NSString stringWithFormat:@"Game not suspended: %@", [self quickSuspendReasonText:info]]];
+        }
     }];
 }
 

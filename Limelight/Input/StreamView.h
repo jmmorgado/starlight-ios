@@ -21,6 +21,8 @@
 - (void) userMovedMouseByTouch;
 // Starlight: the iOS keyboard was closed by the user (Done, or the system hid it)
 - (void) nativeKeyboardClosedByUser;
+// A 3-finger tap: the stream's own keyboard
+- (void) toggleKeyboardByTouch;
 
 @end
 

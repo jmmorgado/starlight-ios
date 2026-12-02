@@ -55,8 +55,8 @@ final class StarlightStreamMenu: NSObject {
 
     // MARK: Controller keyboard
 
-    /// What the keyboard grid does: ("text", typed text), ("key", "backspace" | "enter"),
-    /// ("closed", "user") when ○ closes it, ("closed", "touch") when the screen is touched (the iOS keyboard takes over)
+    /// What the keyboard does: ("text", typed text), ("key", "backspace" | "enter"),
+    /// ("closed", "user") when ○ or the hide key closes it
     @objc var onKeyboard: ((String, String) -> Void)? {
         didSet { state.onKeyboard = onKeyboard }
     }
@@ -67,9 +67,18 @@ final class StarlightStreamMenu: NSObject {
     @objc func keyboardHoldProgress(_ progress: CGFloat) { state.keyboardHoldProgress(progress) }
     @objc func keyboardHoldCancelled() { state.keyboardHoldCancelled() }
 
-    /// The grid morphs out of the ball, with the focus on a key
-    @objc func openKeyboard() { state.openKeyboard() }
+    /// The keyboard morphs out of the ball. inputType / flags: Rubylight's, or -1 / 0 when opened by hand;
+    /// controller: shows the focus and the button hints (touch works either way)
+    @objc func openKeyboard(inputType: Int, flags: Int, controller: Bool) {
+        state.openKeyboard(inputType: inputType, flags: flags, controller: controller)
+    }
+    @objc func updateKeyboardField(inputType: Int, flags: Int) { state.updateKeyboardField(inputType: inputType, flags: flags) }
     @objc func closeKeyboard() { state.closeKeyboard(reason: nil) }
+    /// The screen was touched: the keyboard drops the controller focus and hints
+    @objc func keyboardTouched() { state.keyboardTouched() }
+
+    /// A short message in a glass card beside the menu, for a few seconds
+    @objc func showNotice(_ text: String) { state.showNotice(text) }
 
     /// From the controller: up, down, left, right, type, delete, close, enter, shift, symbols, dictateBegin, dictateEnd
     @objc func keyboardAction(_ action: String) { state.keyboardAction(action) }
@@ -352,15 +361,22 @@ final class StreamMenuState: ObservableObject {
     static let openDistance: CGFloat = 70
     private static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
 
-    // MARK: Controller keyboard
+    // MARK: Keyboard (glass, for touch and controller alike)
 
-    enum KeyKind: Equatable { case char(String), shift, symbols, mic, space, backspace, enter }
+    enum KeyKind: Equatable {
+        case char(String)
+        case dead(String)      // accent waiting for a letter (combining mark)
+        case shift, symbols, globe, mic, space, backspace, enter, close
+    }
 
     struct Key: Identifiable, Equatable {
         let id: String
         let kind: KeyKind
         var width: CGFloat = 1
     }
+
+    /// A text field's kind, from Rubylight's input type (-1: opened by hand)
+    enum FieldKind { case text, number, decimal, phone, email, url, search, multiline }
 
     @Published private(set) var keyboardOpen = false
     @Published private(set) var keyboardBallVisible = false
@@ -369,41 +385,42 @@ final class StreamMenuState: ObservableObject {
     @Published private(set) var keyboardShift = false
     @Published private(set) var keyboardRow = 1
     @Published private(set) var keyboardCol = 0
+    @Published private(set) var keyboardControllerMode = false
+    @Published private(set) var keyboardField: FieldKind = .text
+    @Published private(set) var keyboardGoLabel: String?
+    @Published private(set) var keyboardLanguage = KeyboardLanguage.current(index: 0)
+    @Published private(set) var pendingAccent: String?
     @Published private(set) var dictating = false
     @Published private(set) var dictationText = ""
+    /// Short message in a glass card beside the menu (e.g. why the game wasn't suspended)
+    @Published private(set) var notice: String?
     var onKeyboard: ((String, String) -> Void)?
+    /// The keyboard panel in window coordinates (touches there go to it, elsewhere to the game)
+    var keyboardFrame: CGRect = .zero
     private let dictation = KeyboardDictation()
     private var keyboardHideWork: DispatchWorkItem?
+    private var noticeWork: DispatchWorkItem?
+    private var languageIndex = 0
 
-    private static func charKeys(_ chars: String) -> [Key] {
-        chars.map { Key(id: "c-\($0)", kind: .char(String($0))) }
+    var keyboardRows: [[Key]] {
+        switch keyboardField {
+        case .number, .decimal, .phone:
+            return KeyboardLayouts.numberRows(field: keyboardField)
+        default:
+            let rows = keyboardSymbols ? KeyboardLayouts.symbolRows : keyboardLanguage.letterRows
+            return rows + [KeyboardLayouts.bottomRow(field: keyboardField, globe: KeyboardLanguage.available.count > 1)]
+        }
     }
 
-    private static let bottomRow: [Key] = [
-        Key(id: "mic", kind: .mic, width: 1.5),
-        Key(id: "symbols", kind: .symbols, width: 1.5),
-        Key(id: "space", kind: .space, width: 4),
-        Key(id: "backspace", kind: .backspace, width: 1.5),
-        Key(id: "enter", kind: .enter, width: 1.5),
-    ]
-
-    static let letterRows: [[Key]] = [
-        charKeys("1234567890"),
-        charKeys("qwertyuiop"),
-        charKeys("asdfghjkl'"),
-        [Key(id: "shift", kind: .shift, width: 1.5)] + charKeys("zxcvbnm,.") ,
-        bottomRow,
-    ]
-
-    static let symbolRows: [[Key]] = [
-        charKeys("1234567890"),
-        charKeys("!@#$%^&*()"),
-        charKeys("-_=+[]{};:"),
-        [Key(id: "shift", kind: .shift, width: 1.5)] + charKeys("\"/\\|<>?~`"),
-        bottomRow,
-    ]
-
-    var keyboardRows: [[Key]] { keyboardSymbols ? Self.symbolRows : Self.letterRows }
+    func showNotice(_ text: String) {
+        noticeWork?.cancel()
+        withAnimation(.easeOut(duration: 0.25)) { notice = text }
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(.easeIn(duration: 0.3)) { self?.notice = nil }
+        }
+        noticeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
 
     func keyboardHoldProgress(_ progress: CGFloat) {
         guard !keyboardOpen else { return }
@@ -432,10 +449,17 @@ final class StreamMenuState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
-    func openKeyboard() {
+    /// inputType / flags: Rubylight's (input_type, flags), or -1 / 0 for a keyboard opened by hand
+    func openKeyboard(inputType: Int, flags: Int, controller: Bool) {
         keyboardHideWork?.cancel()
+        configureField(inputType: inputType, flags: flags)
         keyboardSymbols = false
-        keyboardRow = 1
+        keyboardShift = false
+        pendingAccent = nil
+        keyboardControllerMode = controller
+        languageIndex = min(languageIndex, max(KeyboardLanguage.available.count - 1, 0))
+        keyboardLanguage = KeyboardLanguage.current(index: languageIndex)
+        keyboardRow = keyboardRows.count > 2 && keyboardField != .number && keyboardField != .decimal && keyboardField != .phone ? 1 : 0
         keyboardCol = 0
         if !keyboardBallVisible {
             keyboardBallVisible = true
@@ -446,7 +470,37 @@ final class StreamMenuState: ObservableObject {
         }
     }
 
-    /// reason: "user" (○), "touch" (the screen was touched), or nil (closed by the app)
+    /// The field changed while the keyboard is open (another text box got the focus)
+    func updateKeyboardField(inputType: Int, flags: Int) {
+        guard keyboardOpen else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            configureField(inputType: inputType, flags: flags)
+            keyboardRow = min(keyboardRow, keyboardRows.count - 1)
+            keyboardCol = min(keyboardCol, keyboardRows[keyboardRow].count - 1)
+        }
+    }
+
+    private func configureField(inputType: Int, flags: Int) {
+        switch inputType {
+        case 1: keyboardField = .number
+        case 2: keyboardField = .decimal
+        case 3: keyboardField = .phone
+        case 4: keyboardField = .email
+        case 5: keyboardField = .url
+        case 7: keyboardField = .search
+        case 8: keyboardField = .multiline
+        default: keyboardField = .text
+        }
+        if keyboardField == .search {
+            keyboardGoLabel = "Search"
+        } else if flags & 0x08 != 0 && keyboardField != .multiline {
+            keyboardGoLabel = "Go"
+        } else {
+            keyboardGoLabel = nil
+        }
+    }
+
+    /// reason: "user" (○ or the close key), or nil (closed by the app)
     func closeKeyboard(reason: String?) {
         guard keyboardOpen else { return }
         if dictating {
@@ -458,6 +512,7 @@ final class StreamMenuState: ObservableObject {
             keyboardOpen = false
             keyboardBallVisible = true
         }
+        keyboardFrame = .zero
         scheduleKeyboardBallHide(after: 0.6)
         if let reason {
             onKeyboard?("closed", reason)
@@ -468,8 +523,7 @@ final class StreamMenuState: ObservableObject {
         let rows = keyboardRows
         if rowDelta != 0 {
             // Keep the same place across rows of different widths
-            let current = rows[keyboardRow]
-            let x = keyCenter(current, keyboardCol)
+            let x = keyCenter(rows[keyboardRow], keyboardCol)
             keyboardRow = (keyboardRow + rowDelta + rows.count) % rows.count
             keyboardCol = nearestKey(rows[keyboardRow], to: x)
         }
@@ -499,33 +553,93 @@ final class StreamMenuState: ObservableObject {
         return best
     }
 
+    func keyboardTouched() {
+        guard keyboardOpen, keyboardControllerMode else { return }
+        withAnimation(.easeOut(duration: 0.2)) { keyboardControllerMode = false }
+    }
+
+    /// A key tapped on the screen
+    func tap(_ key: Key) {
+        if keyboardControllerMode {
+            keyboardControllerMode = false
+        }
+        press(key)
+    }
+
+    private func type(_ text: String) {
+        var out = keyboardShift ? text.uppercased() : text
+        if let accent = pendingAccent {
+            pendingAccent = nil
+            let composed = (out + accent).precomposedStringWithCanonicalMapping
+            // Composed into one letter (á, ã, ê…), or the accent on its own then the text
+            out = composed.unicodeScalars.count == 1 ? composed : (KeyboardLayouts.spacingAccent(accent) + out)
+        }
+        onKeyboard?("text", out)
+    }
+
     private func press(_ key: Key) {
         switch key.kind {
         case .char(let c):
-            onKeyboard?("text", keyboardShift ? c.uppercased() : c)
+            type(c)
+        case .dead(let combining):
+            if pendingAccent == combining {
+                pendingAccent = nil
+                onKeyboard?("text", KeyboardLayouts.spacingAccent(combining))
+            } else {
+                pendingAccent = combining
+                keyboardSymbols = false
+            }
         case .shift:
             keyboardShift.toggle()
         case .symbols:
             toggleSymbols()
+        case .globe:
+            nextLanguage()
         case .mic:
             dictating ? endDictation() : beginDictation()
         case .space:
-            onKeyboard?("text", " ")
+            if let accent = pendingAccent {
+                pendingAccent = nil
+                onKeyboard?("text", KeyboardLayouts.spacingAccent(accent))
+            } else {
+                onKeyboard?("text", " ")
+            }
         case .backspace:
-            onKeyboard?("key", "backspace")
+            if pendingAccent != nil {
+                pendingAccent = nil
+            } else {
+                onKeyboard?("key", "backspace")
+            }
         case .enter:
             onKeyboard?("key", "enter")
+        case .close:
+            closeKeyboard(reason: "user")
         }
     }
 
     private func toggleSymbols() {
+        guard keyboardField != .number, keyboardField != .decimal, keyboardField != .phone else { return }
         let x = keyCenter(keyboardRows[keyboardRow], keyboardCol)
         keyboardSymbols.toggle()
+        keyboardRow = min(keyboardRow, keyboardRows.count - 1)
         keyboardCol = nearestKey(keyboardRows[keyboardRow], to: x)
+    }
+
+    private func nextLanguage() {
+        let count = KeyboardLanguage.available.count
+        guard count > 1 else { return }
+        languageIndex = (languageIndex + 1) % count
+        keyboardLanguage = KeyboardLanguage.current(index: languageIndex)
+        keyboardSymbols = false
+        keyboardRow = min(keyboardRow, keyboardRows.count - 1)
+        keyboardCol = min(keyboardCol, keyboardRows[keyboardRow].count - 1)
     }
 
     func keyboardAction(_ action: String) {
         guard keyboardOpen else { return }
+        if !keyboardControllerMode {
+            keyboardControllerMode = true
+        }
         withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
             switch action {
             case "up": moveKeyboardFocus(rowDelta: -1, colDelta: 0)
@@ -535,7 +649,7 @@ final class StreamMenuState: ObservableObject {
             case "type":
                 let row = keyboardRows[keyboardRow]
                 if row.indices.contains(keyboardCol) { press(row[keyboardCol]) }
-            case "delete": onKeyboard?("key", "backspace")
+            case "delete": press(Key(id: "backspace", kind: .backspace))
             case "enter": onKeyboard?("key", "enter")
             case "shift": keyboardShift.toggle()
             case "symbols": toggleSymbols()
@@ -551,7 +665,7 @@ final class StreamMenuState: ObservableObject {
         guard !dictating else { return }
         dictating = true
         dictationText = ""
-        dictation.start(onText: { [weak self] text in
+        dictation.start(locale: keyboardLanguage.locale, onText: { [weak self] text in
             self?.dictationText = text
         }, onFailure: { [weak self] message in
             guard let self else { return }
@@ -563,7 +677,7 @@ final class StreamMenuState: ObservableObject {
         })
     }
 
-    /// Letting go of △ (or ✕ on 🎤 again): what was heard goes to the PC's field
+    /// Letting go of △ (or 🎤 again): what was heard goes to the PC's field
     private func endDictation() {
         guard dictating else { return }
         dictating = false
@@ -1000,6 +1114,22 @@ struct StreamMenuView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .overlay(alignment: .bottom) { keyboardLayer }
+            .overlay(alignment: .bottom) {
+                // A short message (e.g. why the game wasn't suspended), at the bottom while the menu is open
+                if let notice = state.notice, state.isOpen {
+                    Label(notice, systemImage: "info.circle")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: 360)
+                        .modifier(StreamMenuGlass(dark: true))
+                        .padding(.bottom, 28)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.focus)
     }
@@ -1012,21 +1142,16 @@ struct StreamMenuView: View {
         return .move(edge: .top).combined(with: .opacity)
     }
 
-    // MARK: Controller keyboard
+    // MARK: Keyboard (glass)
 
     @ViewBuilder private var keyboardLayer: some View {
         if state.keyboardOpen {
-            ZStack(alignment: .bottom) {
-                // Touching the screen hands over to the iOS keyboard
-                Color.clear
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-                    .onTapGesture { state.closeKeyboard(reason: "touch") }
-                keyboardPanel
-                    .padding(.bottom, StreamMenuHostController.margin)
-                    .onTapGesture { state.closeKeyboard(reason: "touch") }
-                    .transition(Self.keyboardTransition)
+            GeometryReader { proxy in
+                keyboardPanel(screen: proxy.size)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
+            .padding(.bottom, StreamMenuHostController.margin)
+            .transition(Self.keyboardTransition)
         } else if state.keyboardBallVisible {
             keyboardBall
                 .padding(.bottom, StreamMenuHostController.margin)
@@ -1051,59 +1176,81 @@ struct StreamMenuView: View {
             .accessibilityHidden(true)
     }
 
-    private var keyboardPanel: some View {
-        GeometryReader { proxy in
-            let width = min(proxy.size.width - 24, 720)
-            VStack(spacing: 8) {
-                if state.dictating || !state.dictationText.isEmpty {
-                    HStack(spacing: 8) {
-                        Image(systemName: state.dictating ? "waveform" : "mic.slash")
-                        Text(state.dictationText.isEmpty ? "Listening…" : state.dictationText)
-                            .lineLimit(2)
-                    }
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 6)
-                }
-                ForEach(Array(state.keyboardRows.enumerated()), id: \.offset) { rowIndex, row in
-                    keyboardRowView(row, rowIndex: rowIndex, width: width - 24)
-                }
-                Text("✕ Type   □ Delete   △ Hold to Dictate   R2 Shift   L2 Symbols   Options Enter   ○ Close")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .padding(12)
-            .frame(width: width)
-            .modifier(StreamMenuGlass(namespace: glassSpace, glassID: "streamKeyboard"))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    /// Sized to the screen: wide and low on iPhone, bigger keys on iPad
+    private func keyboardMetrics(_ screen: CGSize) -> (width: CGFloat, keyHeight: CGFloat, font: CGFloat) {
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let numeric = [StreamMenuState.FieldKind.number, .decimal, .phone].contains(state.keyboardField)
+        var width = pad ? min(screen.width - 32, 900) : min(screen.width - 24, 780)
+        if numeric {
+            width = min(width, pad ? 460 : 340)
         }
-        .frame(height: state.dictating || !state.dictationText.isEmpty ? 330 : 300)
+        let keyHeight = pad ? min(max(screen.height * 0.065, 48), 62) : min(max(screen.height * 0.085, 32), 42)
+        return (width, keyHeight, pad ? 22 : 17)
     }
 
-    private func keyboardRowView(_ row: [StreamMenuState.Key], rowIndex: Int, width: CGFloat) -> some View {
+    private func keyboardPanel(screen: CGSize) -> some View {
+        let metrics = keyboardMetrics(screen)
+        return VStack(spacing: 7) {
+            if state.dictating || !state.dictationText.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: state.dictating ? "waveform" : "mic.slash")
+                    Text(state.dictationText.isEmpty ? "Listening…" : state.dictationText)
+                        .lineLimit(2)
+                }
+                .font(.system(size: metrics.font - 2, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6)
+            }
+            ForEach(Array(state.keyboardRows.enumerated()), id: \.offset) { rowIndex, row in
+                keyboardRowView(row, rowIndex: rowIndex, width: metrics.width - 24, keyHeight: metrics.keyHeight, font: metrics.font)
+            }
+            if state.keyboardControllerMode {
+                Text("✕ Type   □ Delete   △ Hold to Dictate   R2 Shift   L2 Symbols   Options Enter   ○ Close")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(12)
+        .frame(width: metrics.width)
+        .modifier(StreamMenuGlass(namespace: glassSpace, glassID: "streamKeyboard", dark: true))
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { state.keyboardFrame = geo.frame(in: .global) }
+                    .onChange(of: geo.frame(in: .global)) { state.keyboardFrame = $0 }
+            }
+        )
+    }
+
+    private func keyboardRowView(_ row: [StreamMenuState.Key], rowIndex: Int, width: CGFloat, keyHeight: CGFloat, font: CGFloat) -> some View {
         let total = row.reduce(0) { $0 + $1.width }
         let spacing: CGFloat = 6
         let unit = (width - spacing * CGFloat(row.count - 1)) / total
         return HStack(spacing: spacing) {
             ForEach(Array(row.enumerated()), id: \.element.id) { index, key in
-                let focused = rowIndex == state.keyboardRow && index == state.keyboardCol
-                keyLabel(key)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: unit * key.width, height: 40)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(.white.opacity(focused ? 0.38 : (isActive(key) ? 0.24 : 0.1)))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(.white.opacity(focused ? 0.8 : 0), lineWidth: 1.5)
-                    )
-                    .scaleEffect(focused ? 1.08 : 1)
-                    .zIndex(focused ? 1 : 0)
+                let focused = state.keyboardControllerMode && rowIndex == state.keyboardRow && index == state.keyboardCol
+                Button { state.tap(key) } label: {
+                    keyLabel(key, font: font)
+                        .foregroundStyle(.white)
+                        .frame(width: unit * key.width, height: keyHeight)
+                        .background(
+                            RoundedRectangle(cornerRadius: keyHeight * 0.24, style: .continuous)
+                                .fill(.white.opacity(focused ? 0.42 : (isActive(key) ? 0.3 : 0.16)))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: keyHeight * 0.24, style: .continuous)
+                                .strokeBorder(.white.opacity(focused ? 0.9 : 0), lineWidth: 1.5)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(KeyboardKeyStyle())
+                .scaleEffect(focused ? 1.08 : 1)
+                .zIndex(focused ? 1 : 0)
+                .accessibilityLabel(accessibilityName(key))
             }
         }
     }
@@ -1113,19 +1260,56 @@ struct StreamMenuView: View {
         case .shift: return state.keyboardShift
         case .symbols: return state.keyboardSymbols
         case .mic: return state.dictating
+        case .dead(let accent): return state.pendingAccent == accent
         default: return false
         }
     }
 
-    @ViewBuilder private func keyLabel(_ key: StreamMenuState.Key) -> some View {
+    private func accessibilityName(_ key: StreamMenuState.Key) -> String {
         switch key.kind {
-        case .char(let c): Text(state.keyboardShift ? c.uppercased() : c)
-        case .shift: Image(systemName: state.keyboardShift ? "shift.fill" : "shift")
-        case .symbols: Text(state.keyboardSymbols ? "ABC" : "?123").font(.system(size: 14, weight: .bold))
-        case .mic: Image(systemName: state.dictating ? "mic.fill" : "mic")
-        case .space: Image(systemName: "space")
-        case .backspace: Image(systemName: "delete.left")
-        case .enter: Image(systemName: "return")
+        case .char(let c): return c
+        case .dead(let a): return KeyboardLayouts.spacingAccent(a)
+        case .shift: return "Shift"
+        case .symbols: return state.keyboardSymbols ? "Letters" : "Symbols"
+        case .globe: return "Next keyboard"
+        case .mic: return "Dictate"
+        case .space: return "Space"
+        case .backspace: return "Delete"
+        case .enter: return state.keyboardGoLabel ?? "Return"
+        case .close: return "Hide keyboard"
+        }
+    }
+
+    @ViewBuilder private func keyLabel(_ key: StreamMenuState.Key, font: CGFloat) -> some View {
+        switch key.kind {
+        case .char(let c):
+            Text(state.keyboardShift ? c.uppercased() : c).font(.system(size: font, weight: .medium))
+        case .dead(let a):
+            Text(KeyboardLayouts.spacingAccent(a)).font(.system(size: font, weight: .medium))
+        case .shift:
+            Image(systemName: state.keyboardShift ? "shift.fill" : "shift").font(.system(size: font - 2, weight: .semibold))
+        case .symbols:
+            Text(state.keyboardSymbols ? "ABC" : "?123").font(.system(size: font - 4, weight: .bold))
+        case .globe:
+            HStack(spacing: 3) {
+                Image(systemName: "globe")
+                Text(state.keyboardLanguage.shortName).font(.system(size: font - 7, weight: .bold))
+            }
+            .font(.system(size: font - 3, weight: .semibold))
+        case .mic:
+            Image(systemName: state.dictating ? "mic.fill" : "mic").font(.system(size: font - 2, weight: .semibold))
+        case .space:
+            Text(state.keyboardLanguage.displayName).font(.system(size: font - 5, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+        case .backspace:
+            Image(systemName: "delete.left").font(.system(size: font - 2, weight: .semibold))
+        case .enter:
+            if let label = state.keyboardGoLabel {
+                Text(label).font(.system(size: font - 4, weight: .bold))
+            } else {
+                Image(systemName: "return").font(.system(size: font - 2, weight: .semibold))
+            }
+        case .close:
+            Image(systemName: "keyboard.chevron.compact.down").font(.system(size: font - 3, weight: .semibold))
         }
     }
 
@@ -1479,12 +1663,18 @@ private struct StreamMenuGlass: ViewModifier {
     var capsule = false
     /// The shape the morph follows: the menu's ball and panel, or the keyboard's
     var glassID = "streamMenu"
+    /// Frosted and darker, so white text reads on any picture (the keyboard)
+    var dark = false
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             if capsule {
                 content
                     .glassEffect(.regular.interactive(), in: Capsule())
+                    .streamGlassID(namespace, id: glassID)
+            } else if dark {
+                content
+                    .glassEffect(.regular.tint(Color.black.opacity(0.45)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .streamGlassID(namespace, id: glassID)
             } else {
                 content
@@ -1493,6 +1683,12 @@ private struct StreamMenuGlass: ViewModifier {
             }
         } else if capsule {
             content.background(.ultraThinMaterial, in: Capsule())
+        } else if dark {
+            content.background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color.black.opacity(0.4))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            )
         } else {
             content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
@@ -1570,8 +1766,15 @@ private final class StreamMenuPassthroughView: UIView {
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let state, !isHidden, isUserInteractionEnabled else { return nil }
-        if state.isOpen || state.keyboardOpen {
+        if state.isOpen {
             return super.hitTest(point, with: event)
+        }
+        // The keyboard takes the touches on it; the rest of the screen still reaches the game
+        if state.keyboardOpen {
+            let inWindow = convert(point, to: nil)
+            if state.keyboardFrame.insetBy(dx: -6, dy: -6).contains(inWindow) {
+                return super.hitTest(point, with: event)
+            }
         }
         guard state.buttonVisible else { return nil }
         let size = StreamMenuHostController.buttonSize
@@ -1631,17 +1834,11 @@ final class KeyboardDictation {
     private var savedMode: AVAudioSession.Mode?
     private var savedOptions: AVAudioSession.CategoryOptions = []
 
-    /// The iOS keyboard's language (the first one that isn't emoji or dictation), else the device's
-    private var locale: Locale {
-        for mode in UITextInputMode.activeInputModes {
-            if let language = mode.primaryLanguage, language != "emoji", language != "dictation" {
-                return Locale(identifier: language)
-            }
-        }
-        return Locale.current
-    }
+    /// The language of the keyboard in use
+    private var dictationLocale = Locale.current
 
-    func start(onText: @escaping (String) -> Void, onFailure: @escaping (String) -> Void) {
+    func start(locale: Locale, onText: @escaping (String) -> Void, onFailure: @escaping (String) -> Void) {
+        dictationLocale = locale
         latest = ""
         finishHandler = nil
         SFSpeechRecognizer.requestAuthorization { status in
@@ -1664,7 +1861,7 @@ final class KeyboardDictation {
     }
 
     private func begin(onText: @escaping (String) -> Void, onFailure: @escaping (String) -> Void) {
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
+        guard let recognizer = SFSpeechRecognizer(locale: dictationLocale) ?? SFSpeechRecognizer(), recognizer.isAvailable else {
             onFailure("Dictation isn't available right now")
             return
         }
@@ -1759,5 +1956,182 @@ final class KeyboardDictation {
             try? AVAudioSession.sharedInstance().setCategory(category, mode: savedMode ?? .default, options: savedOptions)
             savedCategory = nil
         }
+    }
+}
+
+
+// MARK: - Keyboard layouts and languages
+
+private struct KeyboardKeyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .brightness(configuration.isPressed ? 0.15 : 0)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+    }
+}
+
+/// One of the iOS keyboards installed on this device, drawn with the closest layout Starlight has
+struct KeyboardLanguage: Equatable {
+    let identifier: String
+    let locale: Locale
+
+    /// The keyboards in Settings › General › Keyboard › Keyboards (emoji and dictation left out), in order;
+    /// languages with the same layout once
+    static var available: [KeyboardLanguage] {
+        var seen = Set<String>()
+        var list: [KeyboardLanguage] = []
+        for mode in UITextInputMode.activeInputModes {
+            guard let language = mode.primaryLanguage, language != "emoji", language != "dictation" else { continue }
+            let entry = KeyboardLanguage(identifier: language, locale: Locale(identifier: language))
+            if seen.insert(entry.layoutKey).inserted {
+                list.append(entry)
+            }
+        }
+        if list.isEmpty {
+            let id = Locale.preferredLanguages.first ?? "en-US"
+            list = [KeyboardLanguage(identifier: id, locale: Locale(identifier: id))]
+        }
+        return list
+    }
+
+    static func current(index: Int) -> KeyboardLanguage {
+        let list = available
+        return list[min(max(index, 0), list.count - 1)]
+    }
+
+    private var base: String {
+        String(identifier.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "en").lowercased()
+    }
+
+    /// Languages Starlight has a layout for; others use English QWERTY (dictation still in their language)
+    private var layoutKey: String {
+        switch base {
+        case "pt", "es", "fr", "de", "it", "sv", "fi", "da", "nb", "no", "nn", "nl", "cs", "sk", "hu", "sl", "hr", "pl", "ca", "ro", "tr":
+            return base
+        default:
+            return "en"
+        }
+    }
+
+    var shortName: String { base.uppercased() }
+
+    var displayName: String {
+        Locale(identifier: "en").localizedString(forIdentifier: identifier) ?? identifier
+    }
+
+    private static func keys(_ chars: String) -> [StreamMenuState.Key] {
+        chars.map { StreamMenuState.Key(id: "c-\($0)", kind: .char(String($0))) }
+    }
+
+    private static let shift = StreamMenuState.Key(id: "shift", kind: .shift, width: 1.4)
+
+    /// Rows above the bottom row: digits, then three rows of letters
+    var letterRows: [[StreamMenuState.Key]] {
+        let digits = Self.keys("1234567890")
+        switch layoutKey {
+        case "fr":
+            return [digits, Self.keys("azertyuiop"), Self.keys("qsdfghjklm"), [Self.shift] + Self.keys("wxcvbnéèç'")]
+        case "de", "cs", "sk", "hu", "sl", "hr":
+            let extra: (String, String, String) = {
+                switch layoutKey {
+                case "de": return ("ü", "öä", "ß")
+                case "cs": return ("ú", "ůě", "č")
+                case "sk": return ("ú", "ôä", "č")
+                case "hu": return ("ő", "éá", "ű")
+                default: return ("š", "čć", "ž")
+                }
+            }()
+            return [digits, Self.keys("qwertzuiop" + extra.0), Self.keys("asdfghjkl" + extra.1), [Self.shift] + Self.keys("yxcvbnm" + extra.2 + ",.")]
+        default:
+            let extra: (String, String) = {
+                switch layoutKey {
+                case "pt": return ("", "ç")
+                case "es", "ca": return ("", "ñ")
+                case "sv", "fi": return ("å", "öä")
+                case "da", "nb", "no", "nn": return ("å", "æø")
+                case "pl": return ("", "ł")
+                case "ro": return ("", "ș")
+                case "tr": return ("ğü", "şi")
+                case "it": return ("", "ò")
+                case "nl": return ("", "ĳ")
+                default: return ("", "'")
+                }
+            }()
+            return [digits, Self.keys("qwertyuiop" + extra.0), Self.keys("asdfghjkl" + extra.1), [Self.shift] + Self.keys("zxcvbnm,.")]
+        }
+    }
+}
+
+enum KeyboardLayouts {
+    private static func keys(_ chars: String) -> [StreamMenuState.Key] {
+        chars.map { StreamMenuState.Key(id: "c-\($0)", kind: .char(String($0))) }
+    }
+
+    /// Accents typed before the letter, as on a PC: ´ ` ^ ~ ¨
+    static let symbolRows: [[StreamMenuState.Key]] = [
+        keys("1234567890"),
+        keys("!@#$%^&*()"),
+        keys("-_=+[]{};:"),
+        [
+            StreamMenuState.Key(id: "dead-acute", kind: .dead("\u{0301}")),
+            StreamMenuState.Key(id: "dead-grave", kind: .dead("\u{0300}")),
+            StreamMenuState.Key(id: "dead-circumflex", kind: .dead("\u{0302}")),
+            StreamMenuState.Key(id: "dead-tilde", kind: .dead("\u{0303}")),
+            StreamMenuState.Key(id: "dead-diaeresis", kind: .dead("\u{0308}")),
+        ] + keys("\"/\\|?€"),
+    ]
+
+    static func spacingAccent(_ combining: String) -> String {
+        switch combining {
+        case "\u{0301}": return "´"
+        case "\u{0300}": return "`"
+        case "\u{0302}": return "^"
+        case "\u{0303}": return "~"
+        case "\u{0308}": return "¨"
+        default: return combining
+        }
+    }
+
+    static func bottomRow(field: StreamMenuState.FieldKind, globe: Bool) -> [StreamMenuState.Key] {
+        var row: [StreamMenuState.Key] = []
+        if globe {
+            row.append(StreamMenuState.Key(id: "globe", kind: .globe, width: 1.5))
+        }
+        row.append(StreamMenuState.Key(id: "mic", kind: .mic, width: 1.2))
+        row.append(StreamMenuState.Key(id: "symbols", kind: .symbols, width: 1.4))
+        switch field {
+        case .email:
+            row.append(StreamMenuState.Key(id: "c-@", kind: .char("@")))
+        case .url:
+            row.append(StreamMenuState.Key(id: "c-/", kind: .char("/")))
+        default:
+            break
+        }
+        row.append(StreamMenuState.Key(id: "space", kind: .space, width: globe ? 3.4 : 4))
+        if field == .email || field == .url {
+            row.append(StreamMenuState.Key(id: "c-dot", kind: .char(".")))
+        }
+        row.append(StreamMenuState.Key(id: "backspace", kind: .backspace, width: 1.4))
+        row.append(StreamMenuState.Key(id: "enter", kind: .enter, width: 1.6))
+        row.append(StreamMenuState.Key(id: "close", kind: .close, width: 1.2))
+        return row
+    }
+
+    /// Number, decimal and phone fields: a number pad
+    static func numberRows(field: StreamMenuState.FieldKind) -> [[StreamMenuState.Key]] {
+        let extra: StreamMenuState.Key = {
+            switch field {
+            case .decimal: return StreamMenuState.Key(id: "c-dot", kind: .char(Locale.current.decimalSeparator ?? "."))
+            case .phone: return StreamMenuState.Key(id: "c-+", kind: .char("+"))
+            default: return StreamMenuState.Key(id: "c--", kind: .char("-"))
+            }
+        }()
+        return [
+            keys("123"),
+            keys("456"),
+            keys("789"),
+            [extra, StreamMenuState.Key(id: "c-0", kind: .char("0")), StreamMenuState.Key(id: "backspace", kind: .backspace)],
+            [StreamMenuState.Key(id: "close", kind: .close), StreamMenuState.Key(id: "enter", kind: .enter, width: 2)],
+        ]
     }
 }

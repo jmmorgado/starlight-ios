@@ -412,7 +412,12 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         }
         
         if ([[event allTouches] count] == 3) {
-            [self toggleKeyboard];
+            // Starlight's glass keyboard when the stream has one, else the iOS keyboard
+            if ([interactionDelegate respondsToSelector:@selector(toggleKeyboardByTouch)]) {
+                [interactionDelegate toggleKeyboardByTouch];
+            } else {
+                [self toggleKeyboard];
+            }
         }
     }
 }
@@ -512,19 +517,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         return;
     }
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        // Plain keys where they exist, otherwise the whole text as UTF-8
-        for (int i = 0; i < [text length]; i++) {
-            struct KeyEvent event = [KeyboardSupport translateKeyEvent:[text characterAtIndex:i] withModifierFlags:0];
-            if (event.keycode == 0) {
-                const char* utf8String = [text UTF8String];
-                LiSendUtf8TextEvent(utf8String, (int)strlen(utf8String));
-                return;
-            }
-        }
-        for (int i = 0; i < [text length]; i++) {
-            struct KeyEvent event = [KeyboardSupport translateKeyEvent:[text characterAtIndex:i] withModifierFlags:0];
-            [self sendLowLevelEvent:event];
-        }
+        // Always as characters (UTF-8), so the PC's keyboard layout doesn't change what's typed
+        const char* utf8String = [text UTF8String];
+        LiSendUtf8TextEvent(utf8String, (int)strlen(utf8String));
     });
 }
 
