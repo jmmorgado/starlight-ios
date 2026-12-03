@@ -92,16 +92,14 @@
     BOOL _quickSuspended;
     BOOL _quickSuspendBusy;
     NSUInteger _quickSuspendMenuSession;
-    // Starlight: the keyboard (Rubylight's focus notices, the controller grid, the iOS keyboard)
+    // Starlight: the keyboard (Rubylight's focus notices, the iOS keyboard)
     uint32_t _textSerial;
     uint32_t _textElement;
     uint32_t _dismissedElement;
     int _textInputType;
     int _textInputFlags;
     BOOL _keyboardAutomatic;
-    volatile BOOL _controllerKeyboardOpen;
     CFTimeInterval _lastControllerUse;
-    CFTimeInterval _lastTouchUse;
     // Starlight: the PC's cursor drawn on this device (Rubylight)
     BOOL _cursorEnabled;
     UIImageView* _cursorView;
@@ -1530,20 +1528,17 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 
 #pragma mark - Keyboard (Starlight)
 
-// A physical controller is connected and was used more recently than the screen
-- (BOOL)controllerInUse {
-    BOOL connected = NO;
-    for (GCController* controller in [GCController controllers]) {
-        if (controller.extendedGamepad != nil) {
-            connected = YES;
-            break;
-        }
-    }
-    return connected && _lastControllerUse >= _lastTouchUse;
+// The iOS keyboard, set up for the PC's text field (inputType -1 when there's none)
+- (void)showKeyboardForInputType:(int)inputType flags:(int)flags {
+    [_streamView openNativeKeyboardForInputType:inputType flags:flags];
 }
 
 - (BOOL)keyboardShowing {
-    return _controllerKeyboardOpen;
+    return [_streamView nativeKeyboardOpen];
+}
+
+- (void)closeKeyboards {
+    [_streamView closeNativeKeyboard];
 }
 
 - (void)prepareKeyboardHost {
@@ -1553,36 +1548,18 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     }
 }
 
-// One glass keyboard for touch and the controller: the controller shows the focus and button hints,
-// touch types on the keys. inputType -1 when there's no field.
-- (void)showKeyboardForInputType:(int)inputType flags:(int)flags {
-    [_streamView closeNativeKeyboard];
-    [self prepareKeyboardHost];
-    _controllerKeyboardOpen = YES;
-    [_streamMenu openKeyboardWithInputType:inputType flags:flags controller:[self controllerInUse]];
-}
-
-- (void)closeKeyboards {
-    if (_controllerKeyboardOpen) {
-        _controllerKeyboardOpen = NO;
-        [_streamMenu closeKeyboard];
-    }
-    [_streamView closeNativeKeyboard];
-}
-
-// The menu's Keyboard button, holding Select or a 3-finger tap: works with any PC. Stays open until you close it.
+// The menu's Keyboard button, holding Select or Share, or a 3-finger tap: works with any PC.
+// Stays open until you close it.
 - (void)openKeyboardByHand {
     _keyboardAutomatic = NO;
     BOOL field = _textElement != 0;
     [self showKeyboardForInputType:field ? _textInputType : -1 flags:field ? _textInputFlags : 0];
 }
 
-// 3-finger tap: opens the glass keyboard, or closes it
+// 3-finger tap: opens the keyboard, or closes it
 - (void)toggleKeyboardByTouch {
-    _lastTouchUse = CACurrentMediaTime();
-    if (_controllerKeyboardOpen) {
-        _controllerKeyboardOpen = NO;
-        [_streamMenu closeKeyboard];
+    if ([self keyboardShowing]) {
+        [self closeKeyboards];
         [self keyboardClosedByUser];
     }
     else if (![self streamMenuVisible]) {
@@ -1635,7 +1612,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     
     if ([self keyboardShowing]) {
         // Another field: the keyboard follows its type (number pad, Go…)
-        [_streamMenu updateKeyboardFieldWithInputType:inputType flags:flags];
+        [self showKeyboardForInputType:inputType flags:flags];
         return;
     }
     if ([self streamMenuVisible] || _pipActive) {
@@ -1643,20 +1620,6 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     }
     _keyboardAutomatic = YES;
     [self showKeyboardForInputType:inputType flags:flags];
-}
-
-// From the controller grid
-- (void)controllerKeyboardEvent:(NSString*)kind value:(NSString*)value {
-    if ([kind isEqualToString:@"text"]) {
-        [_streamView sendTextToPC:value];
-    }
-    else if ([kind isEqualToString:@"key"]) {
-        [_streamView sendKeyTapToPC:[value isEqualToString:@"enter"] ? 0x0D : 0x08];
-    }
-    else if ([kind isEqualToString:@"closed"]) {
-        _controllerKeyboardOpen = NO;
-        [self keyboardClosedByUser];
-    }
 }
 
 - (void)nativeKeyboardClosedByUser {
@@ -1670,12 +1633,17 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     _keyboardAutomatic = NO;
 }
 
-// ControllerSupportDelegate: holding Select
+// ControllerSupportDelegate: holding Select (Share on the on-screen controller). The ball bursts into the keyboard.
 - (void)keyboardRequested {
     if ([self keyboardShowing] || [self streamMenuVisible]) {
+        [_streamMenu keyboardHoldCancelled];
         return;
     }
-    [self openKeyboardByHand];
+    [self prepareKeyboardHost];
+    __weak typeof(self) weakSelf = self;
+    [_streamMenu burstKeyboardBall:^{
+        [weakSelf openKeyboardByHand];
+    }];
 }
 
 - (void)keyboardHoldProgress:(CGFloat)progress {
@@ -1690,12 +1658,8 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     [_streamMenu keyboardHoldCancelled];
 }
 
-- (BOOL)controllerKeyboardVisible {
-    return _controllerKeyboardOpen;
-}
-
-- (void)controllerKeyboardAction:(NSString*)action {
-    [_streamMenu keyboardAction:action];
+- (BOOL)keyboardVisible {
+    return [self keyboardShowing];
 }
 
 - (void)controllerUsed {
@@ -1706,12 +1670,8 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 }
 
 - (void)userMovedMouseByTouch {
-    _lastTouchUse = CACurrentMediaTime();
-    if (_controllerKeyboardOpen) {
-        [_streamMenu keyboardTouched];
-    }
     if (!_settings.absoluteTouchMode) {
-        _lastMouseActivity = _lastTouchUse;
+        _lastMouseActivity = CACurrentMediaTime();
         if (_cursorEnabled) {
             [self updateCursorView];
         }
@@ -1846,7 +1806,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     BOOL recentlyUsed = _lastMouseActivity > 0 && (mouse || now - _lastMouseActivity < 3.0);
     BOOL controllerLater = _lastControllerUse > _lastMouseActivity;
     BOOL show = _cursorHostVisible && _cursorHavePosition && _cursorShape != nil && recentlyUsed && !controllerLater &&
-                !(_settings.absoluteTouchMode && !mouse) && ![self streamMenuVisible] && !_controllerKeyboardOpen;
+                !(_settings.absoluteTouchMode && !mouse) && ![self streamMenuVisible];
     if (!show) {
         _cursorView.hidden = YES;
         return;
@@ -2044,9 +2004,6 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
         };
         _streamMenu.onGuestAction = ^(NSString* action, NSString* guestId, NSString* permission) {
             [weakSelf guestAction:action guest:guestId permission:permission];
-        };
-        _streamMenu.onKeyboard = ^(NSString* kind, NSString* value) {
-            [weakSelf controllerKeyboardEvent:kind value:value];
         };
         _streamMenu.onOpenChanged = ^(BOOL open) {
             [weakSelf streamMenuOpenChanged:open];
@@ -2567,7 +2524,6 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 }
 
 - (void)userInteractionBegan {
-    _lastTouchUse = CACurrentMediaTime();
     // Disable hiding home bar when user is interacting.
     // iOS will force it to be shown anyway, but it will
     // also discard our edges deferring system gestures unless

@@ -23,6 +23,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     KeyboardInputField* keyInputField;
     BOOL isInputingText;
     BOOL closingKeyboardProgrammatically;
+    BOOL dismissedKeyboardThisGesture;
     NSMutableSet* keysDown;
     
     float streamAspectRatio;
@@ -411,8 +412,17 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
             [interactionDelegate userMovedMouseByTouch];
         }
         
-        if ([[event allTouches] count] == 3) {
-            // Starlight's glass keyboard when the stream has one, else the iOS keyboard
+        NSUInteger touchCount = [[event allTouches] count];
+        if (touchCount == 1 && isInputingText) {
+            // Starlight: a tap outside the keyboard puts it away (the touch still reaches the PC)
+            dismissedKeyboardThisGesture = YES;
+            [self closeNativeKeyboard];
+            if ([interactionDelegate respondsToSelector:@selector(nativeKeyboardClosedByUser)]) {
+                [interactionDelegate nativeKeyboardClosedByUser];
+            }
+        }
+        else if (touchCount == 3 && !dismissedKeyboardThisGesture) {
+            // Starlight: the stream decides the keyboard's type (the PC's text field), else a plain one
             if ([interactionDelegate respondsToSelector:@selector(toggleKeyboardByTouch)]) {
                 [interactionDelegate toggleKeyboardByTouch];
             } else {
@@ -510,25 +520,6 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         
         isInputingText = true;
     }
-}
-
-- (void) sendTextToPC:(NSString*)text {
-    if (text.length == 0) {
-        return;
-    }
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        // Always as characters (UTF-8), so the PC's keyboard layout doesn't change what's typed
-        const char* utf8String = [text UTF8String];
-        LiSendUtf8TextEvent(utf8String, (int)strlen(utf8String));
-    });
-}
-
-- (void) sendKeyTapToPC:(short)keyCode {
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
-        usleep(50 * 1000);
-        LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
-    });
 }
 
 - (UIBarButtonItem *)createButtonWithImageNamed:(NSString *)imageName backgroundColor:(UIColor *)backgroundColor target:(id)target action:(SEL)action keyCode:(NSInteger)keyCode isToggleable:(BOOL)isToggleable {
@@ -756,6 +747,17 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     if (![onScreenControls handleTouchUpEvent:touches]) {
         [touchHandler touchesEnded:touches withEvent:event];
     }
+    [self touchesFinished:touches withEvent:event];
+}
+
+// Starlight: once every finger is up, the next touches are a new gesture
+- (void)touchesFinished:(NSSet*)touches withEvent:(UIEvent*)event {
+    for (UITouch* touch in [event allTouches]) {
+        if (![touches containsObject:touch] && touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled) {
+            return;
+        }
+    }
+    dismissedKeyboardThisGesture = NO;
 }
 
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
@@ -763,6 +765,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     [onScreenControls handleTouchCancelledEvent:touches];
 #endif
     [touchHandler touchesCancelled:touches withEvent:event];
+    [self touchesFinished:touches withEvent:event];
     [self handleMouseButtonEvent:BUTTON_ACTION_RELEASE
                       forTouches:touches
                        withEvent:event];
@@ -951,25 +954,12 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         } else {
             // Character 0 will be our known sentinel value
             
-            // Check if any characters exist which can't be represented in a basic key event
-            for (int i = 1; i < [inputText length]; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                if (event.keycode == 0) {
-                    // We found an unknown key, so send the entire string as UTF-8
-                    const char* utf8String = [inputText UTF8String];
-                    
-                    // Skip the first character which is our sentinel
-                    LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
-                    return;
-                }
-            }
+            // Starlight: always as characters (UTF-8), so the PC's keyboard layout doesn't change what's
+            // typed (with US key codes, a Portuguese PC turns @ into " and so on)
+            const char* utf8String = [inputText UTF8String];
             
-            // We didn't find any unknown characters, so send them all as basic key events
-            for (int i = 1; i < [inputText length]; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                assert(event.keycode != 0);
-                [self sendLowLevelEvent:event];
-            }
+            // Skip the first character which is our sentinel
+            LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
         }
     });
     

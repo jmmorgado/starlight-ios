@@ -21,7 +21,7 @@
 - (void) userMovedMouseByTouch;
 // Starlight: the iOS keyboard was closed by the user (Done, or the system hid it)
 - (void) nativeKeyboardClosedByUser;
-// A 3-finger tap: the stream's own keyboard
+// Starlight: a 3-finger tap opens the iOS keyboard (set up for the PC's text field) or closes it
 - (void) toggleKeyboardByTouch;
 
 @end
@@ -48,9 +48,6 @@
 - (void) openNativeKeyboardForInputType:(int)inputType flags:(int)flags;
 - (void) closeNativeKeyboard;
 - (BOOL) nativeKeyboardOpen;
-// Text and keys typed outside the iOS keyboard (the controller keyboard, dictation)
-- (void) sendTextToPC:(NSString*)text;
-- (void) sendKeyTapToPC:(short)keyCode;
 // Starlight: where the stream menu's ••• ball sits on the on-screen controller (shown NO when it's not on screen)
 - (void) setOnScreenMenuAnchorChanged:(void (^)(BOOL shown, CGPoint center))block;
 // Starlight: Touch Mode and On-Screen Controls changed from the stream menu, applied right away

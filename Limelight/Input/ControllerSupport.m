@@ -734,8 +734,8 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     return flags;
 }
 
-// Starlight: holding Select alone for a second opens the keyboard (with the same stretch as the menu's ball,
-// from the bottom centre); a shorter press reaches the PC as a Select tap when it's released. Select with
+// Starlight: holding Select alone for a second opens the iOS keyboard (a ball at the bottom centre stretches
+// as the menu's does, then bursts); a shorter press reaches the PC as a Select tap when it's released. Select with
 // other buttons goes to the PC straight away; Start+Select stays the Guide combo.
 -(int) handleKeyboardCombo:(Controller*)controller flags:(int)flags
 {
@@ -743,7 +743,7 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
         return flags;
     }
     BOOL menuOpen = [_delegate respondsToSelector:@selector(streamMenuVisible)] && [_delegate streamMenuVisible];
-    BOOL keyboardOpen = [_delegate respondsToSelector:@selector(controllerKeyboardVisible)] && [_delegate controllerKeyboardVisible];
+    BOOL keyboardOpen = [_delegate respondsToSelector:@selector(keyboardVisible)] && [_delegate keyboardVisible];
     
     // Start joined in (Guide combo) or a screen of ours took over: the hold is off, with no tap
     if (controller.guideComboActive || menuOpen || keyboardOpen) {
@@ -850,76 +850,6 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
         controller.selectTapInProgress = NO;
         [self updateFinished:controller];
     });
-}
-
-// While the controller keyboard is open, the controller types on it. Returns YES if it consumed the input.
--(BOOL) handleKeyboardNavigation:(Controller*)controller flags:(int)flags leftTrigger:(uint8_t)leftTrigger rightTrigger:(uint8_t)rightTrigger stickX:(short)stickX stickY:(short)stickY
-{
-    BOOL visible = [_delegate respondsToSelector:@selector(controllerKeyboardVisible)] && [_delegate controllerKeyboardVisible];
-    if (!visible) {
-        controller.keyboardWasVisible = NO;
-        return NO;
-    }
-    BOOL l2 = leftTrigger > 128;
-    BOOL r2 = rightTrigger > 128;
-    if (!controller.keyboardWasVisible) {
-        // Just opened: what's already held doesn't count
-        controller.keyboardWasVisible = YES;
-        controller.keyboardPrevFlags = flags;
-        controller.keyboardPrevL2 = l2;
-        controller.keyboardPrevR2 = r2;
-        controller.keyboardStickXDirection = 0;
-        controller.keyboardStickYDirection = 0;
-        return YES;
-    }
-    int pressed = flags & ~controller.keyboardPrevFlags;
-    int released = controller.keyboardPrevFlags & ~flags;
-    controller.keyboardPrevFlags = flags;
-    
-    // By position, whatever the A/B swap setting maps them to: bottom types, right closes, left deletes,
-    // top dictates while held
-    int bottomFlag = _swapABXYButtons ? B_FLAG : A_FLAG;
-    int rightFlag = _swapABXYButtons ? A_FLAG : B_FLAG;
-    int leftFlag = _swapABXYButtons ? Y_FLAG : X_FLAG;
-    int topFlag = _swapABXYButtons ? X_FLAG : Y_FLAG;
-    
-    NSMutableArray<NSString*>* actions = [NSMutableArray array];
-    if (pressed & UP_FLAG) [actions addObject:@"up"];
-    if (pressed & DOWN_FLAG) [actions addObject:@"down"];
-    if (pressed & LEFT_FLAG) [actions addObject:@"left"];
-    if (pressed & RIGHT_FLAG) [actions addObject:@"right"];
-    if (pressed & bottomFlag) [actions addObject:@"type"];
-    if (pressed & leftFlag) [actions addObject:@"delete"];
-    if (pressed & rightFlag) [actions addObject:@"close"];
-    if (pressed & PLAY_FLAG) [actions addObject:@"enter"];
-    if (pressed & topFlag) [actions addObject:@"dictateBegin"];
-    if (released & topFlag) [actions addObject:@"dictateEnd"];
-    if (r2 && !controller.keyboardPrevR2) [actions addObject:@"shift"];
-    if (l2 && !controller.keyboardPrevL2) [actions addObject:@"symbols"];
-    controller.keyboardPrevL2 = l2;
-    controller.keyboardPrevR2 = r2;
-    
-    int directionY = stickY > 16000 ? 1 : (stickY < -16000 ? -1 : 0);
-    if (directionY != controller.keyboardStickYDirection) {
-        controller.keyboardStickYDirection = directionY;
-        if (directionY == 1) [actions addObject:@"up"];
-        else if (directionY == -1) [actions addObject:@"down"];
-    }
-    int directionX = stickX > 16000 ? 1 : (stickX < -16000 ? -1 : 0);
-    if (directionX != controller.keyboardStickXDirection) {
-        controller.keyboardStickXDirection = directionX;
-        if (directionX == 1) [actions addObject:@"right"];
-        else if (directionX == -1) [actions addObject:@"left"];
-    }
-    
-    if (actions.count > 0 && [_delegate respondsToSelector:@selector(controllerKeyboardAction:)]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            for (NSString* action in actions) {
-                [self->_delegate controllerKeyboardAction:action];
-            }
-        });
-    }
-    return YES;
 }
 
 // Called on the main queue: a Start hold that ended before the menu opened springs the ••• button back
@@ -1074,7 +1004,7 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
                 rightStickY = MAX_MAGNITUDE(rightStickY, controller.mergedWithController.lastRightStickY);
             }
             
-            // Starlight: stream menu and keyboard combos, then menu or keyboard navigation
+            // Starlight: stream menu and keyboard combos, then menu navigation
             BOOL anyInput = buttonFlags != 0 || leftTrigger > 30 || rightTrigger > 30 ||
                             abs(leftStickX) > 8000 || abs(leftStickY) > 8000 || abs(rightStickX) > 8000 || abs(rightStickY) > 8000;
             // (the on-screen controller is touch, so it doesn't count)
@@ -1097,8 +1027,7 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             if (controller.selectTapInProgress) {
                 buttonFlags |= BACK_FLAG;
             }
-            if ([self handleMenuNavigation:controller flags:buttonFlags stickX:leftStickX stickY:leftStickY] ||
-                [self handleKeyboardNavigation:controller flags:buttonFlags leftTrigger:leftTrigger rightTrigger:rightTrigger stickX:leftStickX stickY:leftStickY]) {
+            if ([self handleMenuNavigation:controller flags:buttonFlags stickX:leftStickX stickY:leftStickY]) {
                 buttonFlags = 0;
                 leftTrigger = rightTrigger = 0;
                 leftStickX = leftStickY = rightStickX = rightStickY = 0;
