@@ -88,6 +88,11 @@ final class StarlightStreamMenu: NSObject {
         state.pipAvailable = available
     }
 
+    /// Shows "Keyboard" (hidden while a hardware keyboard is connected: you type on it)
+    @objc func setKeyboardAvailable(_ available: Bool) {
+        state.keyboardAvailable = available
+    }
+
     /// With a TV connected: 1 = mirroring (offer the TV as a second screen), 2 = stream on the TV (offer mirroring), 0 = no TV
     @objc func setDisplayOption(_ option: Int) {
         state.displayOption = option
@@ -176,6 +181,7 @@ final class StreamMenuState: ObservableObject {
     var onSettings: (([String: Any], Bool) -> Void)?
     @Published var statsVisible: Bool
     @Published var pipAvailable = false
+    @Published var keyboardAvailable = true
     @Published var displayOption = 0
     @Published var confirmQuit = false
     @Published var focus = 0
@@ -506,10 +512,10 @@ final class StreamMenuState: ObservableObject {
                 Item(id: "cancelQuit", title: "Cancel", symbol: "arrow.uturn.backward")
             ]
         }
-        var list = [
-            Item(id: "resume", title: "Back to Game", symbol: "play.fill", prominent: true),
-            Item(id: "keyboard", title: "Keyboard", symbol: "keyboard")
-        ]
+        var list = [Item(id: "resume", title: "Back to Game", symbol: "play.fill", prominent: true)]
+        if keyboardAvailable {
+            list.append(Item(id: "keyboard", title: "Keyboard", symbol: "keyboard"))
+        }
         if !resolutions.isEmpty {
             list.append(Item(id: "settings", title: "Stream Settings", symbol: "slider.horizontal.3"))
         }

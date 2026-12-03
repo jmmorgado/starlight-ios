@@ -19,10 +19,8 @@
 @optional
 // Starlight: a touch that moves the PC's mouse (not the on-screen controller, not touchscreen mode)
 - (void) userMovedMouseByTouch;
-// Starlight: the iOS keyboard was closed by the user (Done, or the system hid it)
+// Starlight: the iOS keyboard was closed by the user (its hide key, a tap away from it, or the system hid it)
 - (void) nativeKeyboardClosedByUser;
-// Starlight: a 3-finger tap opens the iOS keyboard (set up for the PC's text field) or closes it
-- (void) toggleKeyboardByTouch;
 
 @end
 
@@ -58,6 +56,8 @@
 - (BOOL) companionTouchesMoved:(NSSet*)touches withEvent:(UIEvent*)event;
 - (BOOL) companionTouchesEnded:(NSSet*)touches withEvent:(UIEvent*)event;
 - (void) companionTouchesCancelled:(NSSet*)touches withEvent:(UIEvent*)event;
+// Starlight: a touch on (or right by) a button or stick of the on-screen controller (not a 3-finger tap)
+- (BOOL) touchIsOnScreenControl:(UITouch*)touch;
 #endif
 // Starlight: where the stream menu's ••• ball sits on the on-screen controller (shown NO when it's not on screen)
 - (void) setOnScreenMenuAnchorChanged:(void (^)(BOOL shown, CGPoint center))block;
@@ -66,7 +66,6 @@
 // Starlight: the stream was reconnected at another resolution
 - (void) updateStreamAspectRatio:(float)aspectRatio;
 - (OnScreenControlsLevel) getCurrentOscState;
-- (void) toggleKeyboard;
 - (CGSize) getVideoAreaSize;
 
 #if !TARGET_OS_TV

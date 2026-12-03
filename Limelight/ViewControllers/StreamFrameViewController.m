@@ -346,6 +346,7 @@
     _menuPressRecognizer.delegate = self;
     
     [self.view addGestureRecognizer:_menuPressRecognizer];
+    [self.view addGestureRecognizer:[self newThreeFingerTapRecognizer]];
 #endif
     
     _tipLabel = [[UILabel alloc] init];
@@ -396,9 +397,13 @@
                                                  name:StarlightExternalDisplayDidChangeNotification
                                                object:nil];
 #endif
-    // A hardware keyboard unplugged while the keyboard is up: the on-screen keyboard takes its place
+    // A hardware keyboard plugged in takes over typing; unplugged, the on-screen keyboard comes back
     [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(hardwareKeyboardDisconnected:)
+                                             selector:@selector(hardwareKeyboardChanged:)
+                                                 name:GCKeyboardDidConnectNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(hardwareKeyboardChanged:)
                                                  name:GCKeyboardDidDisconnectNotification
                                                object:nil];
 
@@ -951,7 +956,32 @@
     return point.y <= top + 80 && fabs(point.x - CGRectGetMidX(bounds)) <= width / 2;
 }
 
+// The keyboard's 3-finger tap: seen beside the stream's own touch handling, never taking its touches
+- (UITapGestureRecognizer*)newThreeFingerTapRecognizer {
+    UITapGestureRecognizer* recognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(threeFingerTapped:)];
+    recognizer.numberOfTouchesRequired = 3;
+    recognizer.cancelsTouchesInView = NO;
+    recognizer.delaysTouchesBegan = NO;
+    recognizer.delaysTouchesEnded = NO;
+    recognizer.delegate = self;
+    return recognizer;
+}
+
+- (BOOL)isThreeFingerTap:(UIGestureRecognizer*)recognizer {
+    return [recognizer isKindOfClass:[UITapGestureRecognizer class]] &&
+           ((UITapGestureRecognizer*)recognizer).numberOfTouchesRequired == 3;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    // Zooming (touchscreen mode) and the menu press go on alongside it
+    return [self isThreeFingerTap:gestureRecognizer] || [self isThreeFingerTap:otherGestureRecognizer];
+}
+
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    if ([self isThreeFingerTap:gestureRecognizer]) {
+        // Three fingers on the on-screen controller's buttons are play, not the keyboard
+        return ![_streamView touchIsOnScreenControl:touch] && ![self hardwareKeyboardConnected];
+    }
     if (gestureRecognizer != _menuPressRecognizer) {
         return YES;
     }
@@ -1607,7 +1637,20 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 
 // The iOS keyboard, set up for the PC's text field (inputType -1 when there's none)
 - (void)showKeyboardForInputType:(int)inputType flags:(int)flags {
+    if ([self hardwareKeyboardConnected]) {
+        // You type on the hardware keyboard: its keys go to the PC as keys
+        return;
+    }
     [_streamView openNativeKeyboardForInputType:inputType flags:flags];
+}
+
+// A hardware keyboard is connected: the iOS keyboard is never called up (iOS wouldn't show it anyway, and
+// typing would turn the hardware keys into text)
+- (BOOL)hardwareKeyboardConnected {
+    if (@available(iOS 14.0, tvOS 14.0, *)) {
+        return GCKeyboard.coalescedKeyboard != nil;
+    }
+    return NO;
 }
 
 - (BOOL)keyboardShowing {
@@ -1618,9 +1661,18 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     [_streamView closeNativeKeyboard];
 }
 
-- (void)hardwareKeyboardDisconnected:(NSNotification*)notification {
+- (void)hardwareKeyboardChanged:(NSNotification*)notification {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self->_streamView refreshNativeKeyboard];
+        BOOL connected = [self hardwareKeyboardConnected];
+        if (connected) {
+            // Typing moves to the hardware keyboard
+            [self closeKeyboards];
+            self->_keyboardAutomatic = NO;
+        }
+        else {
+            [self->_streamView refreshNativeKeyboard];
+        }
+        [self->_streamMenu setKeyboardAvailable:!connected];
     });
 }
 
@@ -1639,7 +1691,13 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     [self showKeyboardForInputType:field ? _textInputType : -1 flags:field ? _textInputFlags : 0];
 }
 
-// 3-finger tap: opens the keyboard, or closes it
+// 3-finger tap (on the stream, or on the device's artwork in Second Screen): opens the keyboard, or closes it
+- (void)threeFingerTapped:(UITapGestureRecognizer*)recognizer {
+    if (recognizer.state == UIGestureRecognizerStateRecognized) {
+        [self toggleKeyboardByTouch];
+    }
+}
+
 - (void)toggleKeyboardByTouch {
     if ([self keyboardShowing]) {
         [self closeKeyboards];
@@ -1720,7 +1778,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 
 // ControllerSupportDelegate: holding Select (Share on the on-screen controller). The ball bursts into the keyboard.
 - (void)keyboardRequested {
-    if ([self keyboardShowing] || [self streamMenuVisible]) {
+    if ([self keyboardShowing] || [self streamMenuVisible] || [self hardwareKeyboardConnected]) {
         [_streamMenu keyboardHoldCancelled];
         return;
     }
@@ -1732,7 +1790,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 }
 
 - (void)keyboardHoldProgress:(CGFloat)progress {
-    if ([self keyboardShowing] || [self streamMenuVisible]) {
+    if ([self keyboardShowing] || [self streamMenuVisible] || [self hardwareKeyboardConnected]) {
         return;
     }
     [self prepareKeyboardHost];
@@ -2096,6 +2154,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     }
     [_streamMenu setStatsVisible:(_statsUpdateTimer != nil)];
     [_streamMenu setPictureInPictureAvailable:[self pipCanStartManually]];
+    [_streamMenu setKeyboardAvailable:![self hardwareKeyboardConnected]];
     [_streamMenu setDisplayOption:[self displayMenuOption]];
     [_streamMenu setStreamSettings:[MainFrameViewController streamSettingsDictionaryForWindow:self.view.window host:self.streamConfig.hostUUID]];
     
@@ -2597,7 +2656,15 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
 - (void)mousePresenceChanged {
 #if !TARGET_OS_TV
     if (@available(iOS 14.0, *)) {
-        [self setNeedsUpdateOfPrefersPointerLocked];
+        // A mouse plugged in mid-stream: iOS lists it a moment after the notice, and asks the screens above
+        // this one whether to lock the pointer, so ask again from here up once it's listed
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            Log(LOG_I, @"Pointer lock: %lu mouse/mice connected", (unsigned long)[GCMouse mice].count);
+            for (UIViewController* vc = self; vc != nil; vc = vc.parentViewController ?: vc.presentingViewController) {
+                [vc setNeedsUpdateOfPrefersPointerLocked];
+            }
+            [self.view.window.rootViewController setNeedsUpdateOfPrefersPointerLocked];
+        });
     }
 #endif
 }
@@ -3028,6 +3095,7 @@ static uint32_t RLRead32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)
     touches.onTap = ^{
         [weakSelf companionTapped];
     };
+    [touches addGestureRecognizer:[self newThreeFingerTapRecognizer]];
     [page.view addSubview:touches];
     [_streamView setOnScreenControlsHostView:touches];
     [_streamView setKeyboardHostView:touches];

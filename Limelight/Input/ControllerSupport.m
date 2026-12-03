@@ -745,8 +745,14 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     BOOL menuOpen = [_delegate respondsToSelector:@selector(streamMenuVisible)] && [_delegate streamMenuVisible];
     BOOL keyboardOpen = [_delegate respondsToSelector:@selector(keyboardVisible)] && [_delegate keyboardVisible];
     
+    // A hardware keyboard is connected: you type on it, so Select is just Select (no hold, no ball)
+    BOOL hardwareKeyboard = NO;
+    if (@available(iOS 14.0, tvOS 14.0, *)) {
+        hardwareKeyboard = GCKeyboard.coalescedKeyboard != nil;
+    }
+    
     // Start joined in (Guide combo) or a screen of ours took over: the hold is off, with no tap
-    if (controller.guideComboActive || menuOpen || keyboardOpen) {
+    if (controller.guideComboActive || menuOpen || keyboardOpen || hardwareKeyboard) {
         if (controller.selectComboActive) {
             controller.selectComboActive = NO;
             controller.selectComboFired = NO;

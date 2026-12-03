@@ -713,6 +713,15 @@ static UIView* OSCContentView(UIView* glass) {
     return best;
 }
 
+// Starlight: on or right by a control, as a touch down would treat it
+- (BOOL) touchIsOnControl:(UITouch*)touch {
+    if (![self takesTouches]) {
+        return NO;
+    }
+    [self layoutIfNeeded];
+    return [self elementAtPoint:[touch locationInView:_view] slack:26 * _scale] != nil;
+}
+
 - (OSCElement*) elementForTouch:(UITouch*)touch {
     for (OSCElement* element in _elements) {
         if (element.touch == touch) {

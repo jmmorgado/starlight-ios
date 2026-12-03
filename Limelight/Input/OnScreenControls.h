@@ -29,6 +29,8 @@ typedef NS_ENUM(NSInteger, OnScreenControlsLevel) {
 - (BOOL) handleTouchUpEvent:(NSSet*)touches;
 - (BOOL) handleTouchMovedEvent:(NSSet*)touches;
 - (void) handleTouchCancelledEvent:(NSSet*)touches;
+// On or right by a button or stick (kept out of a 3-finger tap)
+- (BOOL) touchIsOnControl:(UITouch*)touch;
 // The style shown now (Off while hidden)
 - (void) setLevel:(OnScreenControlsLevel)level;
 // The stream menu is open: the controls fade away, and come back when it closes

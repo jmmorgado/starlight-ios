@@ -23,7 +23,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     KeyboardInputField* keyInputField;
     BOOL isInputingText;
     BOOL closingKeyboardProgrammatically;
-    BOOL dismissedKeyboardThisGesture;
+    NSUInteger gestureMostTouches;
+    BOOL gestureUsedControls;
+    BOOL gestureKeyboardWasOpen;
     
     float streamAspectRatio;
     
@@ -393,42 +395,17 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     }
 #endif
     
-    if (![onScreenControls handleTouchDownEvent:touches]) {
-        // We still inform the touch handler even if we're going trigger the
-        // keyboard activation gesture. This is important to ensure the touch
-        // handler has a consistent view of touch events to correctly suppress
-        // activation of one or two finger gestures when a three finger gesture
-        // is triggered.
+    [self trackGestureTouches:touches withEvent:event];
+    if ([onScreenControls handleTouchDownEvent:touches]) {
+        gestureUsedControls = YES;
+    }
+    else {
+        // The touch handler sees every touch, a 3-finger tap's too (the stream screen recognises that one),
+        // so it can tell one- and two-finger gestures from it
         [touchHandler touchesBegan:touches withEvent:event];
         if ([interactionDelegate respondsToSelector:@selector(userMovedMouseByTouch)]) {
             [interactionDelegate userMovedMouseByTouch];
         }
-        
-        NSUInteger touchCount = [[event allTouches] count];
-        if (touchCount == 1 && isInputingText) {
-            // Starlight: a tap outside the keyboard puts it away (the touch still reaches the PC)
-            dismissedKeyboardThisGesture = YES;
-            [self closeNativeKeyboard];
-            if ([interactionDelegate respondsToSelector:@selector(nativeKeyboardClosedByUser)]) {
-                [interactionDelegate nativeKeyboardClosedByUser];
-            }
-        }
-        else if (touchCount == 3 && !dismissedKeyboardThisGesture) {
-            // Starlight: the stream decides the keyboard's type (the PC's text field), else a plain one
-            if ([interactionDelegate respondsToSelector:@selector(toggleKeyboardByTouch)]) {
-                [interactionDelegate toggleKeyboardByTouch];
-            } else {
-                [self toggleKeyboard];
-            }
-        }
-    }
-}
-
-- (void)toggleKeyboard {
-    if (isInputingText) {
-        [self closeNativeKeyboard];
-    } else {
-        [self openNativeKeyboardForInputType:-1 flags:0];
     }
 }
 
@@ -535,32 +512,18 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 // Starlight: touches on the device's artwork in Second Screen. The touch controls get them first; outside them
-// a tap puts the keyboard away and a 3-finger tap toggles it. YES when they were used here.
+// a one-finger tap puts the keyboard away. YES when they were used here.
 - (void) companionLayoutChanged {
     [onScreenControls viewLayoutChanged];
 }
 
 - (BOOL) companionTouchesBegan:(NSSet*)touches withEvent:(UIEvent*)event {
+    [self trackGestureTouches:touches withEvent:event];
     if ([onScreenControls handleTouchDownEvent:touches]) {
+        gestureUsedControls = YES;
         return YES;
     }
-    NSUInteger touchCount = [[event allTouches] count];
-    if (touchCount == 1 && isInputingText) {
-        dismissedKeyboardThisGesture = YES;
-        [self closeNativeKeyboard];
-        if ([interactionDelegate respondsToSelector:@selector(nativeKeyboardClosedByUser)]) {
-            [interactionDelegate nativeKeyboardClosedByUser];
-        }
-        return YES;
-    }
-    if (touchCount == 3 && !dismissedKeyboardThisGesture) {
-        dismissedKeyboardThisGesture = YES;
-        if ([interactionDelegate respondsToSelector:@selector(toggleKeyboardByTouch)]) {
-            [interactionDelegate toggleKeyboardByTouch];
-        }
-        return YES;
-    }
-    return dismissedKeyboardThisGesture;
+    return NO;
 }
 
 - (BOOL) companionTouchesMoved:(NSSet*)touches withEvent:(UIEvent*)event {
@@ -568,9 +531,13 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 - (BOOL) companionTouchesEnded:(NSSet*)touches withEvent:(UIEvent*)event {
-    BOOL used = [onScreenControls handleTouchUpEvent:touches] || dismissedKeyboardThisGesture;
-    [self touchesFinished:touches withEvent:event];
-    return used;
+    BOOL used = [onScreenControls handleTouchUpEvent:touches];
+    return [self touchesFinished:touches withEvent:event] || used;
+}
+
+// Starlight: a touch on (or right by) a button or stick of the on-screen controller
+- (BOOL) touchIsOnScreenControl:(UITouch*)touch {
+    return [onScreenControls touchIsOnControl:touch];
 }
 
 - (void) companionTouchesCancelled:(NSSet*)touches withEvent:(UIEvent*)event {
@@ -752,13 +719,33 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 // Starlight: once every finger is up, the next touches are a new gesture
-- (void)touchesFinished:(NSSet*)touches withEvent:(UIEvent*)event {
+// Starlight: a gesture starts with its first finger. Remembers whether the keyboard was up then.
+- (void)trackGestureTouches:(NSSet*)touches withEvent:(UIEvent*)event {
+    if ([[event allTouches] count] == touches.count) {
+        gestureMostTouches = 0;
+        gestureUsedControls = NO;
+        gestureKeyboardWasOpen = isInputingText;
+    }
+    gestureMostTouches = MAX(gestureMostTouches, [[event allTouches] count]);
+}
+
+// Starlight: once every finger is up, a one-finger touch away from the controls puts the keyboard away
+// (the touch still reached the PC). YES when it did.
+- (BOOL)touchesFinished:(NSSet*)touches withEvent:(UIEvent*)event {
     for (UITouch* touch in [event allTouches]) {
         if (![touches containsObject:touch] && touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled) {
-            return;
+            return NO;
         }
     }
-    dismissedKeyboardThisGesture = NO;
+    if (gestureKeyboardWasOpen && isInputingText && gestureMostTouches == 1 && !gestureUsedControls) {
+        gestureKeyboardWasOpen = NO;
+        [self closeNativeKeyboard];
+        if ([interactionDelegate respondsToSelector:@selector(nativeKeyboardClosedByUser)]) {
+            [interactionDelegate nativeKeyboardClosedByUser];
+        }
+        return YES;
+    }
+    return NO;
 }
 
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
