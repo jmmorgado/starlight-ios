@@ -31,8 +31,6 @@ typedef NS_ENUM(NSInteger, OnScreenControlsLevel) {
 - (void) handleTouchCancelledEvent:(NSSet*)touches;
 // The style shown now (Off while hidden)
 - (void) setLevel:(OnScreenControlsLevel)level;
-// Drawn as Off (and touches ignored) while suppressed (the stream is on a TV); the level is kept for when it ends
-- (void) setSuppressed:(BOOL)suppressed;
 // The stream menu is open: the controls fade away, and come back when it closes
 - (void) setFaded:(BOOL)faded;
 - (OnScreenControlsLevel) getLevel;
@@ -40,7 +38,9 @@ typedef NS_ENUM(NSInteger, OnScreenControlsLevel) {
 - (BOOL) isVisible;
 - (void) setSwapABXY:(BOOL)swap;
 - (void) show;
-// StreamView's size changed
+// Drawn on another view, with touches given to it (Second Screen: the device's artwork)
+- (void) setHostView:(UIView*)view;
+// The host view's size changed
 - (void) viewLayoutChanged;
 // Where the stream menu's ••• ball goes (the middle of the controller's centre row), in the view's coordinates;
 // shown NO when the controller isn't on screen. Called with the current state when set.

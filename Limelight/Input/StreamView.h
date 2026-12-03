@@ -36,8 +36,6 @@
      interactionDelegate:(id<UserInteractionDelegate>)interactionDelegate
                   config:(StreamConfiguration*)streamConfig;
 - (void) showOnScreenControls;
-// Starlight: hide the touch controls while the stream is on the TV (Second Screen)
-- (void) setOnScreenControlsSuppressed:(BOOL)suppressed;
 // Starlight: the stream menu is open, so the on-screen controller fades away
 - (void) setOnScreenControlsFaded:(BOOL)faded;
 - (void) setOnScreenControlsSwapABXY:(BOOL)swap;
@@ -48,6 +46,19 @@
 - (void) openNativeKeyboardForInputType:(int)inputType flags:(int)flags;
 - (void) closeNativeKeyboard;
 - (BOOL) nativeKeyboardOpen;
+// Starlight: a hardware keyboard went away while the keyboard was up: show the on-screen one
+- (void) refreshNativeKeyboard;
+// Starlight: Second Screen puts the keyboard and the touch controls on the device (nil: back on this view)
+- (void) setKeyboardHostView:(UIView*)view;
+#if !TARGET_OS_TV
+- (void) setOnScreenControlsHostView:(UIView*)view;
+// Starlight: touches on the device's artwork in Second Screen (YES when used by the controls or the keyboard)
+- (void) companionLayoutChanged;
+- (BOOL) companionTouchesBegan:(NSSet*)touches withEvent:(UIEvent*)event;
+- (BOOL) companionTouchesMoved:(NSSet*)touches withEvent:(UIEvent*)event;
+- (BOOL) companionTouchesEnded:(NSSet*)touches withEvent:(UIEvent*)event;
+- (void) companionTouchesCancelled:(NSSet*)touches withEvent:(UIEvent*)event;
+#endif
 // Starlight: where the stream menu's ••• ball sits on the on-screen controller (shown NO when it's not on screen)
 - (void) setOnScreenMenuAnchorChanged:(void (^)(BOOL shown, CGPoint center))block;
 // Starlight: Touch Mode and On-Screen Controls changed from the stream menu, applied right away
