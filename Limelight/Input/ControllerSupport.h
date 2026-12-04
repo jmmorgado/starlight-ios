@@ -28,16 +28,6 @@
 - (void) streamMenuHoldProgress:(CGFloat)progress;
 - (void) streamMenuHoldCancelled;
 
-// Starlight: holding Select (Share on the on-screen controller) opens the iOS keyboard, with the same timing
-// and stretch as the menu's, from a ball at the bottom centre
-- (void) keyboardRequested;
-- (void) keyboardHoldProgress:(CGFloat)progress;
-- (void) keyboardHoldCancelled;
-// The iOS keyboard is up: holding Select goes to the PC as usual
-- (BOOL) keyboardVisible;
-// A physical controller was used (the device-drawn cursor hides while you play)
-- (void) controllerUsed;
-
 @end
 
 @interface ControllerSupport : NSObject

@@ -45,15 +45,6 @@ typedef struct {
 @property (nonatomic)                   int menuStickDirection;
 @property (nonatomic)                   int menuStickXDirection;
 
-// Starlight: hold Select = keyboard (a tap still reaches the PC)
-@property (nonatomic)                   BOOL selectComboActive;
-@property (nonatomic)                   BOOL selectComboFired;
-@property (nonatomic)                   NSTimer* _Nullable selectComboTimer;
-@property (nonatomic)                   CFTimeInterval selectComboStart;
-@property (nonatomic)                   BOOL selectComboShowedHold;
-@property (nonatomic)                   BOOL selectPassThrough;
-@property (nonatomic)                   BOOL selectTapInProgress;
-
 @property (nonatomic)                   controller_touch_context_t primaryTouch;
 @property (nonatomic)                   controller_touch_context_t secondaryTouch;
 

@@ -372,17 +372,6 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 }
 
 // Starlight: DualSense adaptive trigger effects requested by the game on the PC
-// Starlight: Rubylight's own control messages (text input focus, cursor shape and position).
-// Called on the control stream's receive thread: copy and hand over.
-void ClRubylightControlMessage(uint16_t type, const uint8_t* data, int length)
-{
-    if (length < 0) {
-        return;
-    }
-    NSData* payload = [NSData dataWithBytes:data length:length];
-    [_callbacks rubylightControlMessage:type data:payload];
-}
-
 void ClSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags, uint8_t typeLeft, uint8_t typeRight, uint8_t *left, uint8_t *right)
 {
     NSData* leftData = [NSData dataWithBytes:left length:DS_EFFECT_PAYLOAD_SIZE];
@@ -522,7 +511,6 @@ void ClSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags, uint8_
     _clCallbacks.setMotionEventState = ClSetMotionEventState;
     _clCallbacks.setControllerLED = ClSetControllerLED;
     _clCallbacks.setAdaptiveTriggers = ClSetAdaptiveTriggers;
-    LiSetRubylightControlListener(ClRubylightControlMessage);
 
     return self;
 }

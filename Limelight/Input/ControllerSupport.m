@@ -52,7 +52,6 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     // Starlight: player 1 is being handed between the on-screen controller and a physical one; nothing is
     // announced or sent for it until the PC has had a moment to unplug the old one
     BOOL _handoverPending;
-    CFTimeInterval _lastControllerUsedNotice;
     NSUInteger _handoverGeneration;
     char _controllerNumbers;
     bool _multiController;
@@ -734,130 +733,6 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     return flags;
 }
 
-// Starlight: holding Select alone for a second opens the iOS keyboard (a ball at the bottom centre stretches
-// as the menu's does, then bursts); a shorter press reaches the PC as a Select tap when it's released. Select with
-// other buttons goes to the PC straight away; Start+Select stays the Guide combo.
--(int) handleKeyboardCombo:(Controller*)controller flags:(int)flags
-{
-    if (![_delegate respondsToSelector:@selector(keyboardRequested)]) {
-        return flags;
-    }
-    BOOL menuOpen = [_delegate respondsToSelector:@selector(streamMenuVisible)] && [_delegate streamMenuVisible];
-    BOOL keyboardOpen = [_delegate respondsToSelector:@selector(keyboardVisible)] && [_delegate keyboardVisible];
-    
-    // A hardware keyboard is connected: you type on it, so Select is just Select (no hold, no ball)
-    BOOL hardwareKeyboard = NO;
-    if (@available(iOS 14.0, tvOS 14.0, *)) {
-        hardwareKeyboard = GCKeyboard.coalescedKeyboard != nil;
-    }
-    
-    // Start joined in (Guide combo) or a screen of ours took over: the hold is off, with no tap
-    if (controller.guideComboActive || menuOpen || keyboardOpen || hardwareKeyboard) {
-        if (controller.selectComboActive) {
-            controller.selectComboActive = NO;
-            controller.selectComboFired = NO;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self cancelKeyboardHold:controller];
-            });
-        }
-        return flags;
-    }
-    
-    BOOL selectDown = (flags & BACK_FLAG) != 0;
-    int others = flags & ~BACK_FLAG;
-    
-    if (controller.selectPassThrough) {
-        if (!selectDown) {
-            controller.selectPassThrough = NO;
-        }
-        return flags;
-    }
-    
-    if (controller.selectComboActive) {
-        if (!selectDown) {
-            controller.selectComboActive = NO;
-            BOOL fired = controller.selectComboFired;
-            controller.selectComboFired = NO;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self cancelKeyboardHold:controller];
-                if (!fired) {
-                    [self sendSelectTap:controller];
-                }
-            });
-            return flags;
-        }
-        if (others != 0 && !controller.selectComboFired) {
-            controller.selectComboActive = NO;
-            controller.selectPassThrough = YES;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self cancelKeyboardHold:controller];
-            });
-            return flags;
-        }
-        return flags & ~BACK_FLAG;
-    }
-    
-    if (selectDown) {
-        if (others != 0) {
-            controller.selectPassThrough = YES;
-            return flags;
-        }
-        controller.selectComboActive = YES;
-        controller.selectComboFired = NO;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [controller.selectComboTimer invalidate];
-            controller.selectComboStart = CACurrentMediaTime();
-            controller.selectComboShowedHold = NO;
-            controller.selectComboTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60.0 repeats:YES block:^(NSTimer* timer) {
-                if (!controller.selectComboActive || controller.selectComboFired) {
-                    [timer invalidate];
-                    return;
-                }
-                CFTimeInterval elapsed = CACurrentMediaTime() - controller.selectComboStart;
-                if (elapsed >= 1.0) {
-                    [timer invalidate];
-                    controller.selectComboTimer = nil;
-                    controller.selectComboFired = YES;
-                    controller.selectComboShowedHold = NO;
-                    [self->_delegate keyboardRequested];
-                    return;
-                }
-                CGFloat progress = (elapsed - 0.15) / 0.85;
-                if (progress > 0 && [self->_delegate respondsToSelector:@selector(keyboardHoldProgress:)]) {
-                    controller.selectComboShowedHold = YES;
-                    [self->_delegate keyboardHoldProgress:progress];
-                }
-            }];
-        });
-        return flags & ~BACK_FLAG;
-    }
-    return flags;
-}
-
-// Called on the main queue: a Select hold that ended before the keyboard opened shrinks the ball back
--(void) cancelKeyboardHold:(Controller*)controller
-{
-    [controller.selectComboTimer invalidate];
-    controller.selectComboTimer = nil;
-    if (controller.selectComboShowedHold) {
-        controller.selectComboShowedHold = NO;
-        if ([_delegate respondsToSelector:@selector(keyboardHoldCancelled)]) {
-            [_delegate keyboardHoldCancelled];
-        }
-    }
-}
-
-// Called on the main queue: a short Select press, sent once it's clear it wasn't a hold
--(void) sendSelectTap:(Controller*)controller
-{
-    controller.selectTapInProgress = YES;
-    [self updateFinished:controller];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        controller.selectTapInProgress = NO;
-        [self updateFinished:controller];
-    });
-}
-
 // Called on the main queue: a Start hold that ended before the menu opened springs the ••• button back
 -(void) cancelMenuHold:(Controller*)controller
 {
@@ -1010,28 +885,13 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
                 rightStickY = MAX_MAGNITUDE(rightStickY, controller.mergedWithController.lastRightStickY);
             }
             
-            // Starlight: stream menu and keyboard combos, then menu navigation
-            BOOL anyInput = buttonFlags != 0 || leftTrigger > 30 || rightTrigger > 30 ||
-                            abs(leftStickX) > 8000 || abs(leftStickY) > 8000 || abs(rightStickX) > 8000 || abs(rightStickY) > 8000;
-            // (the on-screen controller is touch, so it doesn't count)
-            CFTimeInterval now = CACurrentMediaTime();
-            if (anyInput && controller != _oscController && now - _lastControllerUsedNotice > 0.5 &&
-                [_delegate respondsToSelector:@selector(controllerUsed)]) {
-                _lastControllerUsedNotice = now;
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    [self->_delegate controllerUsed];
-                });
-            }
+            // Starlight: stream menu combo and menu navigation
             buttonFlags = [self handleMenuCombo:controller flags:buttonFlags];
-            buttonFlags = [self handleKeyboardCombo:controller flags:buttonFlags];
             if (controller.guideTapInProgress) {
                 buttonFlags |= SPECIAL_FLAG;
             }
             if (controller.startTapInProgress) {
                 buttonFlags |= PLAY_FLAG;
-            }
-            if (controller.selectTapInProgress) {
-                buttonFlags |= BACK_FLAG;
             }
             if ([self handleMenuNavigation:controller flags:buttonFlags stickX:leftStickX stickY:leftStickY]) {
                 buttonFlags = 0;

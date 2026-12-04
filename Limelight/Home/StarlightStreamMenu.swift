@@ -51,18 +51,6 @@ final class StarlightStreamMenu: NSObject {
     /// Without it: the ball only shows while the top centre is held (or Start), and after the menu closes
     @objc func unpinButton() { state.unpin() }
 
-    // MARK: Keyboard ball
-
-    /// Holding Select (or Share on the on-screen controller): a glass ball at the bottom centre stretches,
-    /// as the ••• does for the menu
-    @objc func keyboardHoldProgress(_ progress: CGFloat) { state.keyboardHoldProgress(progress) }
-    @objc func keyboardHoldCancelled() { state.keyboardHoldCancelled() }
-    /// The hold is complete: the ball bursts, then the iOS keyboard comes up
-    @objc func burstKeyboardBall(_ completion: @escaping () -> Void) { state.burstKeyboardBall(completion) }
-
-    /// A short message in a glass card beside the menu, for a few seconds
-    @objc func showNotice(_ text: String) { state.showNotice(text) }
-
     /// The left-edge swipe, from UIKit: horizontal translation while the finger moves
     @objc func dragChanged(_ translation: CGFloat) { state.dragChanged(translation) }
 
@@ -86,11 +74,6 @@ final class StarlightStreamMenu: NSObject {
     /// Shows "Picture in Picture" (Settings › Picture in Picture on, and supported)
     @objc func setPictureInPictureAvailable(_ available: Bool) {
         state.pipAvailable = available
-    }
-
-    /// Shows "Keyboard" (hidden while a hardware keyboard is connected: you type on it)
-    @objc func setKeyboardAvailable(_ available: Bool) {
-        state.keyboardAvailable = available
     }
 
     /// With a TV connected: 1 = mirroring (offer the TV as a second screen), 2 = stream on the TV (offer mirroring), 0 = no TV
@@ -181,7 +164,6 @@ final class StreamMenuState: ObservableObject {
     var onSettings: (([String: Any], Bool) -> Void)?
     @Published var statsVisible: Bool
     @Published var pipAvailable = false
-    @Published var keyboardAvailable = true
     @Published var displayOption = 0
     @Published var confirmQuit = false
     @Published var focus = 0
@@ -347,62 +329,6 @@ final class StreamMenuState: ObservableObject {
     static let openDistance: CGFloat = 70
     private static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
 
-    // MARK: Keyboard ball (the keyboard itself is iOS's)
-
-    @Published private(set) var keyboardBallVisible = false
-    @Published private(set) var keyboardDrag: CGFloat = 0
-    @Published private(set) var keyboardBallBursting = false
-    /// Short message in a glass card beside the menu (e.g. why the game wasn't suspended)
-    @Published private(set) var notice: String?
-    private var keyboardHideWork: DispatchWorkItem?
-    private var noticeWork: DispatchWorkItem?
-
-    func showNotice(_ text: String) {
-        noticeWork?.cancel()
-        withAnimation(.easeOut(duration: 0.25)) { notice = text }
-        let work = DispatchWorkItem { [weak self] in
-            withAnimation(.easeIn(duration: 0.3)) { self?.notice = nil }
-        }
-        noticeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
-    }
-
-    func keyboardHoldProgress(_ progress: CGFloat) {
-        guard !keyboardBallBursting else { return }
-        let p = min(max(progress, 0), 1)
-        let eased = 1 - pow(1 - p, 2)
-        keyboardHideWork?.cancel()
-        if !keyboardBallVisible {
-            withAnimation(.easeOut(duration: 0.15)) { keyboardBallVisible = true }
-        }
-        keyboardDrag = eased * (Self.openDistance - 1)
-    }
-
-    func keyboardHoldCancelled() {
-        guard !keyboardBallBursting else { return }
-        withAnimation(Self.spring) { keyboardDrag = 0 }
-        keyboardHideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            withAnimation(.easeOut(duration: 0.3)) { self?.keyboardBallVisible = false }
-        }
-        keyboardHideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
-    }
-
-    /// The ball swells and pops; the keyboard comes up as it vanishes
-    func burstKeyboardBall(_ completion: @escaping () -> Void) {
-        keyboardHideWork?.cancel()
-        keyboardBallVisible = true
-        withAnimation(.easeOut(duration: 0.22)) { keyboardBallBursting = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { completion() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self else { return }
-            self.keyboardBallVisible = false
-            self.keyboardBallBursting = false
-            self.keyboardDrag = 0
-        }
-    }
-
     func open() {
         hideWork?.cancel()
         let wasOpen = isOpen
@@ -512,10 +438,10 @@ final class StreamMenuState: ObservableObject {
                 Item(id: "cancelQuit", title: "Cancel", symbol: "arrow.uturn.backward")
             ]
         }
-        var list = [Item(id: "resume", title: "Back to Game", symbol: "play.fill", prominent: true)]
-        if keyboardAvailable {
-            list.append(Item(id: "keyboard", title: "Keyboard", symbol: "keyboard"))
-        }
+        var list = [
+            Item(id: "resume", title: "Back to Game", symbol: "play.fill", prominent: true),
+            Item(id: "keyboard", title: "Keyboard", symbol: "keyboard")
+        ]
         if !resolutions.isEmpty {
             list.append(Item(id: "settings", title: "Stream Settings", symbol: "slider.horizontal.3"))
         }
@@ -825,23 +751,6 @@ struct StreamMenuView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .overlay(alignment: .bottom) { keyboardLayer }
-            .overlay(alignment: .bottom) {
-                // A short message (e.g. why the game wasn't suspended), at the bottom while the menu is open
-                if let notice = state.notice, state.isOpen {
-                    Label(notice, systemImage: "info.circle")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: 360)
-                        .modifier(StreamMenuGlass(dark: true))
-                        .padding(.bottom, 28)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .allowsHitTesting(false)
-                }
-            }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.focus)
     }
@@ -852,31 +761,6 @@ struct StreamMenuView: View {
             return .opacity
         }
         return .move(edge: .top).combined(with: .opacity)
-    }
-
-    // MARK: Keyboard ball
-
-    @ViewBuilder private var keyboardLayer: some View {
-        if state.keyboardBallVisible {
-            keyboardBall
-                .padding(.bottom, StreamMenuHostController.margin)
-                .transition(.opacity)
-        }
-    }
-
-    private var keyboardBall: some View {
-        let stretch = min(state.keyboardDrag * 0.6, 70)
-        let bursting = state.keyboardBallBursting
-        return Image(systemName: "keyboard")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: StreamMenuHostController.buttonSize + stretch, height: StreamMenuHostController.buttonSize)
-            .modifier(StreamMenuGlass(capsule: true))
-            .scaleEffect(bursting ? 1.9 : 1)
-            .opacity(bursting ? 0 : 1)
-            .blur(radius: bursting ? 6 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 
     // MARK: ••• button
@@ -1227,18 +1111,12 @@ struct StreamMenuView: View {
 private struct StreamMenuGlass: ViewModifier {
     var namespace: Namespace.ID? = nil
     var capsule = false
-    /// Frosted and darker, so white text reads on any picture (the notice card)
-    var dark = false
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             if capsule {
                 content
                     .glassEffect(.regular.interactive(), in: Capsule())
-                    .streamGlassID(namespace)
-            } else if dark {
-                content
-                    .glassEffect(.regular.tint(Color.black.opacity(0.45)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .streamGlassID(namespace)
             } else {
                 content
@@ -1247,12 +1125,6 @@ private struct StreamMenuGlass: ViewModifier {
             }
         } else if capsule {
             content.background(.ultraThinMaterial, in: Capsule())
-        } else if dark {
-            content.background(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Color.black.opacity(0.4))
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            )
         } else {
             content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         }

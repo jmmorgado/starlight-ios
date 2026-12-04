@@ -22,10 +22,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     KeyboardInputField* keyInputField;
     BOOL isInputingText;
-    BOOL closingKeyboardProgrammatically;
-    NSUInteger gestureMostTouches;
-    BOOL gestureUsedControls;
-    BOOL gestureKeyboardWasOpen;
+    NSMutableSet* keysDown;
     
     float streamAspectRatio;
     
@@ -58,6 +55,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     TemporarySettings* settings = [[[DataManager alloc] init] getSettings];
     
+    keysDown = [[NSMutableSet alloc] init];
     keyInputField = [[KeyboardInputField alloc] initWithFrame:CGRectZero];
     [keyInputField setKeyboardType:UIKeyboardTypeDefault];
     [keyInputField setAutocorrectionType:UITextAutocorrectionTypeNo];
@@ -183,6 +181,12 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         [controllerSupportRef configureOnScreenControls:nil choice:OnScreenControlsLevelOff];
         [onScreenControls setLevel:OnScreenControlsLevelOff];
     }
+#endif
+}
+
+- (void) setOnScreenControlsSuppressed:(BOOL)suppressed {
+#if !TARGET_OS_TV
+    [onScreenControls setSuppressed:suppressed];
 #endif
 }
 
@@ -395,157 +399,113 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     }
 #endif
     
-    [self trackGestureTouches:touches withEvent:event];
-    if ([onScreenControls handleTouchDownEvent:touches]) {
-        gestureUsedControls = YES;
-    }
-    else {
-        // The touch handler sees every touch, a 3-finger tap's too (the stream screen recognises that one),
-        // so it can tell one- and two-finger gestures from it
+    if (![onScreenControls handleTouchDownEvent:touches]) {
+        // We still inform the touch handler even if we're going trigger the
+        // keyboard activation gesture. This is important to ensure the touch
+        // handler has a consistent view of touch events to correctly suppress
+        // activation of one or two finger gestures when a three finger gesture
+        // is triggered.
         [touchHandler touchesBegan:touches withEvent:event];
-        if ([interactionDelegate respondsToSelector:@selector(userMovedMouseByTouch)]) {
-            [interactionDelegate userMovedMouseByTouch];
+        
+        if ([[event allTouches] count] == 3) {
+            [self toggleKeyboard];
         }
     }
 }
 
-- (BOOL) nativeKeyboardOpen {
-    return isInputingText;
-}
-
-- (void) closeNativeKeyboard {
-    if (!isInputingText) {
-        return;
-    }
-    Log(LOG_D, @"Closing the keyboard");
-    closingKeyboardProgrammatically = YES;
-    [keyInputField resignFirstResponder];
-    closingKeyboardProgrammatically = NO;
-    isInputingText = false;
-}
-
-// Starlight: the keyboard type and Return key follow the PC's text field (Rubylight's input_type and flags)
-- (void) applyKeyboardTraitsForInputType:(int)inputType flags:(int)flags {
-    UIKeyboardType type = UIKeyboardTypeDefault;
-    UIReturnKeyType returnKey = UIReturnKeyDefault;
-    switch (inputType) {
-        case 1: type = UIKeyboardTypeNumberPad; break;
-        case 2: type = UIKeyboardTypeDecimalPad; break;
-        case 3: type = UIKeyboardTypePhonePad; break;
-        case 4: type = UIKeyboardTypeEmailAddress; break;
-        case 5: type = UIKeyboardTypeURL; break;
-        case 7: type = UIKeyboardTypeWebSearch; returnKey = UIReturnKeySearch; break;
-        default: break;
-    }
-    if ((flags & 0x08) && returnKey == UIReturnKeyDefault && inputType != 8) {
-        returnKey = UIReturnKeyGo;
-    }
-    keyInputField.keyboardType = type;
-    keyInputField.returnKeyType = returnKey;
-    // Passwords and sensitive fields: no suggestions; the text never stays on this device anyway
-    keyInputField.autocorrectionType = UITextAutocorrectionTypeNo;
-    keyInputField.spellCheckingType = UITextSpellCheckingTypeNo;
-    keyInputField.autocapitalizationType = (inputType == 0 && !(flags & 0x04)) ? UITextAutocapitalizationTypeSentences : UITextAutocapitalizationTypeNone;
-    if (@available(iOS 11.0, *)) {
-        keyInputField.smartQuotesType = UITextSmartQuotesTypeNo;
-        keyInputField.smartDashesType = UITextSmartDashesTypeNo;
-    }
-}
-
-- (void) openNativeKeyboardForInputType:(int)inputType flags:(int)flags {
-    [self applyKeyboardTraitsForInputType:inputType flags:flags];
+- (void)toggleKeyboard {
     if (isInputingText) {
-        // Already open: just switch its type
-        [keyInputField reloadInputViews];
-        return;
-    }
-    Log(LOG_D, @"Opening the keyboard");
-    // Prepare the textbox used to capture keyboard events.
-    keyInputField.delegate = self;
-    keyInputField.text = @"0";
-    // Starlight: the iOS keyboard alone, nothing drawn above it. Start from a resigned field so iOS decides
-    // afresh whether to show it (a hardware keyboard that went away no longer hides it)
-    closingKeyboardProgrammatically = YES;
-    [keyInputField resignFirstResponder];
-    closingKeyboardProgrammatically = NO;
-    [keyInputField becomeFirstResponder];
-    [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
-    
-    // Undo causes issues for our state management, so turn it off
-    [keyInputField.undoManager disableUndoRegistration];
-    
-    isInputingText = true;
-}
-
-// Starlight: a hardware keyboard was unplugged while the iOS keyboard was up: show the on-screen one
-- (void) refreshNativeKeyboard {
-    if (!isInputingText) {
-        return;
-    }
-    closingKeyboardProgrammatically = YES;
-    [keyInputField resignFirstResponder];
-    closingKeyboardProgrammatically = NO;
-    [keyInputField becomeFirstResponder];
-}
-
-// Starlight: in Second Screen the keyboard belongs on the device, not on the TV
-- (void) setKeyboardHostView:(UIView*)view {
-    UIView* host = view ?: self;
-    if (keyInputField.superview == host) {
-        return;
-    }
-    BOOL open = isInputingText;
-    closingKeyboardProgrammatically = YES;
-    [keyInputField resignFirstResponder];
-    [keyInputField removeFromSuperview];
-    [host addSubview:keyInputField];
-    if (open) {
-        [keyInputField becomeFirstResponder];
-    }
-    closingKeyboardProgrammatically = NO;
-}
-
+        Log(LOG_D, @"Closing the keyboard");
+        [keyInputField resignFirstResponder];
+        isInputingText = false;
+    } else {
+        Log(LOG_D, @"Opening the keyboard");
+        // Prepare the textbox used to capture keyboard events.
+        keyInputField.delegate = self;
+        keyInputField.text = @"0";
 #if !TARGET_OS_TV
-// Starlight: in Second Screen the touch controls are drawn on the device, over the artwork
-- (void) setOnScreenControlsHostView:(UIView*)view {
-    [onScreenControls setHostView:view ?: self];
-}
-
-// Starlight: touches on the device's artwork in Second Screen. The touch controls get them first; outside them
-// a one-finger tap puts the keyboard away. YES when they were used here.
-- (void) companionLayoutChanged {
-    [onScreenControls viewLayoutChanged];
-}
-
-- (BOOL) companionTouchesBegan:(NSSet*)touches withEvent:(UIEvent*)event {
-    [self trackGestureTouches:touches withEvent:event];
-    if ([onScreenControls handleTouchDownEvent:touches]) {
-        gestureUsedControls = YES;
-        return YES;
-    }
-    return NO;
-}
-
-- (BOOL) companionTouchesMoved:(NSSet*)touches withEvent:(UIEvent*)event {
-    return [onScreenControls handleTouchMovedEvent:touches];
-}
-
-- (BOOL) companionTouchesEnded:(NSSet*)touches withEvent:(UIEvent*)event {
-    BOOL used = [onScreenControls handleTouchUpEvent:touches];
-    return [self touchesFinished:touches withEvent:event] || used;
-}
-
-// Starlight: a touch on (or right by) a button or stick of the on-screen controller
-- (BOOL) touchIsOnScreenControl:(UITouch*)touch {
-    return [onScreenControls touchIsOnControl:touch];
-}
-
-- (void) companionTouchesCancelled:(NSSet*)touches withEvent:(UIEvent*)event {
-    [onScreenControls handleTouchCancelledEvent:touches];
-    [self touchesFinished:touches withEvent:event];
-}
+        // Prepare the toolbar above the keyboard for more options
+        UIToolbar *customToolbarView = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 44)];
+        
+        UIBarButtonItem *doneBarButton = [self createButtonWithImageNamed:@"DoneIcon.png" backgroundColor:[UIColor clearColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x00 isToggleable:NO];
+        UIBarButtonItem *windowsBarButton = [self createButtonWithImageNamed:@"WindowsIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x5B isToggleable:YES];
+        UIBarButtonItem *tabBarButton = [self createButtonWithImageNamed:@"TabIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x09 isToggleable:NO];
+        UIBarButtonItem *shiftBarButton = [self createButtonWithImageNamed:@"ShiftIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA0 isToggleable:YES];
+        UIBarButtonItem *escapeBarButton = [self createButtonWithImageNamed:@"EscapeIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x1B isToggleable:NO];
+        UIBarButtonItem *controlBarButton = [self createButtonWithImageNamed:@"ControlIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA2 isToggleable:YES];
+        UIBarButtonItem *altBarButton = [self createButtonWithImageNamed:@"AltIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA4 isToggleable:YES];
+        UIBarButtonItem *deleteBarButton = [self createButtonWithImageNamed:@"DeleteIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x2E isToggleable:NO];
+        UIBarButtonItem *flexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+        
+        [customToolbarView setItems:[NSArray arrayWithObjects:doneBarButton, windowsBarButton, escapeBarButton, tabBarButton, shiftBarButton, controlBarButton, altBarButton, deleteBarButton, flexibleSpace, nil]];
+        keyInputField.inputAccessoryView = customToolbarView;
 #endif
+        [keyInputField becomeFirstResponder];
+        [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
+        
+        // Undo causes issues for our state management, so turn it off
+        [keyInputField.undoManager disableUndoRegistration];
+        
+        isInputingText = true;
+    }
+}
 
+- (UIBarButtonItem *)createButtonWithImageNamed:(NSString *)imageName backgroundColor:(UIColor *)backgroundColor target:(id)target action:(SEL)action keyCode:(NSInteger)keyCode isToggleable:(BOOL)isToggleable {
+    UIImage *image = [UIImage imageNamed:imageName];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    [button setImage:image forState:UIControlStateNormal];
+    button.frame = CGRectMake(0, 0, 30, 30);
+    button.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    button.imageView.backgroundColor = backgroundColor;
+    button.imageView.layer.cornerRadius = 10.0;
+    button.imageEdgeInsets = UIEdgeInsetsMake(6, 6, 6, 6);
+    [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+    objc_setAssociatedObject(button, "keyCode", @(keyCode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(button, "isToggleable", @(isToggleable), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(button, "isOn", @(NO), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIBarButtonItem *barButton = [[UIBarButtonItem alloc] initWithCustomView:button];
+    return barButton;
+}
+
+- (void)toolbarButtonClicked:(UIButton *)sender {
+    BOOL isToggleable = [objc_getAssociatedObject(sender, "isToggleable") boolValue];
+    BOOL isOn = [objc_getAssociatedObject(sender, "isOn") boolValue];
+    if (isToggleable){
+        isOn = !isOn;
+        // Update the button's appearance based on its new state
+        if (isOn) {
+            sender.imageView.backgroundColor = [UIColor lightGrayColor];
+        } else {
+            sender.imageView.backgroundColor = [UIColor blackColor];
+        }
+    }
+    // Update the new on/off state of the button
+    objc_setAssociatedObject(sender, "isOn", @(isOn), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // Get the keyCode parameter and convert to short for key press event
+    short keyCode = [objc_getAssociatedObject(sender, "keyCode") shortValue];
+    // Close keyboard if done button clicked
+    if (!keyCode) {
+        [keyInputField resignFirstResponder];
+        isInputingText = false;
+    }
+    else {
+        // Send key press event using keyCode parameter, toggle if necessary
+        if (isToggleable){
+            if (isOn){
+                LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
+                [keysDown addObject:@(keyCode)];
+            } else {
+                LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
+                [keysDown removeObject:@(keyCode)];
+            }
+        }
+        else {
+            LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
+            usleep(50 * 1000);
+            LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
+        }
+    }
+}
 
 - (BOOL)handleMouseButtonEvent:(int)buttonAction forTouches:(NSSet *)touches withEvent:(UIEvent *)event {
 #if !TARGET_OS_TV
@@ -644,9 +604,6 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     if (![onScreenControls handleTouchMovedEvent:touches]) {
         [touchHandler touchesMoved:touches withEvent:event];
-        if ([interactionDelegate respondsToSelector:@selector(userMovedMouseByTouch)]) {
-            [interactionDelegate userMovedMouseByTouch];
-        }
     }
 }
 
@@ -715,37 +672,6 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     if (![onScreenControls handleTouchUpEvent:touches]) {
         [touchHandler touchesEnded:touches withEvent:event];
     }
-    [self touchesFinished:touches withEvent:event];
-}
-
-// Starlight: once every finger is up, the next touches are a new gesture
-// Starlight: a gesture starts with its first finger. Remembers whether the keyboard was up then.
-- (void)trackGestureTouches:(NSSet*)touches withEvent:(UIEvent*)event {
-    if ([[event allTouches] count] == touches.count) {
-        gestureMostTouches = 0;
-        gestureUsedControls = NO;
-        gestureKeyboardWasOpen = isInputingText;
-    }
-    gestureMostTouches = MAX(gestureMostTouches, [[event allTouches] count]);
-}
-
-// Starlight: once every finger is up, a one-finger touch away from the controls puts the keyboard away
-// (the touch still reached the PC). YES when it did.
-- (BOOL)touchesFinished:(NSSet*)touches withEvent:(UIEvent*)event {
-    for (UITouch* touch in [event allTouches]) {
-        if (![touches containsObject:touch] && touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled) {
-            return NO;
-        }
-    }
-    if (gestureKeyboardWasOpen && isInputingText && gestureMostTouches == 1 && !gestureUsedControls) {
-        gestureKeyboardWasOpen = NO;
-        [self closeNativeKeyboard];
-        if ([interactionDelegate respondsToSelector:@selector(nativeKeyboardClosedByUser)]) {
-            [interactionDelegate nativeKeyboardClosedByUser];
-        }
-        return YES;
-    }
-    return NO;
 }
 
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
@@ -753,7 +679,6 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     [onScreenControls handleTouchCancelledEvent:touches];
 #endif
     [touchHandler touchesCancelled:touches withEvent:event];
-    [self touchesFinished:touches withEvent:event];
     [self handleMouseButtonEvent:BUTTON_ACTION_RELEASE
                       forTouches:touches
                        withEvent:event];
@@ -918,13 +843,10 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 - (void)textFieldDidEndEditing:(UITextField *)textField {
-    // Starlight: closed by the user (the keyboard's hide key, or iOS hid it), not by the app
-    if (!closingKeyboardProgrammatically) {
-        isInputingText = false;
-        if ([interactionDelegate respondsToSelector:@selector(nativeKeyboardClosedByUser)]) {
-            [interactionDelegate nativeKeyboardClosedByUser];
-        }
+    for (NSNumber* keyCode in keysDown) {
+        LiSendKeyboardEvent([keyCode shortValue], KEY_ACTION_UP, 0);
     }
+    [keysDown removeAllObjects];
 }
 
 - (void)onKeyboardPressed:(UITextField *)textField {
@@ -938,12 +860,25 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         } else {
             // Character 0 will be our known sentinel value
             
-            // Starlight: always as characters (UTF-8), so the PC's keyboard layout doesn't change what's
-            // typed (with US key codes, a Portuguese PC turns @ into " and so on)
-            const char* utf8String = [inputText UTF8String];
+            // Check if any characters exist which can't be represented in a basic key event
+            for (int i = 1; i < [inputText length]; i++) {
+                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
+                if (event.keycode == 0) {
+                    // We found an unknown key, so send the entire string as UTF-8
+                    const char* utf8String = [inputText UTF8String];
+                    
+                    // Skip the first character which is our sentinel
+                    LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
+                    return;
+                }
+            }
             
-            // Skip the first character which is our sentinel
-            LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
+            // We didn't find any unknown characters, so send them all as basic key events
+            for (int i = 1; i < [inputText length]; i++) {
+                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
+                assert(event.keycode != 0);
+                [self sendLowLevelEvent:event];
+            }
         }
     });
     
