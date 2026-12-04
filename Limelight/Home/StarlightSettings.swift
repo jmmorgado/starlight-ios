@@ -662,7 +662,7 @@ struct StreamSettingsView: View {
             } header: {
                 Text("Controls")
             } footer: {
-                Text("Controller Layout follows the last controller you connected, or your choice here, whichever came last. On-Screen Gamepad turns off when a controller or mouse connects, and back on when they're disconnected (in Touchscreen mode it stays off); turned on or off here, it stays so until something is connected or disconnected. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
+                Text("Controller Layout follows the last controller you connected, or your choice here, whichever came last. On-Screen Gamepad turns off when a controller, keyboard or mouse connects, and back on when they're all disconnected (in Touchscreen mode it stays off); turned on or off here, it stays so until something is connected or disconnected. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
             }
             }
 
@@ -700,7 +700,7 @@ struct StreamSettingsView: View {
         .onChange(of: framePacing) { _ in save() }
         .onChange(of: absoluteTouch) { touchscreen in
             // On-Screen Gamepad follows the touch mode, as it does when something connects
-            onScreenGamepad = !touchscreen && Self.noControllerOrMouse
+            onScreenGamepad = !touchscreen && Self.noControllerKeyboardOrMouse
             save()
         }
         .onChange(of: onscreenControls) { _ in save() }
@@ -713,9 +713,9 @@ struct StreamSettingsView: View {
     }
 
     /// A switch row: ✕ flips it, ← off, → on
-    /// Nothing that turns the on-screen gamepad off is connected (a controller or a mouse; keyboards don't count)
-    private static var noControllerOrMouse: Bool {
-        !GCController.controllers().contains { $0.extendedGamepad != nil } && GCMouse.mice().isEmpty
+    /// Nothing that turns the on-screen gamepad off is connected (a controller, keyboard or mouse)
+    private static var noControllerKeyboardOrMouse: Bool {
+        !GCController.controllers().contains { $0.extendedGamepad != nil } && GCMouse.mice().isEmpty && GCKeyboard.coalesced == nil
     }
 
     private func switchRow(_ title: String, _ value: Binding<Bool>, id: String) -> some View {
