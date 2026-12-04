@@ -37,10 +37,13 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 ### Controller
 - Full controller navigation of the interface: D-pad / left stick to move, **A / ✕** opens a game page, **R2** plays, **Options** opens the game menu, **L1 / R1** switch tabs, **Y / △** search, **X / □** PC.
 - In the stream, iOS 26 reserves the Home button for Apple's Games app: **hold Start** for a second to open the stream menu (a short press still reaches the game), and tap **Start + Select** (Options + Share, Menu + View) to send **Guide** to the PC.
+- **On-screen gamepad:** **Controller Layout** (Xbox, DualSense or Nintendo Switch) follows the last controller you connected, or your own choice, whichever came last. **On-Screen Gamepad** turns off when a controller, keyboard or mouse connects and back on as soon as they're all disconnected; switch it yourself any time, in Settings › Controls or the stream menu.
 
 ### Stream menu
 - A small clear-glass **•••** button shows in the top-left corner for a few seconds when the stream starts. Pull it (or swipe from the left edge) and it stretches; past a short distance it morphs into the menu panel, and back into the button when you close it. Holding Start opens it too.
-- The panel: back to game, on-screen keyboard with PC keys, Controls, Stream Settings, stats, disconnect and quit. The game keeps playing behind it, undimmed.
+- The panel: back to game, keyboard (the iOS keyboard, also with a 3-finger tap), Controls, Stream Settings, stats, disconnect and quit. It's as tall as its options, and the game keeps playing behind it, undimmed.
+- **Quick Suspend** (Rubylight): the button shows only when the game can be suspended; when it can't, a short card says why.
+- **External Display:** with the game on the TV as a second screen, the on-screen gamepad and the keyboard show on your iPhone or iPad over the game's artwork. Mirror shows everything on both screens.
 
 ## Requirements
 - iPhone or iPad on **iOS 26** for the full Liquid Glass design. Earlier versions fall back to materials.
