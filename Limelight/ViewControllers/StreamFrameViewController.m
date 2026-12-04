@@ -1489,12 +1489,11 @@
         [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @YES, @"title": @"Quick Suspend" }];
     }
     else {
-        // unavailable, or refused (the state is unchanged, so not suspended by this request)
+        // unavailable, or refused (the state is unchanged, so not suspended by this request): no button
         if (![state isEqualToString:@"refused"]) {
             _quickSuspended = NO;
         }
-        [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @NO, @"title": @"Quick Suspend",
-                                        @"detail": [self quickSuspendReasonText:info] }];
+        [_streamMenu setQuickSuspend:@{ @"visible": @NO }];
     }
 }
 
@@ -1527,9 +1526,15 @@
             return;
         }
         [self applyQuickSuspendStatus:info];
-        if (automatic && [info[@"state"] isEqual:@"ready"]) {
+        NSString* state = info[@"state"];
+        if (automatic && [state isEqual:@"ready"]) {
             Log(LOG_I, @"Quick Suspend: suspending as the menu opens");
             [self quickSuspendNow];
+        }
+        else if (automatic && ![state isEqual:@"suspended"] && ![state isEqual:@"resuming"]) {
+            // The menu opens as usual; a card says why the game keeps running
+            Log(LOG_I, @"Quick Suspend: not suspending (%@)", info[@"reason"]);
+            [self->_streamMenu showNotice:[NSString stringWithFormat:@"Game not suspended: %@", [self quickSuspendReasonText:info]]];
         }
     }];
 }
@@ -1559,6 +1564,9 @@
             return;
         }
         [self applyQuickSuspendStatus:info];
+        if (!suspended) {
+            [self->_streamMenu showNotice:[NSString stringWithFormat:@"Game not suspended: %@", [self quickSuspendReasonText:info]]];
+        }
     }];
 }
 

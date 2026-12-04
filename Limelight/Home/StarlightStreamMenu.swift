@@ -102,9 +102,14 @@ final class StarlightStreamMenu: NSObject {
     }
 
     /// Guest actions: ("approve" | "deny" | "kick" | "revoke" | "permission", guest id, permission or "")
-    /// Rubylight's Quick Suspend: visible (Bool), enabled (Bool), title (String), detail (String, optional)
+    /// Rubylight's Quick Suspend: visible (Bool), enabled (Bool), title (String). Hidden when the game can't be suspended
     @objc func setQuickSuspend(_ info: [String: Any]) {
         state.setQuickSuspend(info)
+    }
+
+    /// A short message in a glass card at the bottom of the open menu, for a few seconds
+    @objc func showNotice(_ text: String) {
+        state.showNotice(text)
     }
 
     @objc var onGuestAction: ((String, String, String) -> Void)? {
@@ -119,9 +124,8 @@ final class StreamMenuState: ObservableObject {
         let symbol: String
         var prominent = false
         var destructive = false
-        /// Shown greyed and can't be pressed, with `detail` below saying why
+        /// Shown greyed and can't be pressed
         var disabled = false
-        var detail: String? = nil
     }
 
     enum Page { case main, settings, controls, guests }
@@ -183,6 +187,19 @@ final class StreamMenuState: ObservableObject {
     @Published private(set) var guestsAvailable = false
     /// Quick Suspend button (Rubylight with it on): nil when it doesn't show
     @Published private(set) var quickSuspend: Item?
+    /// Short message in a glass card (why the game wasn't suspended)
+    @Published private(set) var notice: String?
+    private var noticeWork: DispatchWorkItem?
+
+    func showNotice(_ text: String) {
+        noticeWork?.cancel()
+        withAnimation(.easeOut(duration: 0.25)) { notice = text }
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(.easeIn(duration: 0.3)) { self?.notice = nil }
+        }
+        noticeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
 
     func setQuickSuspend(_ info: [String: Any]) {
         guard info["visible"] as? Bool == true else {
@@ -192,7 +209,7 @@ final class StreamMenuState: ObservableObject {
         let enabled = info["enabled"] as? Bool ?? false
         let item = Item(id: "quickSuspend", title: info["title"] as? String ?? "Quick Suspend",
                         symbol: enabled ? "pause.circle" : "pause.circle.fill",
-                        disabled: !enabled, detail: info["detail"] as? String)
+                        disabled: !enabled)
         if item != quickSuspend {
             withAnimation(.easeInOut(duration: 0.2)) { quickSuspend = item }
         }
@@ -751,6 +768,20 @@ struct StreamMenuView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .overlay(alignment: .bottom) {
+                if let notice = state.notice, state.isOpen {
+                    Label(notice, systemImage: "info.circle")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: 360)
+                        .modifier(StreamMenuGlass(dark: true))
+                        .padding(.bottom, 28)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.focus)
     }
@@ -1071,19 +1102,9 @@ struct StreamMenuView: View {
         Button(role: item.destructive ? .destructive : nil) {
             state.activate(item.id)
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Label(item.title, systemImage: item.symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                if let detail = item.detail {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 30)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Label(item.title, systemImage: item.symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 6)
         }
         .modifier(StreamMenuButtonStyle(prominent: item.prominent, destructive: item.destructive))
@@ -1111,6 +1132,8 @@ struct StreamMenuView: View {
 private struct StreamMenuGlass: ViewModifier {
     var namespace: Namespace.ID? = nil
     var capsule = false
+    /// Frosted and darker, so white text reads on any picture (the notice card)
+    var dark = false
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -1118,6 +1141,9 @@ private struct StreamMenuGlass: ViewModifier {
                 content
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .streamGlassID(namespace)
+            } else if dark {
+                content
+                    .glassEffect(.regular.tint(Color.black.opacity(0.45)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             } else {
                 content
                     .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1125,6 +1151,12 @@ private struct StreamMenuGlass: ViewModifier {
             }
         } else if capsule {
             content.background(.ultraThinMaterial, in: Capsule())
+        } else if dark {
+            content.background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color.black.opacity(0.4))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            )
         } else {
             content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
