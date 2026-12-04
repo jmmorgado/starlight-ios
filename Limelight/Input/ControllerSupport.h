@@ -27,6 +27,10 @@
 // cancelled when Start is let go (or used with other buttons) before the menu opens
 - (void) streamMenuHoldProgress:(CGFloat)progress;
 - (void) streamMenuHoldCancelled;
+// Starlight: a controller of a known type connected: Controller Layout is now its layout (to save)
+- (void) controllerLayoutChanged:(NSInteger)layout;
+// Starlight: On-Screen Gamepad turned on or off by itself (something connected or disconnected)
+- (void) onScreenGamepadChanged:(BOOL)on;
 
 @end
 
@@ -35,10 +39,17 @@
 -(id) initWithConfig:(StreamConfiguration*)streamConfig delegate:(id<ControllerSupportDelegate>)delegate;
 -(void) connectionEstablished;
 
-// Starlight: the on-screen controller (Off / Xbox / DualSense / Nintendo Switch, an OnScreenControlsLevel).
-// It hides while a physical controller is connected, and comes back in that controller's style when it's
-// disconnected. Pass nil to stop managing it (touchscreen mode, or Off).
--(void) configureOnScreenControls:(OnScreenControls*)osc choice:(NSInteger)choice;
+// Starlight: the on-screen gamepad, in Controller Layout (Xbox / DualSense / Nintendo Switch, an
+// OnScreenControlsLevel), shown while On-Screen Gamepad is on
+-(void) configureOnScreenControls:(OnScreenControls*)osc layout:(NSInteger)layout absoluteTouch:(BOOL)absoluteTouch;
+// On-Screen Gamepad: off with a controller, keyboard or mouse connected (or in touchscreen mode), on without;
+// turned on or off by hand it stays so until something is connected or disconnected
+-(void) setOnScreenGamepadOn:(BOOL)on;
+-(BOOL) onScreenGamepadOn;
++(BOOL) onScreenGamepadPreference:(BOOL)absoluteTouch;
++(void) setOnScreenGamepadPreference:(BOOL)on absoluteTouch:(BOOL)absoluteTouch;
+// Controller Layout as saved (1-3; anything else is Xbox)
++(NSInteger) controllerLayoutForSetting:(NSNumber*)setting;
 // The ••• in the middle of the on-screen controller
 -(void) oscMenuTapped;
 -(void) cleanup;

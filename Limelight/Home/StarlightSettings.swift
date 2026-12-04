@@ -486,7 +486,8 @@ struct ArtworkSettingsView: View {
 // MARK: - Stream settings
 
 /// Mirrors Moonlight's stream settings. Keys exchanged with Objective-C:
-/// width, height, framerate, bitrate (kbps), onscreenControls (0-3), codec (0 auto, 1 H.264, 2 HEVC, 3 AV1),
+/// width, height, framerate, bitrate (kbps), onscreenControls (Controller Layout, 1-3), onScreenGamepad,
+/// codec (0 auto, 1 H.264, 2 HEVC, 3 AV1),
 /// absoluteTouch, optimizeGames, multiController, swapABXY, audioOnPC, hdr, framePacing, btMouse, statsOverlay,
 /// plus read-only resolutions ([{label, width, height}]) and maxFramerate.
 struct StreamSettingsView: View {
@@ -515,6 +516,9 @@ struct StreamSettingsView: View {
     @State private var maxFramerate = 60
     @State private var bitrateMbps: Double = 20
     @State private var onscreenControls = 1
+    @State private var onScreenGamepad = true
+    /// On-Screen Gamepad turned on or off here (sent with the next save, then it counts as the last change)
+    @State private var gamepadEdited = false
     @State private var codec = 0
     @State private var absoluteTouch = false
     @State private var optimizeGames = true
@@ -639,22 +643,26 @@ struct StreamSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .settingsFocus("st-touch", scope: scope, adjust: { absoluteTouch = $0 > 0 }) { absoluteTouch.toggle() }
-                Picker("On-Screen Controls", selection: $onscreenControls) {
-                    Text("Off").tag(0)
+                Picker("Controller Layout", selection: $onscreenControls) {
                     Text("Xbox").tag(1)
                     Text("DualSense").tag(2)
                     Text("Nintendo Switch").tag(3)
                 }
-                .settingsFocus("st-osc", scope: scope, adjust: { step(&onscreenControls, in: [0, 1, 2, 3], by: $0) }) {
-                    step(&onscreenControls, in: [0, 1, 2, 3], by: 1, wrap: true)
+                .settingsFocus("st-osc", scope: scope, adjust: { step(&onscreenControls, in: [1, 2, 3], by: $0) }) {
+                    step(&onscreenControls, in: [1, 2, 3], by: 1, wrap: true)
                 }
+                switchRow("On-Screen Gamepad", Binding(get: { onScreenGamepad }, set: { on in
+                    onScreenGamepad = on
+                    gamepadEdited = true
+                    save()
+                }), id: "st-gamepad")
                 switchRow("Multi-Controller Mode", $multiController, id: "st-multi")
                 switchRow("Swap A/B and X/Y Buttons", $swapABXY, id: "st-swap")
                 switchRow("Bluetooth Mouse Support", $btMouse, id: "st-mouse")
             } header: {
                 Text("Controls")
             } footer: {
-                Text("The on-screen controller hides while a controller, keyboard or mouse is connected. After a controller, it comes back looking like the one you disconnect. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
+                Text("Controller Layout follows the last controller you connected, or your choice here, whichever came last. On-Screen Gamepad turns off when a controller, keyboard or mouse connects, and back on when they're all disconnected (in Touchscreen mode it stays off); turned on or off here, it stays so until something is connected or disconnected. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
             }
             }
 
@@ -690,7 +698,11 @@ struct StreamSettingsView: View {
         .onChange(of: codec) { _ in save() }
         .onChange(of: hdr) { _ in save() }
         .onChange(of: framePacing) { _ in save() }
-        .onChange(of: absoluteTouch) { _ in save() }
+        .onChange(of: absoluteTouch) { touchscreen in
+            // On-Screen Gamepad follows the touch mode, as it does when something connects
+            onScreenGamepad = !touchscreen && Self.noControllerKeyboardOrMouse
+            save()
+        }
         .onChange(of: onscreenControls) { _ in save() }
         .onChange(of: multiController) { _ in save() }
         .onChange(of: swapABXY) { _ in save() }
@@ -701,6 +713,11 @@ struct StreamSettingsView: View {
     }
 
     /// A switch row: ✕ flips it, ← off, → on
+    /// Nothing that turns the on-screen gamepad off is connected
+    private static var noControllerKeyboardOrMouse: Bool {
+        !GCController.controllers().contains { $0.extendedGamepad != nil } && GCMouse.mice().isEmpty && GCKeyboard.coalesced == nil
+    }
+
     private func switchRow(_ title: String, _ value: Binding<Bool>, id: String) -> some View {
         Toggle(title, isOn: value)
             .settingsFocus(id, scope: scope, adjust: { value.wrappedValue = $0 > 0 }) { value.wrappedValue.toggle() }
@@ -735,7 +752,9 @@ struct StreamSettingsView: View {
         maxFramerate = (settings["maxFramerate"] as? NSNumber)?.intValue ?? 60
         framerate = (settings["framerate"] as? NSNumber)?.intValue ?? 60
         bitrateMbps = Double((settings["bitrate"] as? NSNumber)?.intValue ?? 20000) / 1000.0
-        onscreenControls = (settings["onscreenControls"] as? NSNumber)?.intValue ?? 1
+        let layout = (settings["onscreenControls"] as? NSNumber)?.intValue ?? 1
+        onscreenControls = (1...3).contains(layout) ? layout : 1
+        onScreenGamepad = (settings["onScreenGamepad"] as? NSNumber)?.boolValue ?? true
         codec = (settings["codec"] as? NSNumber)?.intValue ?? 0
         absoluteTouch = (settings["absoluteTouch"] as? NSNumber)?.boolValue ?? false
         optimizeGames = (settings["optimizeGames"] as? NSNumber)?.boolValue ?? true
@@ -763,7 +782,7 @@ struct StreamSettingsView: View {
         } else {
             return
         }
-        let values: [String: Any] = [
+        var values: [String: Any] = [
             "width": width,
             "height": height,
             "framerate": framerate,
@@ -780,6 +799,10 @@ struct StreamSettingsView: View {
             "btMouse": btMouse,
             "statsOverlay": statsOverlay
         ]
+        if gamepadEdited {
+            values["onScreenGamepad"] = onScreenGamepad
+            gamepadEdited = false
+        }
         if selectedHost.isEmpty {
             model.onSaveSettings?(values)
         } else if hostOwn {

@@ -75,16 +75,10 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     controllerSupportRef = controllerSupport;
     onScreenControls = [[OnScreenControls alloc] initWithView:self controllerSup:controllerSupport streamConfig:streamConfig];
-    OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
-    if (settings.absoluteTouchMode || level == OnScreenControlsLevelOff) {
-        Log(LOG_I, @"On-screen controller off");
-        [onScreenControls setLevel:OnScreenControlsLevelOff];
-        [controllerSupport configureOnScreenControls:nil choice:OnScreenControlsLevelOff];
-    }
-    else {
-        Log(LOG_I, @"On-screen controller style: %d", (int)level);
-        [controllerSupport configureOnScreenControls:onScreenControls choice:level];
-    }
+    // Starlight: ControllerSupport shows it in Controller Layout while On-Screen Gamepad is on
+    NSInteger layout = [ControllerSupport controllerLayoutForSetting:settings.onscreenControls];
+    Log(LOG_I, @"On-screen gamepad layout: %d, on: %d", (int)layout, [controllerSupport onScreenGamepadOn]);
+    [controllerSupport configureOnScreenControls:onScreenControls layout:layout absoluteTouch:settings.absoluteTouchMode];
     
     // It would be nice to just use GCMouse on iOS 14+ and the older API on iOS 13
     // but unfortunately that isn't possible today. GCMouse doesn't recognize many
@@ -172,21 +166,51 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         touchHandler = absoluteTouch ? [[AbsoluteTouchHandler alloc] initWithView:self]
                                      : [[RelativeTouchHandler alloc] initWithView:self];
     }
-    if (!absoluteTouch && level != OnScreenControlsLevelOff) {
-        [controllerSupportRef configureOnScreenControls:onScreenControls choice:level];
-    }
-    else {
-        [controllerSupportRef configureOnScreenControls:nil choice:OnScreenControlsLevelOff];
-        [onScreenControls setLevel:OnScreenControlsLevelOff];
-    }
+    [controllerSupportRef configureOnScreenControls:onScreenControls layout:level absoluteTouch:absoluteTouch];
 #endif
 }
 
-- (void) setOnScreenControlsSuppressed:(BOOL)suppressed {
 #if !TARGET_OS_TV
-    [onScreenControls setSuppressed:suppressed];
-#endif
+// Starlight: in Second Screen the touch controls and the keyboard are on the device (nil: back on this view)
+- (void) setOnScreenControlsHostView:(UIView*)view {
+    [onScreenControls setHostView:view ?: self];
 }
+
+- (void) setKeyboardHostView:(UIView*)view {
+    UIView* host = view ?: self;
+    if (keyInputField.superview == host) {
+        return;
+    }
+    BOOL open = isInputingText;
+    [keyInputField resignFirstResponder];
+    [keyInputField removeFromSuperview];
+    [host addSubview:keyInputField];
+    if (open) {
+        [keyInputField becomeFirstResponder];
+    }
+}
+
+// Starlight: touches on the device's artwork in Second Screen go to the touch controls (YES when they took them)
+- (BOOL) companionTouchesBegan:(NSSet*)touches {
+    return [onScreenControls handleTouchDownEvent:touches];
+}
+
+- (BOOL) companionTouchesMoved:(NSSet*)touches {
+    return [onScreenControls handleTouchMovedEvent:touches];
+}
+
+- (BOOL) companionTouchesEnded:(NSSet*)touches {
+    return [onScreenControls handleTouchUpEvent:touches];
+}
+
+- (void) companionTouchesCancelled:(NSSet*)touches {
+    [onScreenControls handleTouchCancelledEvent:touches];
+}
+
+- (void) companionLayoutChanged {
+    [onScreenControls viewLayoutChanged];
+}
+#endif
 
 - (void) setOnScreenControlsFaded:(BOOL)faded {
 #if !TARGET_OS_TV

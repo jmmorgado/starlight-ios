@@ -44,6 +44,78 @@
 @end
 #endif
 
+#if !TARGET_OS_TV
+// Starlight: the device's artwork in Second Screen. Touches go to the touch controls first; a plain
+// one-finger tap anywhere else opens the stream menu.
+@interface StarlightCompanionView : UIView
+@property (nonatomic, weak) StreamView* streamView;
+@property (nonatomic, copy) void (^onTap)(void);
+@end
+
+@implementation StarlightCompanionView {
+    BOOL _used;
+    NSUInteger _mostTouches;
+    CFTimeInterval _gestureStart;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    self.multipleTouchEnabled = YES;
+    self.backgroundColor = [UIColor clearColor];
+    return self;
+}
+
+// The device rotated: the touch controls follow this view's size
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self.streamView companionLayoutChanged];
+}
+
+- (BOOL)allTouchesFinished:(UIEvent*)event {
+    for (UITouch* touch in [event allTouches]) {
+        if (touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if ([[event allTouches] count] == touches.count) {
+        _used = NO;
+        _mostTouches = 0;
+        _gestureStart = CACurrentMediaTime();
+    }
+    _mostTouches = MAX(_mostTouches, [[event allTouches] count]);
+    if ([self.streamView companionTouchesBegan:touches]) {
+        _used = YES;
+    }
+}
+
+- (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if ([self.streamView companionTouchesMoved:touches]) {
+        _used = YES;
+    }
+}
+
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if ([self.streamView companionTouchesEnded:touches]) {
+        _used = YES;
+    }
+    if ([self allTouchesFinished:event] && !_used && _mostTouches == 1 &&
+        CACurrentMediaTime() - _gestureStart < 0.5 && self.onTap != nil) {
+        self.onTap();
+    }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    [self.streamView companionTouchesCancelled:touches];
+    _used = YES;
+}
+
+@end
+#endif
+
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
     StreamManager *_streamMan;
@@ -489,6 +561,30 @@
     return target;
 }
 
+// The stream menu's settings, with On-Screen Gamepad as it is right now
+- (NSDictionary<NSString*, id>*)streamMenuSettings {
+    NSMutableDictionary* values = [[MainFrameViewController streamSettingsDictionaryForWindow:self.view.window host:self.streamConfig.hostUUID] mutableCopy];
+    if (_controllerSupport != nil) {
+        values[@"onScreenGamepad"] = @([_controllerSupport onScreenGamepadOn]);
+    }
+    return values;
+}
+
+// ControllerSupportDelegate: a controller of a known type connected; Controller Layout is now its layout
+- (void)controllerLayoutChanged:(NSInteger)layout {
+    NSMutableDictionary* values = [[MainFrameViewController streamSettingsDictionaryForWindow:nil] mutableCopy];
+    values[@"onscreenControls"] = @(layout);
+    [values removeObjectForKey:@"onScreenGamepad"];
+    [MainFrameViewController saveStreamSettingsDictionary:values];
+    _settings = [MainFrameViewController settingsForHost:self.streamConfig.hostUUID];
+    [_streamMenu setControllerLayout:layout];
+}
+
+// ControllerSupportDelegate: On-Screen Gamepad turned on or off by itself
+- (void)onScreenGamepadChanged:(BOOL)on {
+    [_streamMenu setOnScreenGamepad:on];
+}
+
 // Stream Settings changed from the stream menu: Controls apply now; Video ones reconnect when asked
 - (void)streamMenuSettingsChanged:(NSDictionary<NSString*, id>*)values reconnect:(BOOL)reconnect {
     [MainFrameViewController saveStreamSettingsDictionary:values host:self.streamConfig.hostUUID];
@@ -499,6 +595,10 @@
     [_streamView setOnScreenControlsSwapABXY:_settings.swapABXYButtons];
     [_streamView applyOnScreenControlsLevel:(OnScreenControlsLevel)[_settings.onscreenControls integerValue]
                               absoluteTouch:_settings.absoluteTouchMode];
+    NSNumber* gamepad = values[@"onScreenGamepad"];
+    if (gamepad != nil && [gamepad boolValue] != [_controllerSupport onScreenGamepadOn]) {
+        [_controllerSupport setOnScreenGamepadOn:[gamepad boolValue]];
+    }
     
     if (reconnect) {
         if (!_connectionReady || _reconnecting) {
@@ -1619,7 +1719,7 @@
     [_streamMenu setStatsVisible:(_statsUpdateTimer != nil)];
     [_streamMenu setPictureInPictureAvailable:[self pipCanStartManually]];
     [_streamMenu setDisplayOption:[self displayMenuOption]];
-    [_streamMenu setStreamSettings:[MainFrameViewController streamSettingsDictionaryForWindow:self.view.window host:self.streamConfig.hostUUID]];
+    [_streamMenu setStreamSettings:[self streamMenuSettings]];
     
     UIViewController* menuVC = _streamMenu.viewController;
     if (menuVC.parentViewController != host) {
@@ -2483,8 +2583,7 @@
     _externalWindow = window;
     
     [self moveStreamContainerTo:root.view frame:window.bounds atBottom:NO];
-    // Second Screen: no touch controls drawn over the game on the TV
-    [_streamView setOnScreenControlsSuppressed:YES];
+    // Second Screen: the touch controls and the keyboard go on the device, over the artwork
     [self showCompanionPanel];
     
     [self setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
@@ -2498,8 +2597,6 @@
     [self moveStreamContainerTo:self.view frame:self.view.bounds atBottom:YES];
     _externalWindow.hidden = YES;
     _externalWindow = nil;
-    // Back on the device (or mirroring): touch controls as set in Settings
-    [_streamView setOnScreenControlsSuppressed:NO];
     
     [self setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
@@ -2517,8 +2614,8 @@
     _externalWindow = nil;
 }
 
-// On the device while the stream plays on the TV: the game's artwork, full screen, nothing else.
-// A tap opens the stream menu on the device.
+// On the device while the stream plays on the TV: the game's artwork, full screen, with the touch controls
+// (when they're on) and the keyboard. A tap away from the controls opens the stream menu on the device.
 - (void)showCompanionPanel {
     // Can only present once this screen is on screen (viewDidAppear calls this again)
     if (_companionVC != nil || self.view.window == nil) {
@@ -2543,7 +2640,16 @@
         art.accessibilityLabel = [NSString stringWithFormat:@"%@, playing on the TV", appName];
         [page.view addSubview:art];
     }
-    [page.view addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(companionTapped)]];
+    StarlightCompanionView* touches = [[StarlightCompanionView alloc] initWithFrame:page.view.bounds];
+    touches.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    touches.streamView = _streamView;
+    __weak typeof(self) weakSelf = self;
+    touches.onTap = ^{
+        [weakSelf companionTapped];
+    };
+    [page.view addSubview:touches];
+    [_streamView setOnScreenControlsHostView:touches];
+    [_streamView setKeyboardHostView:touches];
     
     // Presented full screen, so it fills the device whatever the stream view's geometry
     page.modalPresentationStyle = UIModalPresentationOverFullScreen;
@@ -2566,6 +2672,9 @@
     }
     UIViewController* page = _companionVC;
     _companionVC = nil;
+    // The touch controls and the keyboard come back to the stream view
+    [_streamView setOnScreenControlsHostView:nil];
+    [_streamView setKeyboardHostView:nil];
     if (page.presentingViewController != nil) {
         [page.presentingViewController dismissViewControllerAnimated:NO completion:nil];
     }

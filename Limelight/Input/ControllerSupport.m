@@ -44,9 +44,11 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 #define EMULATING_SPECIAL    0x2
     
     bool _oscEnabled;
-    // Starlight: the on-screen controller chosen in Settings, and the style it shows now
-    NSInteger _oscChoice;
+    // Starlight: the on-screen gamepad's layout (Controller Layout), whether it's on (On-Screen Gamepad),
+    // and the touch mode (touchscreen leaves it off unless you turn it on)
     NSInteger _oscStyle;
+    BOOL _oscWanted;
+    BOOL _absoluteTouch;
     BOOL _adaptiveSuspended;
     NSString* _hostUUID;
     // Starlight: player 1 is being handed between the on-screen controller and a physical one; nothing is
@@ -1501,8 +1503,6 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
 #endif
 }
 
-// Starlight: the on-screen controller shows in the style chosen in Settings, and hides while a physical
-// controller is connected. When that controller is disconnected it comes back in that controller's style.
 -(BOOL) physicalGamepadConnected
 {
     for (GCController* controller in [GCController controllers]) {
@@ -1513,26 +1513,123 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     return NO;
 }
 
+// Starlight: the on-screen gamepad shows in its layout while On-Screen Gamepad is on. Off, it leaves the PC
+// so it doesn't confuse games (it comes back with the first touch once it's on again).
 -(void) updateAutoOnScreenControlMode
 {
+    _oscEnabled = _oscWanted;
     if (_osc == NULL) {
         return;
     }
     
-    if (_oscChoice == OnScreenControlsLevelOff || [self physicalGamepadConnected]) {
-        [_osc setLevel:OnScreenControlsLevelOff];
+    if (_oscWanted) {
+        [_osc setLevel:_oscStyle];
     }
-    else if ([ControllerSupport hasKeyboardOrMouse]) {
-        // Keyboard or mouse connected: out of the way, and the virtual controller leaves the PC so it
-        // doesn't confuse games (it comes back with the first touch once they're disconnected)
+    else {
         [_osc setLevel:OnScreenControlsLevelOff];
         if (_oscController.reportedArrival && [_controllers objectForKey:@0] == nil) {
             _oscController.reportedArrival = NO;
             LiSendMultiControllerEvent(0, [self getActiveGamepadMask] & ~1, 0, 0, 0, 0, 0, 0, 0);
         }
     }
-    else {
-        [_osc setLevel:_oscStyle];
+}
+
+// Starlight: On-Screen Gamepad follows what's connected: off with a controller, keyboard or mouse (or in
+// touchscreen mode), on without. Turning it on or off yourself counts until the next one is connected or
+// disconnected; the last of the two wins, between streams too.
+static NSString* const kOnScreenGamepadKey = @"StarlightOnScreenGamepad";
+static NSString* const kOnScreenGamepadDevicesKey = @"StarlightOnScreenGamepadDevices";
+static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
+
++(NSString*) inputDevicesSignature:(BOOL)absoluteTouch
+{
+    return [NSString stringWithFormat:@"%d%d%d", [ControllerSupport getGamepadCount] > 0,
+            [ControllerSupport hasKeyboardOrMouse], absoluteTouch];
+}
+
++(BOOL) onScreenGamepadForDevices:(BOOL)absoluteTouch
+{
+    return [ControllerSupport getGamepadCount] == 0 && ![ControllerSupport hasKeyboardOrMouse] && !absoluteTouch;
+}
+
++(void) saveOnScreenGamepad:(BOOL)on absoluteTouch:(BOOL)absoluteTouch
+{
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:on forKey:kOnScreenGamepadKey];
+    [defaults setObject:[ControllerSupport inputDevicesSignature:absoluteTouch] forKey:kOnScreenGamepadDevicesKey];
+}
+
++(BOOL) onScreenGamepadPreference:(BOOL)absoluteTouch
+{
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    NSString* devices = [ControllerSupport inputDevicesSignature:absoluteTouch];
+    if ([defaults objectForKey:kOnScreenGamepadKey] == nil ||
+        ![[defaults stringForKey:kOnScreenGamepadDevicesKey] isEqualToString:devices]) {
+        // Something was connected or disconnected since it was last set: it follows the devices
+        BOOL on = [ControllerSupport onScreenGamepadForDevices:absoluteTouch];
+        [ControllerSupport saveOnScreenGamepad:on absoluteTouch:absoluteTouch];
+        return on;
+    }
+    return [defaults boolForKey:kOnScreenGamepadKey];
+}
+
++(void) setOnScreenGamepadPreference:(BOOL)on absoluteTouch:(BOOL)absoluteTouch
+{
+    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:absoluteTouch];
+}
+
++(NSInteger) controllerLayoutForSetting:(NSNumber*)setting
+{
+    NSInteger layout = [setting integerValue];
+    return (layout >= OnScreenControlsLevelXbox && layout <= OnScreenControlsLevelSwitch) ? layout : OnScreenControlsLevelXbox;
+}
+
+// A controller was connected or disconnected (or the touch mode changed): On-Screen Gamepad follows
+-(void) syncOnScreenGamepad
+{
+    BOOL on = [ControllerSupport onScreenGamepadForDevices:_absoluteTouch];
+    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:_absoluteTouch];
+    [self applyOnScreenGamepad:on];
+}
+
+-(void) applyOnScreenGamepad:(BOOL)on
+{
+    BOOL changed = on != _oscWanted;
+    _oscWanted = on;
+    [self updateAutoOnScreenControlMode];
+    if (changed && [_delegate respondsToSelector:@selector(onScreenGamepadChanged:)]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self->_delegate onScreenGamepadChanged:on];
+        });
+    }
+}
+
+// Turned on or off in the stream menu
+-(void) setOnScreenGamepadOn:(BOOL)on
+{
+    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:_absoluteTouch];
+    [self applyOnScreenGamepad:on];
+}
+
+-(BOOL) onScreenGamepadOn
+{
+    return _oscWanted;
+}
+
+// A controller of a known type connected: Controller Layout becomes its layout, and is saved
+-(void) adoptLayoutOfController:(GCController*)controller
+{
+    NSString* kind = [ControllerSupport kindForController:controller];
+    NSInteger style = [ControllerSupport oscStyleForKind:kind];
+    if (style == OnScreenControlsLevelOff) {
+        return;
+    }
+    [[NSUserDefaults standardUserDefaults] setObject:kind forKey:kLastControllerKindKey];
+    [self setOscStyle:style];
+    if ([_delegate respondsToSelector:@selector(controllerLayoutChanged:)]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self->_delegate controllerLayoutChanged:style];
+        });
     }
 }
 
@@ -1597,19 +1694,17 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     });
 }
 
--(void) configureOnScreenControls:(OnScreenControls*)osc choice:(NSInteger)choice
+-(void) configureOnScreenControls:(OnScreenControls*)osc layout:(NSInteger)layout absoluteTouch:(BOOL)absoluteTouch
 {
-    if (choice < OnScreenControlsLevelOff || choice > OnScreenControlsLevelSwitch) {
-        choice = OnScreenControlsLevelXbox;
-    }
-    BOOL choiceChanged = choice != _oscChoice;
     _osc = osc;
-    _oscChoice = osc != nil ? choice : OnScreenControlsLevelOff;
-    _oscEnabled = _oscChoice != OnScreenControlsLevelOff;
-    if (choiceChanged && _oscChoice != OnScreenControlsLevelOff) {
-        [self setOscStyle:_oscChoice];
+    [self setOscStyle:[ControllerSupport controllerLayoutForSetting:@(layout)]];
+    if (absoluteTouch != _absoluteTouch) {
+        _absoluteTouch = absoluteTouch;
+        [self syncOnScreenGamepad];
     }
-    [self updateAutoOnScreenControlMode];
+    else {
+        [self updateAutoOnScreenControlMode];
+    }
 }
 
 -(void) oscMenuTapped
@@ -1712,11 +1807,9 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* settings = [dataMan getSettings];
-    OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
-    
     // Even if no gamepads are present, we will always count one if the on-screen controller is on.
-    // Touchscreen mode turns it off.
-    if (level != OnScreenControlsLevelOff && !settings.absoluteTouchMode) {
+    // Starlight: On-Screen Gamepad decides (off in touchscreen mode unless turned on).
+    if ([ControllerSupport onScreenGamepadPreference:settings.absoluteTouchMode]) {
         mask |= 0x1;
     }
     
@@ -1744,12 +1837,10 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
 
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* oscSettings = [dataMan getSettings];
-    _oscChoice = [oscSettings.onscreenControls integerValue];
-    if (_oscChoice < OnScreenControlsLevelOff || _oscChoice > OnScreenControlsLevelSwitch || oscSettings.absoluteTouchMode) {
-        _oscChoice = OnScreenControlsLevelOff;
-    }
-    _oscStyle = _oscChoice != OnScreenControlsLevelOff ? _oscChoice : OnScreenControlsLevelXbox;
-    _oscEnabled = _oscChoice != OnScreenControlsLevelOff;
+    _absoluteTouch = oscSettings.absoluteTouchMode;
+    _oscStyle = [ControllerSupport controllerLayoutForSetting:oscSettings.onscreenControls];
+    _oscWanted = [ControllerSupport onScreenGamepadPreference:_absoluteTouch];
+    _oscEnabled = _oscWanted;
     _hostUUID = streamConfig.hostUUID;
     
     Log(LOG_I, @"Number of supported controllers connected: %d", [ControllerSupport getGamepadCount]);
@@ -1762,6 +1853,18 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             
             // Note: We cannot report controller arrival to the host here,
             // because the connection has not been established yet.
+        }
+    }
+    
+    // Starlight: a controller connected since the last time it was seen sets Controller Layout
+    for (GCController* controller in [GCController controllers]) {
+        NSString* kind = [ControllerSupport kindForController:controller];
+        if ([ControllerSupport isSupportedGamepad:controller] &&
+            [ControllerSupport oscStyleForKind:kind] != OnScreenControlsLevelOff) {
+            if (![kind isEqualToString:[[NSUserDefaults standardUserDefaults] stringForKey:kLastControllerKindKey]]) {
+                [self adoptLayoutOfController:controller];
+            }
+            break;
         }
     }
     
@@ -1786,10 +1889,13 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             // Register callbacks on the new controller
             [self registerControllerCallbacks:controller];
             
-            // Re-evaluate the on-screen control mode (it hides now, without sending anything more)
-            [self updateAutoOnScreenControlMode];
+            // Starlight: its layout becomes Controller Layout, and On-Screen Gamepad turns off (it hides now,
+            // without sending anything more)
+            BOOL oscWasPlayerOne = self->_oscEnabled;
+            [self adoptLayoutOfController:controller];
+            [self syncOnScreenGamepad];
             
-            if (limeController.playerIndex == 0 && self->_oscEnabled) {
+            if (limeController.playerIndex == 0 && oscWasPlayerOne) {
                 // Starlight: player 1 may be the on-screen controller on the PC: unplug it, then announce
                 // this one as what it is
                 __weak Controller* weakController = limeController;
@@ -1852,21 +1958,14 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
                 self->_oscController.mergedWithController = nil;
             }
             
-            // Starlight: the on-screen controller comes back looking like the controller that just left
-            // (announced to the PC as such with its first input)
-            if (self->_oscEnabled && ![self physicalGamepadConnected]) {
-                NSInteger style = [ControllerSupport oscStyleForKind:[ControllerSupport kindForController:controller]];
-                if (style != OnScreenControlsLevelOff) {
-                    self->_oscStyle = style;
-                }
-                if (controller.playerIndex == 0 || !self->_multiController) {
-                    // Unplug the controller that left; the on-screen controller is announced with its first input
-                    [self handOverPlayerOne:@"controller disconnected" then:nil];
-                }
+            // Starlight: On-Screen Gamepad turns back on (with nothing else connected), in Controller Layout,
+            // announced to the PC with its first input
+            [self syncOnScreenGamepad];
+            if (self->_oscEnabled && ![self physicalGamepadConnected] &&
+                (controller.playerIndex == 0 || !self->_multiController)) {
+                // Unplug the controller that left; the on-screen controller is announced with its first input
+                [self handOverPlayerOne:@"controller disconnected" then:nil];
             }
-            
-            // Re-evaluate the on-screen control mode
-            [self updateAutoOnScreenControlMode];
             
             // Notify the delegate
             [self->_delegate gamepadPresenceChanged];
@@ -1882,8 +1981,8 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             // Register for mouse events
             [self registerMouseCallbacks: mouse];
 
-            // Re-evaluate the on-screen control mode
-            [self updateAutoOnScreenControlMode];
+            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
+            [self syncOnScreenGamepad];
             
             // Notify the delegate
             [self->_delegate mousePresenceChanged];
@@ -1896,8 +1995,8 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
             // Unregister for mouse events
             [self unregisterMouseCallbacks: mouse];
 
-            // Re-evaluate the on-screen control mode
-            [self updateAutoOnScreenControlMode];
+            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
+            [self syncOnScreenGamepad];
             
             // Notify the delegate
             [self->_delegate mousePresenceChanged];
@@ -1905,14 +2004,14 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
         _keyboardConnectObserver = [[NSNotificationCenter defaultCenter] addObserverForName:GCKeyboardDidConnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             Log(LOG_I, @"Keyboard connected!");
             
-            // Re-evaluate the on-screen control mode
-            [self updateAutoOnScreenControlMode];
+            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
+            [self syncOnScreenGamepad];
         }];
         _keyboardDisconnectObserver = [[NSNotificationCenter defaultCenter] addObserverForName:GCKeyboardDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             Log(LOG_I, @"Keyboard disconnected!");
 
-            // Re-evaluate the on-screen control mode
-            [self updateAutoOnScreenControlMode];
+            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
+            [self syncOnScreenGamepad];
         }];
     }
     

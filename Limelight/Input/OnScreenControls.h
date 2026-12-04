@@ -16,7 +16,7 @@
 
 @interface OnScreenControls : NSObject
 
-// Stored in Settings as onscreenControls (0-3)
+// The layout (Controller Layout, stored in Settings as onscreenControls, 1-3); Off when hidden
 typedef NS_ENUM(NSInteger, OnScreenControlsLevel) {
     OnScreenControlsLevelOff = 0,
     OnScreenControlsLevelXbox = 1,
@@ -31,8 +31,8 @@ typedef NS_ENUM(NSInteger, OnScreenControlsLevel) {
 - (void) handleTouchCancelledEvent:(NSSet*)touches;
 // The style shown now (Off while hidden)
 - (void) setLevel:(OnScreenControlsLevel)level;
-// Drawn as Off (and touches ignored) while suppressed (the stream is on a TV); the level is kept for when it ends
-- (void) setSuppressed:(BOOL)suppressed;
+// Drawn on another view, with its touches given to it (Second Screen: the device's artwork)
+- (void) setHostView:(UIView*)view;
 // The stream menu is open: the controls fade away, and come back when it closes
 - (void) setFaded:(BOOL)faded;
 - (OnScreenControlsLevel) getLevel;

@@ -107,6 +107,16 @@ final class StarlightStreamMenu: NSObject {
         state.setQuickSuspend(info)
     }
 
+    /// Controller Layout changed by itself (a controller of another type connected)
+    @objc func setControllerLayout(_ layout: Int) {
+        state.setControls { $0.onscreenControls = layout }
+    }
+
+    /// On-Screen Gamepad turned on or off by itself (something connected or disconnected)
+    @objc func setOnScreenGamepad(_ on: Bool) {
+        state.setControls { $0.onScreenGamepad = on }
+    }
+
     /// A short message in a glass card at the bottom of the open menu, for a few seconds
     @objc func showNotice(_ text: String) {
         state.showNotice(text)
@@ -144,7 +154,9 @@ final class StreamMenuState: ObservableObject {
 
     /// These apply right away
     struct ControlValues: Equatable {
+        /// Controller Layout: 1 Xbox, 2 DualSense, 3 Nintendo Switch
         var onscreenControls = 1
+        var onScreenGamepad = true
         var absoluteTouch = false
         var swapABXY = false
     }
@@ -159,6 +171,7 @@ final class StreamMenuState: ObservableObject {
     @Published var page: Page = .main
     @Published var video = VideoValues()
     @Published var controls = ControlValues()
+    private var gamepadEdited = false
     /// The video settings as saved: the edits are only saved by Apply & Reconnect
     var savedVideo = VideoValues()
     var resolutions: [Resolution] = []
@@ -572,7 +585,7 @@ final class StreamMenuState: ObservableObject {
         return resolutions + [Resolution(label: "Custom", width: video.width, height: video.height)]
     }
     private static let codecNames = ["Automatic", "H.264", "HEVC", "AV1"]
-    static let oscNames = ["Off", "Xbox", "DualSense", "Nintendo Switch"]
+    static let layoutNames = [1: "Xbox", 2: "DualSense", 3: "Nintendo Switch"]
 
     var videoRows: [SettingRow] {
         let res = resolutionOptions.first { $0.width == video.width && $0.height == video.height }
@@ -590,7 +603,8 @@ final class StreamMenuState: ObservableObject {
     var controlRows: [SettingRow] {
         [
             SettingRow(id: "touch", title: "Touch Mode", value: controls.absoluteTouch ? "Touchscreen" : "Touchpad"),
-            SettingRow(id: "osc", title: "On-Screen Controls", value: Self.oscNames[min(max(controls.onscreenControls, 0), 3)]),
+            SettingRow(id: "osc", title: "Controller Layout", value: Self.layoutNames[controls.onscreenControls] ?? "Xbox"),
+            SettingRow(id: "gamepad", title: "On-Screen Gamepad", value: "", isToggle: true, isOn: controls.onScreenGamepad),
             SettingRow(id: "swap", title: "Swap A/B and X/Y", value: "", isToggle: true, isOn: controls.swapABXY)
         ]
     }
@@ -616,7 +630,9 @@ final class StreamMenuState: ObservableObject {
                                  framePacing: bool("framePacing", false),
                                  multiController: bool("multiController", true))
         video = savedVideo
-        controls = ControlValues(onscreenControls: int("onscreenControls", 1),
+        let layout = int("onscreenControls", 1)
+        controls = ControlValues(onscreenControls: (1...3).contains(layout) ? layout : 1,
+                                 onScreenGamepad: bool("onScreenGamepad", true),
                                  absoluteTouch: bool("absoluteTouch", false),
                                  swapABXY: bool("swapABXY", false))
         settingsLoaded = true
@@ -635,14 +651,28 @@ final class StreamMenuState: ObservableObject {
         dict["framePacing"] = values.framePacing
         dict["multiController"] = values.multiController
         dict["onscreenControls"] = controls.onscreenControls
+        if gamepadEdited {
+            // Only when switched here: the stream changes it by itself too (touch mode, devices)
+            dict["onScreenGamepad"] = controls.onScreenGamepad
+        }
         dict["absoluteTouch"] = controls.absoluteTouch
         dict["swapABXY"] = controls.swapABXY
         return dict
     }
 
+    /// Changed by the stream itself (already saved and applied): just shown
+    func setControls(_ change: (inout ControlValues) -> Void) {
+        var values = controls
+        change(&values)
+        if values != controls {
+            withAnimation(.easeInOut(duration: 0.2)) { controls = values }
+        }
+    }
+
     /// Controls: saved and applied now (with the video settings as saved)
     private func controlsChanged() {
         onSettings?(dictionary(video: savedVideo), false)
+        gamepadEdited = false
     }
 
     func applyAndReconnect() {
@@ -680,7 +710,11 @@ final class StreamMenuState: ObservableObject {
             controls.absoluteTouch.toggle()
             controlsChanged()
         case "osc":
-            controls.onscreenControls = cycle(controls.onscreenControls, in: [0, 1, 2, 3], by: delta)
+            controls.onscreenControls = cycle(controls.onscreenControls, in: [1, 2, 3], by: delta)
+            controlsChanged()
+        case "gamepad":
+            controls.onScreenGamepad = delta > 0
+            gamepadEdited = true
             controlsChanged()
         case "swap":
             controls.swapABXY = delta > 0
@@ -697,6 +731,7 @@ final class StreamMenuState: ObservableObject {
         case "pacing": adjust(id, by: video.framePacing ? -1 : 1)
         case "multi": adjust(id, by: video.multiController ? -1 : 1)
         case "swap": adjust(id, by: controls.swapABXY ? -1 : 1)
+        case "gamepad": adjust(id, by: controls.onScreenGamepad ? -1 : 1)
         default: adjust(id, by: 1)
         }
     }
@@ -824,7 +859,7 @@ struct StreamMenuView: View {
             .accessibilityLabel("Back to the menu")
 
             ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
+                FittingScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         sectionTitle("Video")
                         ForEach(state.videoRows) { settingRow($0, focused: focusedID == $0.id) }
@@ -855,7 +890,7 @@ struct StreamMenuView: View {
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .animation(StreamMenuState.pageSpring, value: state.videoChanged)
     }
 
@@ -872,7 +907,7 @@ struct StreamMenuView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Back to the menu")
 
-            ScrollView(showsIndicators: false) {
+            FittingScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(state.controlRows) { settingRow($0, focused: focusedID == $0.id) }
                     Text("These apply right away.")
@@ -884,7 +919,7 @@ struct StreamMenuView: View {
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     // MARK: Guests page (Rubylight)
@@ -900,7 +935,7 @@ struct StreamMenuView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Back to the menu")
 
-            ScrollView(showsIndicators: false) {
+            FittingScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     if !state.guestRequests.isEmpty {
                         sectionTitle("Asking to join")
@@ -957,7 +992,7 @@ struct StreamMenuView: View {
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func guestButton(_ title: String, id: String, prominent: Bool, destructive: Bool, focusedID: String?) -> some View {
@@ -1017,8 +1052,9 @@ struct StreamMenuView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// One glass panel for every page: its width springs to the page's, and the page content
-    /// slides inside it like a navigation push (forward) or pop (back)
+    /// One glass panel for every page: its width springs to the page's, its height is the page's options
+    /// (scrolling only when they don't fit), and the page content slides inside it like a navigation push
+    /// (forward) or pop (back)
     private var panel: some View {
         ZStack(alignment: .topLeading) {
             pageContent
@@ -1026,7 +1062,6 @@ struct StreamMenuView: View {
                 .transition(pageTransition)
         }
         .frame(width: state.page == .main ? 300 : 340)
-        .frame(maxHeight: .infinity, alignment: .top)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .modifier(StreamMenuGlass(namespace: glassSpace))
         .padding(.vertical, 12)
@@ -1069,7 +1104,7 @@ struct StreamMenuView: View {
 
             // Scrolls with a finger when the menu doesn't fit (iPhone in landscape)
             ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
+                FittingScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(state.items) { item in
                             if item.id == "disconnect" {
@@ -1095,7 +1130,7 @@ struct StreamMenuView: View {
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func menuButton(_ item: StreamMenuState.Item, focused: Bool) -> some View {
@@ -1105,7 +1140,7 @@ struct StreamMenuView: View {
             Label(item.title, systemImage: item.symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
+                .padding(.vertical, 6)
         }
         .modifier(StreamMenuButtonStyle(prominent: item.prominent, destructive: item.destructive))
         .disabled(item.disabled)
@@ -1278,4 +1313,29 @@ private struct StreamMenuBackdrop: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UIVisualEffectView, context: Context) {}
+}
+
+/// A scroll view as tall as what it holds, and no taller than the room it's given (then it scrolls)
+private struct FittingScrollView<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var contentHeight: CGFloat = 0
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            content.background(
+                GeometryReader { geo in
+                    Color.clear.preference(key: FittingHeightKey.self, value: geo.size.height)
+                }
+            )
+        }
+        .frame(maxHeight: contentHeight > 0 ? contentHeight : nil)
+        .onPreferenceChange(FittingHeightKey.self) { contentHeight = $0 }
+    }
+}
+
+private struct FittingHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
 }

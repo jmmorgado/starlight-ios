@@ -66,7 +66,6 @@ typedef NS_ENUM(NSInteger, OSCShape) {
     OnScreenControlsLevel _builtStyle;
     BOOL _iPad;
     BOOL _visible;
-    BOOL _suppressed;
     BOOL _faded;
     BOOL _swapABXY;
 
@@ -133,11 +132,15 @@ static const float STICK_DEAD_ZONE = 0.08f;
     return _level;
 }
 
-- (void) setSuppressed:(BOOL)suppressed {
-    if (_suppressed == suppressed) {
+// Starlight: drawn on another view (the device's artwork while the stream is on the TV)
+- (void) setHostView:(UIView*)view {
+    if (view == nil || view == _view) {
         return;
     }
-    _suppressed = suppressed;
+    [self releaseAll];
+    [_container removeFromSuperview];
+    _view = view;
+    _laidOutSize = CGSizeZero;
     [self updateControls];
 }
 
@@ -164,7 +167,7 @@ static const float STICK_DEAD_ZONE = 0.08f;
 }
 
 - (BOOL) shown {
-    return _visible && !_suppressed && _level != OnScreenControlsLevelOff;
+    return _visible && _level != OnScreenControlsLevelOff;
 }
 
 - (BOOL) isVisible {

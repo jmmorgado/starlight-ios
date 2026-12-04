@@ -28,8 +28,17 @@
      interactionDelegate:(id<UserInteractionDelegate>)interactionDelegate
                   config:(StreamConfiguration*)streamConfig;
 - (void) showOnScreenControls;
-// Starlight: hide the touch controls while the stream is on the TV (Second Screen)
-- (void) setOnScreenControlsSuppressed:(BOOL)suppressed;
+#if !TARGET_OS_TV
+// Starlight: Second Screen puts the touch controls and the keyboard on the device (nil: back on this view)
+- (void) setOnScreenControlsHostView:(UIView*)view;
+- (void) setKeyboardHostView:(UIView*)view;
+// Starlight: touches on the device's artwork in Second Screen (YES when the touch controls took them)
+- (BOOL) companionTouchesBegan:(NSSet*)touches;
+- (BOOL) companionTouchesMoved:(NSSet*)touches;
+- (BOOL) companionTouchesEnded:(NSSet*)touches;
+- (void) companionTouchesCancelled:(NSSet*)touches;
+- (void) companionLayoutChanged;
+#endif
 // Starlight: the stream menu is open, so the on-screen controller fades away
 - (void) setOnScreenControlsFaded:(BOOL)faded;
 - (void) setOnScreenControlsSwapABXY:(BOOL)swap;
@@ -37,7 +46,7 @@
 - (BOOL) onScreenControlsVisible;
 // Starlight: where the stream menu's ••• ball sits on the on-screen controller (shown NO when it's not on screen)
 - (void) setOnScreenMenuAnchorChanged:(void (^)(BOOL shown, CGPoint center))block;
-// Starlight: Touch Mode and On-Screen Controls changed from the stream menu, applied right away
+// Starlight: Touch Mode and Controller Layout changed from the stream menu, applied right away
 - (void) applyOnScreenControlsLevel:(OnScreenControlsLevel)level absoluteTouch:(BOOL)absoluteTouch;
 // Starlight: the stream was reconnected at another resolution
 - (void) updateStreamAspectRatio:(float)aspectRatio;

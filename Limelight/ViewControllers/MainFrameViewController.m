@@ -34,6 +34,7 @@
 #import "SettingsViewController.h"
 #if !TARGET_OS_TV
 #import "SteamGridDBManager.h"
+#import "ControllerSupport.h"
 #import "Moonlight-Swift.h"
 #endif
 #else
@@ -3181,7 +3182,8 @@ static const NSUInteger kMaxQuickActions = 4;
         @"framerate": settings.framerate ?: @60,
         @"maxFramerate": @([UIScreen mainScreen].maximumFramesPerSecond),
         @"bitrate": settings.bitrate ?: @20000,
-        @"onscreenControls": settings.onscreenControls ?: @1,
+        @"onscreenControls": @([ControllerSupport controllerLayoutForSetting:settings.onscreenControls]),
+        @"onScreenGamepad": @([ControllerSupport onScreenGamepadPreference:settings.absoluteTouchMode]),
         @"codec": @((int)settings.preferredCodec),
         @"absoluteTouch": @(settings.absoluteTouchMode),
         @"optimizeGames": @(settings.optimizeGames),
@@ -3315,6 +3317,13 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
                       btMouseSupport:[values[@"btMouse"] boolValue]
                    absoluteTouchMode:[values[@"absoluteTouch"] boolValue]
                         statsOverlay:[values[@"statsOverlay"] boolValue]];
+    
+    // On-Screen Gamepad turned on or off by hand (kept outside Moonlight's settings)
+    NSNumber* gamepad = values[@"onScreenGamepad"];
+    BOOL absoluteTouch = [values[@"absoluteTouch"] boolValue];
+    if (gamepad != nil && [gamepad boolValue] != [ControllerSupport onScreenGamepadPreference:absoluteTouch]) {
+        [ControllerSupport setOnScreenGamepadPreference:[gamepad boolValue] absoluteTouch:absoluteTouch];
+    }
 }
 
 // Snapshot of every paired PC's games for the Shortcuts app / Siri / Spotlight
