@@ -1534,40 +1534,57 @@ static void ATApplyEffect(GCDualSenseAdaptiveTrigger* trigger, uint8_t type, NSD
     }
 }
 
-// Starlight: On-Screen Gamepad follows what's connected: off with a controller, keyboard or mouse (or in
-// touchscreen mode), on without. Turning it on or off yourself counts until the next one is connected or
+// Starlight: On-Screen Gamepad follows what's connected: off with a controller or a mouse (or in touchscreen
+// mode), on without. Keyboards don't count: a TV adapter can show up as one. Turning it on or off yourself counts until the next one is connected or
 // disconnected; the last of the two wins, between streams too.
 static NSString* const kOnScreenGamepadKey = @"StarlightOnScreenGamepad";
 static NSString* const kOnScreenGamepadDevicesKey = @"StarlightOnScreenGamepadDevices";
 static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
 
-+(NSString*) inputDevicesSignature:(BOOL)absoluteTouch
+// A controller or a mouse, leaving out one that's being disconnected (iOS still lists it while it says so)
++(BOOL) controllerOrMouseConnectedExcluding:(id)leaving
 {
-    return [NSString stringWithFormat:@"%d%d%d", [ControllerSupport getGamepadCount] > 0,
-            [ControllerSupport hasKeyboardOrMouse], absoluteTouch];
+    for (GCController* controller in [GCController controllers]) {
+        if (controller != leaving && [ControllerSupport isSupportedGamepad:controller]) {
+            return YES;
+        }
+    }
+    if (@available(iOS 14.0, tvOS 14.0, *)) {
+        for (GCMouse* mouse in [GCMouse mice]) {
+            if (mouse != leaving) {
+                return YES;
+            }
+        }
+    }
+    return NO;
 }
 
-+(BOOL) onScreenGamepadForDevices:(BOOL)absoluteTouch
++(NSString*) inputDevicesSignature:(BOOL)absoluteTouch excluding:(id)leaving
 {
-    return [ControllerSupport getGamepadCount] == 0 && ![ControllerSupport hasKeyboardOrMouse] && !absoluteTouch;
+    return [NSString stringWithFormat:@"%d%d", [ControllerSupport controllerOrMouseConnectedExcluding:leaving], absoluteTouch];
 }
 
-+(void) saveOnScreenGamepad:(BOOL)on absoluteTouch:(BOOL)absoluteTouch
++(BOOL) onScreenGamepadForDevices:(BOOL)absoluteTouch excluding:(id)leaving
+{
+    return ![ControllerSupport controllerOrMouseConnectedExcluding:leaving] && !absoluteTouch;
+}
+
++(void) saveOnScreenGamepad:(BOOL)on absoluteTouch:(BOOL)absoluteTouch excluding:(id)leaving
 {
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
     [defaults setBool:on forKey:kOnScreenGamepadKey];
-    [defaults setObject:[ControllerSupport inputDevicesSignature:absoluteTouch] forKey:kOnScreenGamepadDevicesKey];
+    [defaults setObject:[ControllerSupport inputDevicesSignature:absoluteTouch excluding:leaving] forKey:kOnScreenGamepadDevicesKey];
 }
 
 +(BOOL) onScreenGamepadPreference:(BOOL)absoluteTouch
 {
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
-    NSString* devices = [ControllerSupport inputDevicesSignature:absoluteTouch];
+    NSString* devices = [ControllerSupport inputDevicesSignature:absoluteTouch excluding:nil];
     if ([defaults objectForKey:kOnScreenGamepadKey] == nil ||
         ![[defaults stringForKey:kOnScreenGamepadDevicesKey] isEqualToString:devices]) {
         // Something was connected or disconnected since it was last set: it follows the devices
-        BOOL on = [ControllerSupport onScreenGamepadForDevices:absoluteTouch];
-        [ControllerSupport saveOnScreenGamepad:on absoluteTouch:absoluteTouch];
+        BOOL on = [ControllerSupport onScreenGamepadForDevices:absoluteTouch excluding:nil];
+        [ControllerSupport saveOnScreenGamepad:on absoluteTouch:absoluteTouch excluding:nil];
         return on;
     }
     return [defaults boolForKey:kOnScreenGamepadKey];
@@ -1575,7 +1592,7 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
 
 +(void) setOnScreenGamepadPreference:(BOOL)on absoluteTouch:(BOOL)absoluteTouch
 {
-    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:absoluteTouch];
+    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:absoluteTouch excluding:nil];
 }
 
 +(NSInteger) controllerLayoutForSetting:(NSNumber*)setting
@@ -1584,11 +1601,12 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
     return (layout >= OnScreenControlsLevelXbox && layout <= OnScreenControlsLevelSwitch) ? layout : OnScreenControlsLevelXbox;
 }
 
-// A controller was connected or disconnected (or the touch mode changed): On-Screen Gamepad follows
--(void) syncOnScreenGamepad
+// A controller or mouse was connected or disconnected (or the touch mode changed): On-Screen Gamepad follows.
+// leaving: the one being disconnected, if any
+-(void) syncOnScreenGamepadExcluding:(id)leaving
 {
-    BOOL on = [ControllerSupport onScreenGamepadForDevices:_absoluteTouch];
-    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:_absoluteTouch];
+    BOOL on = [ControllerSupport onScreenGamepadForDevices:_absoluteTouch excluding:leaving];
+    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:_absoluteTouch excluding:leaving];
     [self applyOnScreenGamepad:on];
 }
 
@@ -1607,7 +1625,7 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
 // Turned on or off in the stream menu
 -(void) setOnScreenGamepadOn:(BOOL)on
 {
-    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:_absoluteTouch];
+    [ControllerSupport saveOnScreenGamepad:on absoluteTouch:_absoluteTouch excluding:nil];
     [self applyOnScreenGamepad:on];
 }
 
@@ -1700,7 +1718,7 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
     [self setOscStyle:[ControllerSupport controllerLayoutForSetting:@(layout)]];
     if (absoluteTouch != _absoluteTouch) {
         _absoluteTouch = absoluteTouch;
-        [self syncOnScreenGamepad];
+        [self syncOnScreenGamepadExcluding:nil];
     }
     else {
         [self updateAutoOnScreenControlMode];
@@ -1893,7 +1911,7 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
             // without sending anything more)
             BOOL oscWasPlayerOne = self->_oscEnabled;
             [self adoptLayoutOfController:controller];
-            [self syncOnScreenGamepad];
+            [self syncOnScreenGamepadExcluding:nil];
             
             if (limeController.playerIndex == 0 && oscWasPlayerOne) {
                 // Starlight: player 1 may be the on-screen controller on the PC: unplug it, then announce
@@ -1960,7 +1978,7 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
             
             // Starlight: On-Screen Gamepad turns back on (with nothing else connected), in Controller Layout,
             // announced to the PC with its first input
-            [self syncOnScreenGamepad];
+            [self syncOnScreenGamepadExcluding:controller];
             if (self->_oscEnabled && ![self physicalGamepadConnected] &&
                 (controller.playerIndex == 0 || !self->_multiController)) {
                 // Unplug the controller that left; the on-screen controller is announced with its first input
@@ -1981,8 +1999,8 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
             // Register for mouse events
             [self registerMouseCallbacks: mouse];
 
-            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
-            [self syncOnScreenGamepad];
+            // Starlight: On-Screen Gamepad follows (off with a mouse)
+            [self syncOnScreenGamepadExcluding:nil];
             
             // Notify the delegate
             [self->_delegate mousePresenceChanged];
@@ -1995,23 +2013,17 @@ static NSString* const kLastControllerKindKey = @"StarlightLastControllerKind";
             // Unregister for mouse events
             [self unregisterMouseCallbacks: mouse];
 
-            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
-            [self syncOnScreenGamepad];
+            // Starlight: On-Screen Gamepad follows (off with a mouse)
+            [self syncOnScreenGamepadExcluding:mouse];
             
             // Notify the delegate
             [self->_delegate mousePresenceChanged];
         }];
         _keyboardConnectObserver = [[NSNotificationCenter defaultCenter] addObserverForName:GCKeyboardDidConnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             Log(LOG_I, @"Keyboard connected!");
-            
-            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
-            [self syncOnScreenGamepad];
         }];
         _keyboardDisconnectObserver = [[NSNotificationCenter defaultCenter] addObserverForName:GCKeyboardDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             Log(LOG_I, @"Keyboard disconnected!");
-
-            // Starlight: On-Screen Gamepad follows (off with a keyboard or mouse)
-            [self syncOnScreenGamepad];
         }];
     }
     
