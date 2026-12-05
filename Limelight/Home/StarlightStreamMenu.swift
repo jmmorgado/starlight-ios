@@ -571,10 +571,10 @@ final class StreamMenuState: ObservableObject {
         let value: String
         var isToggle = false
         var isOn = false
-        /// A line under the title (the recommended bitrate, a note)
+        /// A line under the title (the recommended bitrate)
         var detail: String? = nil
-        /// Just shows its value (HDR on a device that can't show it)
-        var fixed = false
+        /// Greyed out and can't be changed (HDR with H.264, or on a device that can't show it)
+        var disabled = false
     }
 
     var videoChanged: Bool { video != savedVideo }
@@ -592,6 +592,8 @@ final class StreamMenuState: ObservableObject {
     private var hevcSupported = true
     private var av1Supported = true
     private var hdrSupported = true
+    /// HDR needs a device that shows it and a codec other than H.264
+    private var hdrAvailable: Bool { hdrSupported && video.codec != 1 }
     /// Codecs this device decodes in hardware (Automatic and H.264 always)
     private var codecs: [Int] { [0, 1] + (hevcSupported ? [2] : []) + (av1Supported ? [3] : []) }
     private var resolutionOptions: [Resolution] {
@@ -609,10 +611,8 @@ final class StreamMenuState: ObservableObject {
             SettingRow(id: "bitrate", title: "Bitrate", value: String(format: "%g Mbps", Double(video.bitrate) / 1000),
                        detail: String(format: "Recommended: %g Mbps", Double(recommendedBitrate) / 1000)),
             SettingRow(id: "codec", title: "Video Codec", value: Self.codecNames[min(max(video.codec, 0), 3)]),
-            hdrSupported
-                ? SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr,
-                             detail: video.hdr && video.codec == 1 ? "HDR streams in HEVC." : nil)
-                : SettingRow(id: "hdr", title: "HDR", value: "Not supported on this device", fixed: true),
+            SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr && hdrAvailable,
+                       disabled: !hdrAvailable),
             SettingRow(id: "pacing", title: "Smoothest Video", value: "", isToggle: true, isOn: video.framePacing),
             SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController)
         ]
@@ -649,7 +649,8 @@ final class StreamMenuState: ObservableObject {
         let savedCodec = int("codec", 0)
         savedVideo = VideoValues(width: int("width", 1920), height: int("height", 1080),
                                  framerate: int("framerate", 60), bitrate: int("bitrate", 20000),
-                                 codec: codecs.contains(savedCodec) ? savedCodec : 0, hdr: bool("hdr", false),
+                                 codec: codecs.contains(savedCodec) ? savedCodec : 0,
+                                 hdr: bool("hdr", false) && hdrSupported && savedCodec != 1,
                                  framePacing: bool("framePacing", false),
                                  multiController: bool("multiController", true))
         video = savedVideo
@@ -729,8 +730,10 @@ final class StreamMenuState: ObservableObject {
             video.framerate = cycle(video.framerate, in: framerates, by: delta)
             video.bitrate = recommendedBitrate
         case "bitrate": video.bitrate = cycle(video.bitrate, in: bitrateOptions, by: delta)
-        case "codec": video.codec = cycle(video.codec, in: codecs, by: delta)
-        case "hdr": if hdrSupported { video.hdr = delta > 0 }
+        case "codec":
+            video.codec = cycle(video.codec, in: codecs, by: delta)
+            if !hdrAvailable { video.hdr = false }
+        case "hdr": if hdrAvailable { video.hdr = delta > 0 }
         case "pacing": video.framePacing = delta > 0
         case "multi": video.multiController = delta > 0
         case "touch":
@@ -754,7 +757,7 @@ final class StreamMenuState: ObservableObject {
     func select(_ id: String) {
         switch id {
         case "apply": applyAndReconnect()
-        case "hdr": if hdrSupported { adjust(id, by: video.hdr ? -1 : 1) }
+        case "hdr": if hdrAvailable { adjust(id, by: video.hdr ? -1 : 1) }
         case "pacing": adjust(id, by: video.framePacing ? -1 : 1)
         case "multi": adjust(id, by: video.multiController ? -1 : 1)
         case "swap": adjust(id, by: controls.swapABXY ? -1 : 1)
@@ -1049,6 +1052,7 @@ struct StreamMenuView: View {
                     .font(.system(size: 15, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    .foregroundStyle(row.disabled ? .secondary : .primary)
                 if let detail = row.detail {
                     Text(detail)
                         .font(.system(size: 12))
@@ -1058,17 +1062,12 @@ struct StreamMenuView: View {
                 }
             }
             Spacer(minLength: 4)
-            if row.fixed {
-                Text(row.value)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            } else if row.isToggle {
+            if row.isToggle {
                 Toggle(row.title, isOn: Binding(get: { row.isOn },
                                                 set: { state.adjust(row.id, by: $0 ? 1 : -1) }))
                     .labelsHidden()
                     .tint(starlightGold)
+                    .disabled(row.disabled)
             } else {
                 Button { change(-1) } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.plain)
@@ -1089,7 +1088,7 @@ struct StreamMenuView: View {
         .background(Color.white.opacity(focused ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(focusRing(RoundedRectangle(cornerRadius: 14, style: .continuous), lineWidth: 2, visible: focused))
         .contentShape(Rectangle())
-        .onTapGesture { if !row.isToggle && !row.fixed { if adjust != nil { change(1) } else { state.select(row.id) } } }
+        .onTapGesture { if !row.isToggle { if adjust != nil { change(1) } else { state.select(row.id) } } }
         .id(row.id)
         .accessibilityElement(children: .combine)
     }

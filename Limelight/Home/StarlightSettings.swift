@@ -485,6 +485,17 @@ struct ArtworkSettingsView: View {
 
 // MARK: - Stream settings
 
+extension View {
+    /// A choice this device can't use: shown greyed out where iOS can (iOS 17), never picked
+    @ViewBuilder func unavailable(_ flag: Bool) -> some View {
+        if #available(iOS 17.0, *) {
+            selectionDisabled(flag)
+        } else {
+            self
+        }
+    }
+}
+
 /// Moonlight's recommended bitrate (from Moonlight Qt): a factor per resolution (interpolated between the
 /// table's rows), times the frame rate over 30 (not linear above 60 fps), at most 100 Mbps. In kbps.
 enum StreamBitrate {
@@ -593,6 +604,9 @@ struct StreamSettingsView: View {
     /// Codecs this device decodes in hardware (Automatic and H.264 always)
     private var codecs: [Int] { [0, 1] + (hevcSupported ? [2] : []) + (av1Supported ? [3] : []) }
 
+    /// HDR needs a device that shows it and a codec other than H.264
+    private var hdrAvailable: Bool { hdrSupported && codec != 1 }
+
     /// A new resolution or frame rate: the bitrate goes to the recommended one (a bitrate set by hand stays until then)
     private func applyRecommendedBitrate() {
         guard loaded, let recommended = recommendedBitrate else { return }
@@ -656,7 +670,7 @@ struct StreamSettingsView: View {
                 Picker("Frame Rate", selection: $framerate) {
                     Text("30 FPS").tag(30)
                     Text("60 FPS").tag(60)
-                    if maxFramerate >= 120 { Text("120 FPS").tag(120) }
+                    Text("120 FPS").tag(120).unavailable(maxFramerate < 120)
                 }
                 .pickerStyle(.segmented)
                 .settingsFocus("st-fps", scope: scope, adjust: { step(&framerate, in: framerates, by: $0) }) {
@@ -681,27 +695,19 @@ struct StreamSettingsView: View {
                 Picker("Video Codec", selection: $codec) {
                     Text("Automatic").tag(0)
                     Text("H.264").tag(1)
-                    if hevcSupported { Text("HEVC").tag(2) }
-                    if av1Supported { Text("AV1").tag(3) }
+                    Text("HEVC").tag(2).unavailable(!hevcSupported)
+                    Text("AV1").tag(3).unavailable(!av1Supported)
                 }
                 .settingsFocus("st-codec", scope: scope, adjust: { step(&codec, in: codecs, by: $0) }) {
                     step(&codec, in: codecs, by: 1, wrap: true)
                 }
-                if hdrSupported {
-                    VStack(alignment: .leading, spacing: 4) {
-                        switchRow("HDR", $hdr, id: "st-hdr")
-                        if hdr && codec == 1 {
-                            Text("HDR streams in HEVC.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                if hdrAvailable {
+                    switchRow("HDR", $hdr, id: "st-hdr")
                 } else {
-                    HStack {
-                        Text("HDR")
-                        Spacer()
-                        Text("Not supported on this device").foregroundStyle(.secondary)
-                    }
+                    // Greyed out and off: the device can't show HDR, or H.264 is chosen
+                    Toggle("HDR", isOn: .constant(false))
+                        .disabled(true)
+                        .settingsFocus("st-hdr", scope: scope, adjust: { _ in }) {}
                 }
                 switchRow("Smoothest Video (frame pacing)", $framePacing, id: "st-pacing")
             }
@@ -772,11 +778,23 @@ struct StreamSettingsView: View {
         }
         .onChange(of: customWidth) { _ in applyRecommendedBitrate() }
         .onChange(of: customHeight) { _ in applyRecommendedBitrate() }
-        .onChange(of: framerate) { _ in
+        .onChange(of: framerate) { fps in
+            if fps > maxFramerate {
+                // Greyed out (picked where iOS can't grey a choice): back to the fastest this screen shows
+                framerate = framerates.last ?? 60
+                return
+            }
             applyRecommendedBitrate()
             save()
         }
-        .onChange(of: codec) { _ in save() }
+        .onChange(of: codec) { newCodec in
+            if !codecs.contains(newCodec) {
+                codec = 0
+                return
+            }
+            if !hdrAvailable { hdr = false }
+            save()
+        }
         .onChange(of: hdr) { _ in save() }
         .onChange(of: framePacing) { _ in save() }
         .onChange(of: absoluteTouch) { touchscreen in
@@ -842,12 +860,13 @@ struct StreamSettingsView: View {
         let savedCodec = (settings["codec"] as? NSNumber)?.intValue ?? 0
         // A codec this device can't decode shows (and is saved) as Automatic
         codec = codecs.contains(savedCodec) ? savedCodec : 0
+        if framerate > maxFramerate { framerate = framerates.last ?? 60 }
         absoluteTouch = (settings["absoluteTouch"] as? NSNumber)?.boolValue ?? false
         optimizeGames = (settings["optimizeGames"] as? NSNumber)?.boolValue ?? true
         multiController = (settings["multiController"] as? NSNumber)?.boolValue ?? true
         swapABXY = (settings["swapABXY"] as? NSNumber)?.boolValue ?? false
         audioOnPC = (settings["audioOnPC"] as? NSNumber)?.boolValue ?? false
-        hdr = (settings["hdr"] as? NSNumber)?.boolValue ?? false
+        hdr = ((settings["hdr"] as? NSNumber)?.boolValue ?? false) && hdrSupported && codec != 1
         framePacing = (settings["framePacing"] as? NSNumber)?.boolValue ?? false
         btMouse = (settings["btMouse"] as? NSNumber)?.boolValue ?? false
         statsOverlay = (settings["statsOverlay"] as? NSNumber)?.boolValue ?? false
