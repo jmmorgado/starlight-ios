@@ -1061,7 +1061,9 @@ final class TrailerHostController: UIViewController {
         controller.allowsPictureInPicturePlayback = false
         controller.canStartPictureInPictureAutomaticallyFromInline = false
         if #available(iOS 16.0, *) { controller.speeds = [] }
-        controller.modalPresentationStyle = .fullScreen
+        // Over full screen, not .fullScreen: the page underneath stays alive, so neither it nor this host
+        // gets a "disappear" (which would stop the trailer and take the player down as it opens)
+        controller.modalPresentationStyle = .overFullScreen
         controller.onDismiss = { [weak self] in self?.onClose() }
         playerController = controller
         present(controller, animated: true) { player.play() }
@@ -1069,7 +1071,8 @@ final class TrailerHostController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        // Closed from elsewhere (○ on the controller): take the player down too
+        // Only when this host is really going away (closed with ○ on the controller): take the player down too
+        guard isMovingFromParent || isBeingDismissed || parent == nil else { return }
         if let controller = playerController, controller.presentingViewController != nil, !controller.isBeingDismissed {
             controller.onDismiss = nil
             controller.dismiss(animated: true)
