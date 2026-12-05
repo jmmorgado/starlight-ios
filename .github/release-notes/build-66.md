@@ -1,4 +1,4 @@
-A simpler PC button, consistent colours and text that follows your iPhone's or iPad's text size.
+A simpler PC button, trailers in the system player, consistent colours and text that follows your iPhone's or iPad's text size.
 
 ## PC button
 
@@ -6,6 +6,12 @@ A simpler PC button, consistent colours and text that follows your iPhone's or i
 - While Starlight connects to or wakes the PC, the icon rotates as before. When it connects, it turns into a **green check** for a moment and then back into the PC with its green dot.
 - With a controller connected, the button that opens the PC panel shows next to the name (□ on DualSense, X on Xbox, Y on Switch).
 - The trailer's **sound button** is now its own glass circle, to the left of the PC button, so the PC button stays put when a trailer starts or ends.
+
+## Trailers
+
+- Trailers on a game page now open in the **system's full-screen player**, as in the Apple TV app: its own close button, sound, back and forward 10 seconds, the game's name and the time bar, and **AirPlay** to send the trailer to a TV.
+- Simpler than before: no Picture in Picture, no playback-speed menu, and the tab bar no longer shows under the trailer.
+- With a controller: ✕ play/pause, ← / → back and forward 10 seconds, ○ closes, as before.
 
 ## Look
 

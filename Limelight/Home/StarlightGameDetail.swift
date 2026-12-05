@@ -224,7 +224,7 @@ struct GameDetailView: View {
         }
         .overlay {
             if let media = media {
-                GameMediaOverlay(viewer: media) { withAnimation { self.media = nil } }
+                GameMediaOverlay(viewer: media, gameName: game.name) { withAnimation { self.media = nil } }
             }
         }
         .toolbar(media == nil ? .automatic : .hidden, for: .navigationBar)
@@ -917,9 +917,10 @@ struct GameAchievementsPage: View {
 
 // MARK: Full-screen media
 
-/// Trailer (system player, starts when opened) or screenshots (swipe, ← / → on the controller)
+/// Trailer (the system's full-screen player, starts when opened) or screenshots (swipe, ← / → on the controller)
 struct GameMediaOverlay: View {
     let viewer: GameMediaViewer
+    var gameName: String = ""
     let close: () -> Void
     @State private var index = 0
     @State private var player: AVPlayer?
@@ -929,8 +930,9 @@ struct GameMediaOverlay: View {
             Color.black.ignoresSafeArea()
             switch viewer {
             case .movie:
+                // Presented full screen over everything, like the Apple TV app: native close button, no tab bar
                 if let player = player {
-                    VideoPlayer(player: player)
+                    TrailerPlayerPresenter(player: player, onClose: close)
                         .ignoresSafeArea()
                 }
             case .screenshots(let shots, _):
@@ -949,14 +951,16 @@ struct GameMediaOverlay: View {
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .ignoresSafeArea()
             }
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .slFont(17, weight: .bold)
-                    .frame(width: 26, height: 26)
+            if case .screenshots = viewer {
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .slFont(17, weight: .bold)
+                        .frame(width: 26, height: 26)
+                }
+                .secondaryGlassButton()
+                .padding(20)
+                .accessibilityLabel("Close")
             }
-            .secondaryGlassButton()
-            .padding(20)
-            .accessibilityLabel("Close")
         }
         // One invisible controller stop for the whole viewer: ✕ play/pause, ← / → previous/next
         // screenshot (or ∓10 s on a trailer), ○ close
@@ -970,9 +974,10 @@ struct GameMediaOverlay: View {
             if case .screenshots(_, let start) = viewer { index = start }
             if case .movie(let movie) = viewer, let url = URL(string: movie.hls) {
                 try? AVAudioSession.sharedInstance().setCategory(.playback)
-                let player = AVPlayer(url: url)
+                let item = AVPlayerItem(url: url)
+                item.externalMetadata = TrailerPlayerPresenter.metadata(title: gameName, subtitle: movie.name)
+                let player = AVPlayer(playerItem: item)
                 self.player = player
-                player.play()
             }
             GameFocus.shared.push("media")
             GameFocus.shared.focus("media-viewer")
@@ -999,6 +1004,88 @@ struct GameMediaOverlay: View {
             // ← / → on a trailer: back / forward 10 s
             let target = player.currentTime().seconds + Double(delta * 10)
             player.seek(to: CMTime(seconds: max(0, target), preferredTimescale: 600))
+        }
+    }
+}
+
+// MARK: Trailer player (system, full screen)
+
+/// Presents the system player full screen, as the Apple TV app does, kept simple: close, sound,
+/// −10 s / play-pause / +10 s, the title and the time bar, plus AirPlay to send it to a TV.
+/// No Picture in Picture and no playback-speed (•••) menu. Closing it (its own ✕ or ○ on the controller)
+/// calls `onClose`.
+struct TrailerPlayerPresenter: UIViewControllerRepresentable {
+    let player: AVPlayer
+    let onClose: () -> Void
+
+    func makeUIViewController(context: Context) -> TrailerHostController {
+        let host = TrailerHostController()
+        host.player = player
+        host.onClose = onClose
+        return host
+    }
+
+    func updateUIViewController(_ host: TrailerHostController, context: Context) {
+        host.onClose = onClose
+    }
+
+    /// Title (the game) and subtitle (the trailer's name) for the player's info line
+    static func metadata(title: String, subtitle: String) -> [AVMetadataItem] {
+        func item(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let item = AVMutableMetadataItem()
+            item.identifier = identifier
+            item.value = value as NSString
+            item.extendedLanguageTag = "und"
+            return item.copy() as! AVMetadataItem
+        }
+        var items: [AVMetadataItem] = []
+        if !title.isEmpty { items.append(item(.commonIdentifierTitle, title)) }
+        if !subtitle.isEmpty { items.append(item(.iTunesMetadataTrackSubTitle, subtitle)) }
+        return items
+    }
+}
+
+/// Invisible host that presents the player once it's on screen, and takes it down if the overlay goes first
+final class TrailerHostController: UIViewController {
+    var player: AVPlayer?
+    var onClose: () -> Void = {}
+    private var didPresent = false
+    private weak var playerController: TrailerPlayerController?
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didPresent, let player = player else { return }
+        didPresent = true
+        let controller = TrailerPlayerController()
+        controller.player = player
+        controller.allowsPictureInPicturePlayback = false
+        controller.canStartPictureInPictureAutomaticallyFromInline = false
+        if #available(iOS 16.0, *) { controller.speeds = [] }
+        controller.modalPresentationStyle = .fullScreen
+        controller.onDismiss = { [weak self] in self?.onClose() }
+        playerController = controller
+        present(controller, animated: true) { player.play() }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Closed from elsewhere (○ on the controller): take the player down too
+        if let controller = playerController, controller.presentingViewController != nil, !controller.isBeingDismissed {
+            controller.onDismiss = nil
+            controller.dismiss(animated: true)
+        }
+    }
+}
+
+/// The system player, reporting when it's dismissed (its ✕ or a swipe down)
+final class TrailerPlayerController: AVPlayerViewController {
+    var onDismiss: (() -> Void)?
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || presentingViewController == nil {
+            onDismiss?()
+            onDismiss = nil
         }
     }
 }
