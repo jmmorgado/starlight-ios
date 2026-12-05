@@ -1058,7 +1058,7 @@ struct ProgressActionButton: View {
                     Text(title)
                 } icon: {
                     Image(systemName: iconName)
-                        .foregroundStyle(outcome == .success ? Color.green : outcome == .failure ? Color.orange : Color.accentColor)
+                        .foregroundStyle(outcome == .success ? SL.statusOnline : outcome == .failure ? SL.statusWarn : Color.accentColor)
                         .modifier(ActionSymbolEffects(taps: taps, outcome: outcome))
                 }
                 Spacer()
@@ -1142,7 +1142,7 @@ struct PCAndControllerSections: View {
                         }
                         Button { featureInfo = feature } label: {
                             Image(systemName: "info.circle")
-                                .font(.system(size: 20))
+                                .slFont(20)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("About \(feature.title)")
@@ -1192,7 +1192,7 @@ struct PCAndControllerSections: View {
                         }
                         Button { controllerFeatureInfo = feature } label: {
                             Image(systemName: "info.circle")
-                                .font(.system(size: 20))
+                                .slFont(20)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("About \(feature.title)")

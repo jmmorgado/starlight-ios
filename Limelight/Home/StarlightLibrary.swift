@@ -73,14 +73,14 @@ struct LibraryTab: View {
             }
         } label: {
             Label(sort.rawValue, systemImage: "arrow.up.arrow.down")
-                .font(.system(size: 14, weight: .semibold))
+                .slFont(14, weight: .semibold)
         }
         .secondaryGlassButton()
     }
 
     private func gameCount(_ count: Int) -> some View {
         Text("\(count) games")
-            .font(.system(size: 13))
+            .slFont(13)
             .foregroundStyle(.secondary)
             .fixedSize()
     }
@@ -178,7 +178,7 @@ struct SearchTab: View {
             } else if results.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 34, weight: .light))
+                        .slFont(34, weight: .light)
                         .foregroundStyle(.secondary)
                     Text("No games match \u{201C}\(model.searchQuery)\u{201D}")
                         .foregroundStyle(.secondary)
@@ -230,13 +230,13 @@ struct SearchSuggestions: View {
                     if !recents.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text("Recent Searches").font(.system(size: 20, weight: .bold))
+                                Text("Recent Searches").slFont(20, weight: .bold)
                                 Spacer()
                                 Button("Clear") {
                                     RecentSearches.clear()
                                     withAnimation { recents = [] }
                                 }
-                                .font(.system(size: 15, weight: .semibold))
+                                .slFont(15, weight: .semibold)
                             }
                             .padding(.bottom, 6)
                             ForEach(recents, id: \.self) { query in
@@ -250,7 +250,7 @@ struct SearchSuggestions: View {
                                             .foregroundStyle(.primary)
                                         Spacer()
                                     }
-                                    .font(.system(size: 16))
+                                    .slFont(16)
                                     .padding(.vertical, 10)
                                     .contentShape(Rectangle())
                                 }

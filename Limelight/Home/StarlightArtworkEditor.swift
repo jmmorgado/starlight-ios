@@ -114,7 +114,7 @@ struct ArtworkEditorView: View {
                                         ProgressView()
                                     } else if result.id == matchId {
                                         Image(systemName: "checkmark")
-                                            .foregroundStyle(starlightGold)
+                                            .foregroundStyle(SL.accent)
                                     }
                                 }
                             }
@@ -190,7 +190,7 @@ struct ArtworkEditorView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(chosen[kind] == option.url ? starlightGold : .white.opacity(0.12),
+                                    .stroke(chosen[kind] == option.url ? SL.accent : .white.opacity(0.12),
                                             lineWidth: chosen[kind] == option.url ? 3 : 1)
                             )
                         }

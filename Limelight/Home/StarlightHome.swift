@@ -807,8 +807,6 @@ extension GameItem {
     }
 }
 
-let starlightGold = Color(red: 0.86, green: 0.72, blue: 0.42)
-
 // MARK: - Glass helpers (Liquid Glass on iOS 26, materials before)
 
 extension View {

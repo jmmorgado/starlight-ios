@@ -36,7 +36,7 @@ struct OptionsGlyph: View {
 
     var body: some View {
         Image(systemName: device.controllerConnected ? PadGlyph.options : "ellipsis")
-            .font(.system(size: device.controllerConnected ? size - 3 : size, weight: .semibold))
+            .slFont(device.controllerConnected ? size - 3 : size, weight: .semibold)
     }
 }
 
@@ -225,7 +225,7 @@ struct GameFocusModifier: ViewModifier {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: corner + 3, style: .continuous)
-                    .stroke(starlightGold, lineWidth: focused ? 3 : 0)
+                    .stroke(SL.accent, lineWidth: focused ? 3 : 0)
                     .padding(-4)
             )
             .scaleEffect(focused && scales ? 1.04 : 1)
@@ -445,7 +445,7 @@ struct PCDropdown: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .slFont(12, weight: .semibold)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.top, 4)
@@ -454,7 +454,7 @@ struct PCDropdown: View {
     private func row(_ id: String, title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
-                .font(.system(size: 15, weight: .medium))
+                .slFont(15, weight: .medium)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
@@ -504,14 +504,14 @@ struct GameActionPanel: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(game.name)
-                    .font(.system(size: 18, weight: .bold))
+                    .slFont(18, weight: .bold)
                     .lineLimit(2)
                     .padding(.horizontal, 10)
                     .padding(.bottom, 4)
                 ForEach(items) { item in
                     Button { run(item.id) } label: {
                         Label(item.title, systemImage: item.symbol)
-                            .font(.system(size: 15, weight: .medium))
+                            .slFont(15, weight: .medium)
                             .foregroundStyle(item.destructive ? Color.red : Color.white)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10)

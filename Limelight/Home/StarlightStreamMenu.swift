@@ -873,7 +873,7 @@ struct StreamMenuView: View {
             .overlay(alignment: .bottom) {
                 if let notice = state.notice, state.isOpen {
                     Label(notice, systemImage: "info.circle")
-                        .font(.system(size: 14, weight: .semibold))
+                        .slFont(14, weight: .semibold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -902,7 +902,7 @@ struct StreamMenuView: View {
         // Stretches as it's pulled, with resistance
         let stretch = min(state.drag * 0.6, 70)
         return Image(systemName: "ellipsis")
-            .font(.system(size: 17, weight: .bold))
+            .slFont(17, weight: .bold)
             .foregroundStyle(.white)
             .frame(width: StreamMenuHostController.buttonSize + stretch, height: StreamMenuHostController.buttonSize)
             .modifier(StreamMenuGlass(namespace: glassSpace, capsule: true))
@@ -920,7 +920,7 @@ struct StreamMenuView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Button { state.leaveSettings() } label: {
                 Label("Stream Settings", systemImage: "chevron.left")
-                    .font(.system(size: 20, weight: .bold))
+                    .slFont(20, weight: .bold)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Back to the menu")
@@ -949,7 +949,7 @@ struct StreamMenuView: View {
             if state.videoChanged {
                 Button { state.applyAndReconnect() } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 16, weight: .semibold))
+                        .slFont(16, weight: .semibold)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 6)
                 }
@@ -971,7 +971,7 @@ struct StreamMenuView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Button { state.leaveControls() } label: {
                 Label("Controls", systemImage: "chevron.left")
-                    .font(.system(size: 20, weight: .bold))
+                    .slFont(20, weight: .bold)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Back to the menu")
@@ -990,7 +990,7 @@ struct StreamMenuView: View {
             if state.controlsNeedReconnect {
                 Button { state.applyAndReconnect() } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 16, weight: .semibold))
+                        .slFont(16, weight: .semibold)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 6)
                 }
@@ -1012,7 +1012,7 @@ struct StreamMenuView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Button { state.leaveGuests() } label: {
                 Label("Guests", systemImage: "chevron.left")
-                    .font(.system(size: 20, weight: .bold))
+                    .slFont(20, weight: .bold)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Back to the menu")
@@ -1024,7 +1024,7 @@ struct StreamMenuView: View {
                         ForEach(state.guestRequests) { guest in
                             VStack(alignment: .leading, spacing: 8) {
                                 Label(guest.name, systemImage: "person.crop.circle.badge.questionmark")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .slFont(15, weight: .semibold)
                                     .lineLimit(1)
                                 HStack(spacing: 8) {
                                     guestButton("Let In", id: "approve:\(guest.id)", prominent: true, destructive: false, focusedID: focusedID)
@@ -1046,7 +1046,7 @@ struct StreamMenuView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Label(guest.name, systemImage: guest.streaming ? "person.fill" : "person")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .slFont(15, weight: .semibold)
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
                                 if !guest.streaming {
@@ -1080,7 +1080,7 @@ struct StreamMenuView: View {
     private func guestButton(_ title: String, id: String, prominent: Bool, destructive: Bool, focusedID: String?) -> some View {
         Button { state.guestAction(id) } label: {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .slFont(15, weight: .semibold)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
         }
@@ -1101,13 +1101,13 @@ struct StreamMenuView: View {
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
-                    .font(.system(size: 15, weight: .medium))
+                    .slFont(15, weight: .medium)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .foregroundStyle(row.disabled ? .secondary : .primary)
                 if let detail = row.detail {
                     Text(detail)
-                        .font(.system(size: 12))
+                        .slFont(12)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -1118,7 +1118,7 @@ struct StreamMenuView: View {
                 Toggle(row.title, isOn: Binding(get: { row.isOn },
                                                 set: { state.adjust(row.id, by: $0 ? 1 : -1) }))
                     .labelsHidden()
-                    .tint(starlightGold)
+                    .tint(SL.accent)
                     .disabled(row.disabled)
             } else {
                 Button { change(-1) } label: { Image(systemName: "chevron.left") }
@@ -1126,7 +1126,7 @@ struct StreamMenuView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Previous \(row.title)")
                 Text(row.value)
-                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                    .slFont(14, weight: .semibold, monospacedDigits: true)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Button { change(1) } label: { Image(systemName: "chevron.right") }
@@ -1186,7 +1186,7 @@ struct StreamMenuView: View {
         let focusedID: String? = device.controllerConnected && ids.indices.contains(state.focus) ? ids[state.focus] : nil
         return VStack(alignment: .leading, spacing: 10) {
             Text(state.confirmQuit ? "Quit \(state.gameName)?" : state.gameName)
-                .font(.system(size: 20, weight: .bold))
+                .slFont(20, weight: .bold)
                 .lineLimit(2)
             if state.confirmQuit {
                 Text("The game closes on your PC. Unsaved progress may be lost.")
@@ -1231,7 +1231,7 @@ struct StreamMenuView: View {
             state.activate(item.id)
         } label: {
             Label(item.title, systemImage: item.symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .slFont(16, weight: .semibold)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 6)
         }
@@ -1250,7 +1250,7 @@ struct StreamMenuView: View {
     private func focusRing<S: Shape>(_ shape: S, lineWidth: CGFloat, visible: Bool) -> some View {
         if visible {
             shape
-                .stroke(starlightGold, lineWidth: lineWidth)
+                .stroke(SL.accent, lineWidth: lineWidth)
                 .matchedGeometryEffect(id: "focusRing", in: focusSpace)
         }
     }
@@ -1384,13 +1384,13 @@ private struct StreamMenuButtonStyle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             if prominent {
-                content.buttonStyle(.glassProminent).tint(starlightGold)
+                content.buttonStyle(.glassProminent).tint(SL.accent)
             } else {
                 content.buttonStyle(.glass).tint(destructive ? .red : nil)
             }
         } else {
             if prominent {
-                content.buttonStyle(.borderedProminent).tint(starlightGold)
+                content.buttonStyle(.borderedProminent).tint(SL.accent)
             } else {
                 content.buttonStyle(.bordered).tint(destructive ? .red : nil)
             }

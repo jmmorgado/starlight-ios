@@ -71,7 +71,7 @@ struct HomeRootView: View {
         .onPreferenceChange(FocusFrameKey.self) { entries in
             GameFocus.shared.entries = entries
         }
-        .tint(starlightGold)
+        .tint(SL.accent)
         .preferredColorScheme(.dark)
         .sheet(item: $model.editingGame) { game in
             ArtworkEditorView(model: model, game: game)
@@ -593,7 +593,7 @@ struct SidebarPCSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("PCs")
-                .font(.system(size: 17, weight: .semibold))
+                .slFont(17, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
                 .padding(.top, 18)
@@ -605,10 +605,10 @@ struct SidebarPCSection: View {
                     HStack(spacing: 12) {
                         ZStack(alignment: .bottomTrailing) {
                             PCStatusSymbol(busy: host.busy)
-                                .foregroundStyle(starlightGold)
+                                .foregroundStyle(SL.accent)
                             if !host.busy {
                                 Circle()
-                                    .fill(host.online ? Color.green : Color.gray)
+                                    .fill(host.online ? SL.statusOnline : SL.labelSecondary)
                                     .frame(width: 8, height: 8)
                                     .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5))
                                     .offset(x: 3, y: 2)
@@ -616,18 +616,18 @@ struct SidebarPCSection: View {
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(host.name)
-                                .font(.system(size: 17))
+                                .slFont(17)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Text(host.busy ? "Connecting…" : (host.online ? "Online" : "Offline"))
-                                .font(.system(size: 12))
+                                .slFont(12)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 4)
                         if host.id == model.selectedHost {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(starlightGold)
+                                .slFont(13, weight: .bold)
+                                .foregroundStyle(SL.accent)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -652,8 +652,8 @@ struct SidebarPCSection: View {
                 model.command("addHost")
             } label: {
                 Label("Add PC by Address…", systemImage: "plus")
-                    .font(.system(size: 17))
-                    .foregroundStyle(starlightGold)
+                    .slFont(17)
+                    .foregroundStyle(SL.accent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -684,7 +684,7 @@ struct PCStatusSymbol: View {
                 Image(systemName: "desktopcomputer")
             }
         }
-        .font(.system(size: 16, weight: .semibold))
+        .slFont(16, weight: .semibold)
         .frame(width: 22, height: 20)
         .transition(.opacity)
         .animation(.easeInOut(duration: 0.25), value: busy)
@@ -765,11 +765,11 @@ struct PCToolbarButton: View {
             }
             if device.controllerConnected {
                 Image(systemName: PadGlyph.pc)
-                    .font(.system(size: 14))
+                    .slFont(14)
                     .foregroundStyle(.secondary)
             } else {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
+                    .slFont(10, weight: .bold)
                     .foregroundStyle(.secondary)
             }
             if showsStatus {
@@ -783,9 +783,9 @@ struct PCToolbarButton: View {
     }
 
     private var statusColor: Color {
-        guard let host = model.currentHost else { return .gray }
-        if !host.paired { return .orange }
-        return host.online ? .green : .gray
+        guard let host = model.currentHost else { return SL.labelSecondary }
+        if !host.paired { return SL.statusWarn }
+        return host.online ? SL.statusOnline : SL.labelSecondary
     }
 
     private var accessibility: String {

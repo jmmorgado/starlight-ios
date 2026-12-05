@@ -436,7 +436,7 @@ struct SteamSettingsView: View {
             if let error = steam.errorMessage {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SL.statusWarn)
                 }
             }
 
@@ -591,11 +591,11 @@ struct AchievementRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(achievement.hidden && !achievement.achieved ? "Hidden achievement" : achievement.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .slFont(15, weight: .semibold)
                     .foregroundStyle(achievement.achieved ? .white : .white.opacity(0.7))
                 if !(achievement.hidden && !achievement.achieved), !achievement.description.isEmpty {
                     Text(achievement.description)
-                        .font(.system(size: 12.5))
+                        .slFont(12.5)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -604,12 +604,12 @@ struct AchievementRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if achievement.achieved, let date = achievement.unlocked {
                     Text(date.formatted(date: .abbreviated, time: .omitted))
-                        .font(.system(size: 12, weight: .semibold))
+                        .slFont(12, weight: .semibold)
                 }
                 if let percent = achievement.percent {
                     Text(String(format: "%.1f%% of players", percent))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(percent < 10 ? starlightGold : .secondary)
+                        .slFont(11.5)
+                        .foregroundStyle(percent < 10 ? SL.accent : .secondary)
                 }
             }
         }

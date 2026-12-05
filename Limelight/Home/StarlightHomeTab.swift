@@ -223,7 +223,7 @@ struct GameRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 20, weight: .bold))
+                .slFont(20, weight: .bold)
                 .padding(.leading, leadingInset)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {

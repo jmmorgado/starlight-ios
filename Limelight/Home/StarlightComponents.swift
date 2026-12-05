@@ -143,7 +143,7 @@ struct StatusIcons: View {
         // Same layout as console-style launchers: clock, then controller, network and battery icons
         HStack(spacing: 12) {
             Text(timeText)
-                .font(.system(size: 15, weight: .semibold))
+                .slFont(15, weight: .semibold)
                 .monospacedDigit()
             if status.controllerConnected {
                 Image(systemName: controllerSymbol)
@@ -155,7 +155,7 @@ struct StatusIcons: View {
                 .foregroundStyle(!status.charging && status.batteryLevel >= 0 && status.batteryLevel < 0.2 ? Color.red : Color.white)
                 .accessibilityLabel(status.batteryLevel >= 0 ? "Battery \(Int((status.batteryLevel * 100).rounded())) percent" : "Battery")
         }
-        .font(.system(size: 15, weight: .semibold))
+        .slFont(15, weight: .semibold)
         .foregroundStyle(.white)
         .lineLimit(1)
         .fixedSize()
@@ -207,7 +207,7 @@ struct ArtworkImage: View {
                 LinearGradient(colors: [Color(white: 0.22), Color(white: 0.10)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                 Text(fallbackText)
-                    .font(.system(size: 13, weight: .semibold))
+                    .slFont(13, weight: .semibold)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(8)
@@ -270,8 +270,8 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: model.hosts.isEmpty ? "desktopcomputer" : "gamecontroller")
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(starlightGold)
+                .slFont(40, weight: .light)
+                .foregroundStyle(SL.accent)
             Text(title)
                 .font(.title3.weight(.semibold))
             Text(message)

@@ -77,7 +77,7 @@ struct OnboardingView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .tint(starlightGold)
+        .tint(SL.accent)
         .onChange(of: model.hosts) { hosts in
             // Pairing done on the PC: move on by itself
             if step == .pair, let id = chosenHostID, hosts.first(where: { $0.id == id })?.paired == true {
@@ -140,10 +140,10 @@ struct OnboardingView: View {
                 .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
                 .accessibilityHidden(true)
             Text("Starlight")
-                .font(.system(size: compact ? 36 : 44, weight: .bold))
+                .slFont(compact ? 36 : 44, weight: .bold)
                 .padding(.top, compact ? 2 : 6)
             Text("Your PC game library on iPhone and iPad. Set it up in a couple of minutes.")
-                .font(.system(size: compact ? 16 : 17))
+                .slFont(compact ? 16 : 17)
                 .foregroundStyle(.white.opacity(0.76))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -218,7 +218,7 @@ struct OnboardingView: View {
             if step != .done {
                 Button(action: goBack) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .bold))
+                        .slFont(15, weight: .bold)
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(OnboardingCircleButtonStyle())
@@ -236,7 +236,7 @@ struct OnboardingView: View {
         HStack(spacing: 6) {
             ForEach(1...OnboardingStep.dotCount, id: \.self) { index in
                 Capsule()
-                    .fill(index == step.progress ? starlightGold
+                    .fill(index == step.progress ? SL.accent
                           : Color.white.opacity(index < step.progress ? 0.55 : 0.22))
                     .frame(width: index == step.progress ? 22 : 7, height: 7)
             }
@@ -247,22 +247,22 @@ struct OnboardingView: View {
 
     private var skipButton: some View {
         Button("Skip Setup") { model.finishOnboarding() }
-            .font(.system(size: 14, weight: .semibold))
+            .slFont(14, weight: .semibold)
             .foregroundStyle(.white.opacity(0.7))
     }
 
     private var copy: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(texts.eyebrow.uppercased())
-                .font(.system(size: 12, weight: .semibold))
                 .tracking(0.8)
-                .foregroundStyle(starlightGold)
+                .slFont(12, weight: .semibold)
+                .foregroundStyle(SL.accent)
                 .padding(.top, 6)
             Text(texts.title)
-                .font(.system(size: 30, weight: .bold))
+                .slFont(30, weight: .bold)
                 .fixedSize(horizontal: false, vertical: true)
             Text(texts.body)
-                .font(.system(size: 15))
+                .slFont(15)
                 .foregroundStyle(.white.opacity(0.74))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -385,11 +385,11 @@ struct OnboardingView: View {
     private func rubylightExtra(_ symbol: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(red: 0.85, green: 0.74, blue: 0.47))
+                .slFont(13, weight: .semibold)
+                .foregroundStyle(SL.accent)
                 .frame(width: 20)
             (Text(title).fontWeight(.semibold) + Text(" · " + text).foregroundColor(.white.opacity(0.7)))
-                .font(.system(size: 13))
+                .slFont(13)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -399,7 +399,7 @@ struct OnboardingView: View {
         if #available(iOS 16.0, *) {
             ShareLink(item: streamingApp.url) {
                 Label("Share \(streamingApp.name) Link", systemImage: "square.and.arrow.up")
-                    .font(.system(size: 15, weight: .semibold))
+                    .slFont(15, weight: .semibold)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(OnboardingSecondaryButtonStyle())
@@ -408,7 +408,7 @@ struct OnboardingView: View {
                 UIPasteboard.general.url = streamingApp.url
             } label: {
                 Label("Copy \(streamingApp.name) Link", systemImage: "doc.on.doc")
-                    .font(.system(size: 15, weight: .semibold))
+                    .slFont(15, weight: .semibold)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(OnboardingSecondaryButtonStyle())
@@ -442,7 +442,7 @@ struct OnboardingView: View {
             }
             if model.hosts.isEmpty {
                 Text("No PCs found yet. Make sure the PC is on, on the same Wi-Fi, and Vibepollo, Rubylight or Sunshine is running.")
-                    .font(.system(size: 14))
+                    .slFont(14)
                     .foregroundStyle(.white.opacity(0.72))
                     .padding(.vertical, 8)
             }
@@ -462,7 +462,7 @@ struct OnboardingView: View {
             }
             Button { model.command("addHost") } label: {
                 Label("Add PC by IP Address", systemImage: "plus")
-                    .font(.system(size: 15, weight: .semibold))
+                    .slFont(15, weight: .semibold)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(OnboardingSecondaryButtonStyle())
@@ -477,7 +477,7 @@ struct OnboardingView: View {
                 HStack(spacing: 10) {
                     ForEach(Array(pin.enumerated()), id: \.offset) { _, digit in
                         Text(String(digit))
-                            .font(.system(size: 36, weight: .bold).monospacedDigit())
+                            .slFont(36, weight: .bold, monospacedDigits: true)
                             .frame(width: 58, height: 72)
                             .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.24), lineWidth: 1))
@@ -489,7 +489,7 @@ struct OnboardingView: View {
                 .accessibilityLabel("PIN \(pin.map(String.init).joined(separator: " "))")
             } else if let error = model.pairingError {
                 Text(error)
-                    .font(.system(size: 14))
+                    .slFont(14)
                     .foregroundStyle(.white.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Try Again") { startPairing() }
@@ -545,7 +545,7 @@ struct OnboardingView: View {
                 HStack(spacing: 10) {
                     checkBadge
                     Text("Games found on \(host?.name ?? "your PC")")
-                        .font(.system(size: 15, weight: .semibold))
+                        .slFont(15, weight: .semibold)
                 }
                 .padding(.top, 4)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
@@ -573,7 +573,7 @@ struct OnboardingView: View {
     private var permissionsToTurnOn: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Also turn on, for this device")
-                .font(.system(size: 13, weight: .semibold))
+                .slFont(13, weight: .semibold)
                 .foregroundStyle(.white.opacity(0.7))
             permissionLine("eye", "View streams", "so the stream can start")
             permissionLine("play.rectangle", "Launch applications", "so Starlight can start games")
@@ -589,12 +589,12 @@ struct OnboardingView: View {
     private func permissionLine(_ symbol: String, _ name: String, _ reason: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(starlightGold)
+                .slFont(14, weight: .semibold)
+                .foregroundStyle(SL.accent)
                 .frame(width: 22)
                 .accessibilityHidden(true)
             (Text(name).fontWeight(.semibold) + Text("  \(reason)").foregroundColor(.white.opacity(0.62)))
-                .font(.system(size: 14))
+                .slFont(14)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -607,7 +607,7 @@ struct OnboardingView: View {
             checkBadge
         } else {
             Capsule()
-                .fill(starlightGold)
+                .fill(SL.accent)
                 .frame(width: 46, height: 28)
                 .overlay(Circle().fill(.white).padding(2), alignment: .trailing)
                 .accessibilityHidden(true)
@@ -619,7 +619,7 @@ struct OnboardingView: View {
             if let host = chosenHost { model.hostAction("refresh", host) }
         } label: {
             Label("Refresh", systemImage: "arrow.clockwise")
-                .font(.system(size: 15, weight: .semibold))
+                .slFont(15, weight: .semibold)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(OnboardingSecondaryButtonStyle())
@@ -630,11 +630,11 @@ struct OnboardingView: View {
             if steam.isConfigured && steam.errorMessage == nil && !steam.busy {
                 HStack(spacing: 10) {
                     checkBadge
-                    Text("Steam connected").font(.system(size: 15, weight: .semibold))
+                    Text("Steam connected").slFont(15, weight: .semibold)
                 }
                 if let count = steam.cache?.owned.count, count > 0 {
                     Text("\(count) games in your Steam collection.")
-                        .font(.system(size: 14))
+                        .slFont(14)
                         .foregroundStyle(.white.opacity(0.72))
                 }
             } else {
@@ -654,7 +654,7 @@ struct OnboardingView: View {
                 if let error = steam.errorMessage {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(starlightGold)
+                        .foregroundStyle(SL.accent)
                 }
             }
             HStack(alignment: .top, spacing: 10) {
@@ -677,15 +677,15 @@ struct OnboardingView: View {
                 HStack(spacing: 10) {
                     checkBadge
                     Text("\(GCController.current?.vendorName ?? "Controller") connected")
-                        .font(.system(size: 15, weight: .semibold))
+                        .slFont(15, weight: .semibold)
                 }
             } else {
                 HStack(spacing: 10) {
                     Image(systemName: "gamecontroller")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(starlightGold)
+                        .slFont(18, weight: .semibold)
+                        .foregroundStyle(SL.accent)
                     Text("No controller connected yet")
-                        .font(.system(size: 15, weight: .semibold))
+                        .slFont(15, weight: .semibold)
                 }
             }
         }
@@ -721,11 +721,11 @@ struct OnboardingView: View {
                     Image(systemName: second)
                 }
             }
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(starlightGold)
+            .slFont(20, weight: .semibold)
+            .foregroundStyle(SL.accent)
             .frame(minWidth: 30)
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .slFont(14, weight: .medium)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -752,12 +752,12 @@ struct OnboardingView: View {
             shortcutRow("No controller? Pull the ••• button") {
                 HStack(spacing: 6) {
                     Text("•••")
-                        .font(.system(size: 13, weight: .bold))
+                        .slFont(13, weight: .bold)
                         .padding(.horizontal, 10)
                         .frame(height: 24)
                         .background(Color.white.opacity(0.18), in: Capsule())
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 12, weight: .bold))
+                        .slFont(12, weight: .bold)
                 }
                 .accessibilityHidden(true)
             }
@@ -843,9 +843,9 @@ struct OnboardingView: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(title)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
+                Image(systemName: "chevron.right").slFont(13, weight: .bold)
             }
-            .font(.system(size: 15, weight: .semibold))
+            .slFont(15, weight: .semibold)
             .padding(.horizontal, 22)
             .frame(minHeight: 46)
         }
@@ -855,7 +855,7 @@ struct OnboardingView: View {
     private func secondaryButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .slFont(15, weight: .semibold)
                 .padding(.horizontal, 18)
                 .frame(minHeight: 46)
         }
@@ -864,34 +864,34 @@ struct OnboardingView: View {
 
     private func cardLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
+            .slFont(13, weight: .semibold)
             .foregroundStyle(.white.opacity(0.7))
     }
 
     private func fieldLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12.5, weight: .semibold))
+            .slFont(12.5, weight: .semibold)
             .foregroundStyle(.white.opacity(0.75))
     }
 
     /// Done / found marks follow the app's gold
     private var checkBadge: some View {
         Image(systemName: "checkmark")
-            .font(.system(size: 12, weight: .heavy))
+            .slFont(12, weight: .heavy)
             .foregroundStyle(Color(white: 0.08))
             .frame(width: 26, height: 26)
-            .background(starlightGold, in: Circle())
+            .background(SL.accent, in: Circle())
             .accessibilityHidden(true)
     }
 
     private func numberedLine(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(number)")
-                .font(.system(size: 11, weight: .bold))
+                .slFont(11, weight: .bold)
                 .frame(width: 20, height: 20)
                 .background(Color.white.opacity(0.16), in: Circle())
             Text(text)
-                .font(.system(size: 14))
+                .slFont(14)
                 .foregroundStyle(.white.opacity(0.8))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -899,7 +899,7 @@ struct OnboardingView: View {
 
     private func keyCap(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .bold))
+            .slFont(11, weight: .bold)
             .lineLimit(1)
             .fixedSize()
             .foregroundStyle(Color(white: 0.08))
@@ -911,7 +911,7 @@ struct OnboardingView: View {
     private func shortcutRow<Keys: View>(_ title: String, @ViewBuilder keys: () -> Keys) -> some View {
         HStack(spacing: 12) {
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .slFont(14, weight: .medium)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             keys()
@@ -949,11 +949,11 @@ struct OnboardingView: View {
     private func infoRow(_ symbol: String, _ title: String, status: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(starlightGold)
+                .slFont(13, weight: .semibold)
+                .foregroundStyle(SL.accent)
                 .frame(width: 26, height: 26)
                 .accessibilityHidden(true)
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Text(title).slFont(15, weight: .semibold)
             Spacer(minLength: 8)
             Text(status)
                 .font(.footnote)
@@ -976,7 +976,7 @@ struct OnboardingView: View {
                     .frame(width: 26, height: 26)
                     .accessibilityHidden(true)
             }
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Text(title).slFont(15, weight: .semibold)
             Spacer(minLength: 8)
             Text(status)
                 .font(.footnote)
@@ -1001,14 +1001,14 @@ private struct OnboardingRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
+                .slFont(18, weight: .semibold)
                 .frame(width: 40, height: 40)
-                .background((highlighted ? starlightGold.opacity(0.3) : Color.white.opacity(0.14)),
+                .background((highlighted ? SL.accent.opacity(0.3) : Color.white.opacity(0.14)),
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .semibold))
+                Text(title).slFont(15, weight: .semibold)
                 Text(subtitle)
-                    .font(.system(size: 12.5))
+                    .slFont(12.5)
                     .foregroundStyle(.white.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1020,7 +1020,7 @@ private struct OnboardingRow<Trailing: View>: View {
         .background(Color.white.opacity(highlighted ? 0.16 : 0.07),
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(starlightGold, lineWidth: highlighted ? 2 : 0))
+                    .stroke(SL.accent, lineWidth: highlighted ? 2 : 0))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
@@ -1069,7 +1069,7 @@ private struct OnboardingCircleButtonStyle: ButtonStyle {
 private struct OnboardingFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
-            .font(.system(size: 15))
+            .slFont(15)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

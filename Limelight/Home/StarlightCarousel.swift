@@ -530,8 +530,8 @@ struct HomeCarousel: View {
             VStack(alignment: alignment, spacing: compact ? 8 : 10) {
             if game.running {
                 HStack(spacing: 6) {
-                    Circle().fill(.green).frame(width: 8, height: 8)
-                    Text(game.runningBadge).font(.system(size: 12, weight: .semibold))
+                    Circle().fill(SL.statusOnline).frame(width: 8, height: 8)
+                    Text(game.runningBadge).slFont(12, weight: .semibold)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -548,7 +548,7 @@ struct HomeCarousel: View {
                     .accessibilityLabel(game.name)
             } else {
                 Text(game.name)
-                    .font(.system(size: compact ? 30 : 38, weight: .heavy))
+                    .slFont(compact ? 30 : 38, weight: .heavy)
                     .multilineTextAlignment(leadingAligned ? .leading : .center)
                     .lineLimit(2)
                     .shadow(color: .black.opacity(0.5), radius: 10)
@@ -556,12 +556,12 @@ struct HomeCarousel: View {
 
             if let stats = statsLine(game) {
                 Text(stats)
-                    .font(.system(size: compact ? 14 : 15, weight: .semibold))
+                    .slFont(compact ? 14 : 15, weight: .semibold)
                     .foregroundStyle(.white)
             }
             if let achievements = achievementsLine(game) {
                 Text(achievements)
-                    .font(.system(size: compact ? 13 : 14, weight: .medium))
+                    .slFont(compact ? 13 : 14, weight: .medium)
                     .foregroundStyle(.white.opacity(0.6))
             }
             }
@@ -660,7 +660,7 @@ private struct CarouselPlayButton: View {
                         .opacity(0.55)
                 }
             }
-            .font(.system(size: compact ? 16 : 17, weight: .bold))
+            .slFont(compact ? 16 : 17, weight: .bold)
             .foregroundStyle(.black)
             .frame(minWidth: compact ? 170 : 210)
             .frame(height: compact ? 44 : 50)
@@ -875,7 +875,7 @@ struct ShelfCard: View {
                         .accessibilityLabel("\(stats.unlockedCount) of \(stats.achievements.count) achievements")
                 }
                 Text(status)
-                    .font(.system(size: 13, weight: .semibold))
+                    .slFont(13, weight: .semibold)
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(1)
                 Spacer(minLength: 4)
@@ -886,7 +886,7 @@ struct ShelfCard: View {
             HStack(spacing: 6) {
                 if game.running {
                     Circle()
-                        .fill(.green)
+                        .fill(SL.statusOnline)
                         .frame(width: 10, height: 10)
                         .overlay(Circle().stroke(.black.opacity(0.4), lineWidth: 2))
                 }
@@ -955,7 +955,7 @@ struct PosterCard: View {
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
                     .frame(height: height * 0.3)
                 Text(hours)
-                    .font(.system(size: height > 200 ? 13 : 11.5, weight: .semibold))
+                    .slFont(height > 200 ? 13 : 11.5, weight: .semibold)
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(1)
                     .padding(.horizontal, 8)
@@ -965,7 +965,7 @@ struct PosterCard: View {
             HStack(spacing: 6) {
                 if showsReadyBadge && game.isInstalled {
                     Circle()
-                        .fill(.green)
+                        .fill(SL.statusOnline)
                         .frame(width: 9, height: 9)
                         .overlay(Circle().stroke(.black.opacity(0.4), lineWidth: 2))
                         .accessibilityLabel("Ready to Play")
@@ -973,7 +973,7 @@ struct PosterCard: View {
                 Spacer(minLength: 0)
                 if game.running {
                     Circle()
-                        .fill(.green)
+                        .fill(SL.statusOnline)
                         .frame(width: 10, height: 10)
                         .overlay(Circle().stroke(.black.opacity(0.4), lineWidth: 2))
                 }

@@ -149,7 +149,7 @@ struct GameDetailView: View {
                         HStack(spacing: 10) {
                             if !game.isInstalled {
                                 Label("Not on this PC", systemImage: "icloud.and.arrow.down")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .slFont(15, weight: .semibold)
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 14)
                                     .frame(height: 40)
@@ -163,11 +163,11 @@ struct GameDetailView: View {
                                     Label(game.playTitle, systemImage: game.playAction == "join" ? "person.2.fill" : "play.fill")
                                     if device.controllerConnected {
                                         Image(systemName: PadGlyph.play)
-                                            .font(.system(size: 16, weight: .regular))
+                                            .slFont(16, weight: .regular)
                                             .opacity(0.6)
                                     }
                                 }
-                                .font(.system(size: 17, weight: .bold))
+                                .slFont(17, weight: .bold)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 5)
                             }
@@ -179,7 +179,7 @@ struct GameDetailView: View {
                             if game.running {
                                 Button(role: .destructive) { model.action("quit", game) } label: {
                                     Label("Quit", systemImage: "xmark")
-                                        .font(.system(size: 17, weight: .semibold))
+                                        .slFont(17, weight: .semibold)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 5)
                                 }
@@ -367,29 +367,29 @@ struct GameDetailView: View {
                         if let image = phase.image {
                             image.resizable().aspectRatio(contentMode: .fit)
                         } else {
-                            Text(game.name).font(.system(size: 36, weight: .heavy)).lineLimit(2)
+                            Text(game.name).slFont(36, weight: .heavy).lineLimit(2)
                         }
                     }
                     .frame(maxWidth: 380, maxHeight: 110, alignment: isPhone ? .center : .leading)
                     .shadow(color: .black.opacity(0.5), radius: 8)
                 } else {
                     Text(game.name)
-                        .font(.system(size: 36, weight: .heavy))
+                        .slFont(36, weight: .heavy)
                         .lineLimit(2)
                         .multilineTextAlignment(isPhone ? .center : .leading)
                 }
                 HStack(spacing: 8) {
                     if game.running {
                         HStack(spacing: 6) {
-                            Circle().fill(.green).frame(width: 8, height: 8)
-                            Text(game.runningBadge).font(.system(size: 12, weight: .semibold))
+                            Circle().fill(SL.statusOnline).frame(width: 8, height: 8)
+                            Text(game.runningBadge).slFont(12, weight: .semibold)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .glassCapsule()
                     }
                     Text(subtitle)
-                        .font(.system(size: 13, weight: .medium))
+                        .slFont(13, weight: .medium)
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
@@ -454,11 +454,11 @@ struct GameCard: View {
 
             if showsReadyBadge && game.isInstalled {
                 Text("Ready to Play")
-                    .font(.system(size: 10, weight: .bold))
+                    .slFont(10, weight: .bold)
                     .foregroundStyle(.black)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color.green, in: Capsule())
+                    .background(SL.statusOnline, in: Capsule())
                     .padding(8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
@@ -473,7 +473,7 @@ struct GameCard: View {
                         .padding(10)
                 } else {
                     Text(game.name)
-                        .font(.system(size: 12.5, weight: .bold))
+                        .slFont(12.5, weight: .bold)
                         .lineLimit(1)
                         .padding(10)
                 }
@@ -482,14 +482,14 @@ struct GameCard: View {
             HStack(spacing: 6) {
                 if game.pinned {
                     Image(systemName: "pin.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(starlightGold)
+                        .slFont(10, weight: .bold)
+                        .foregroundStyle(SL.accent)
                         .padding(5)
                         .background(.black.opacity(0.55), in: Circle())
                 }
                 if game.running {
                     Circle()
-                        .fill(.green)
+                        .fill(SL.statusOnline)
                         .frame(width: 10, height: 10)
                         .overlay(Circle().stroke(.black.opacity(0.4), lineWidth: 2))
                 }
@@ -534,9 +534,9 @@ enum GameMediaViewer: Equatable {
 
 private func sectionHeader(_ title: String, count: Int? = nil) -> some View {
     HStack(alignment: .firstTextBaseline) {
-        Text(title).font(.system(size: 20, weight: .bold))
+        Text(title).slFont(20, weight: .bold)
         if let count = count, count > 0 {
-            Text("\(count)").font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+            Text("\(count)").slFont(14, weight: .semibold).foregroundStyle(.secondary)
         }
         Spacer()
     }
@@ -566,8 +566,8 @@ struct SteamPlaytimeRow: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 18, weight: .bold))
-            Text(label).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(value).slFont(18, weight: .bold)
+            Text(label).slFont(12).foregroundStyle(.secondary)
         }
     }
 }
@@ -582,21 +582,21 @@ struct GameAboutSection: View {
             sectionHeader("About")
             if !info.shortDescription.isEmpty {
                 Text(info.shortDescription)
-                    .font(.system(size: 15))
+                    .slFont(15)
                     .foregroundStyle(.white.opacity(0.85))
                     .frame(maxWidth: 720, alignment: .leading)
             }
             HStack(spacing: 14) {
                 if !info.genres.isEmpty {
                     Text(info.genres.prefix(3).joined(separator: " · "))
-                        .font(.system(size: 13, weight: .medium))
+                        .slFont(13, weight: .medium)
                         .foregroundStyle(.secondary)
                 }
                 Button(action: open) {
-                    Text("More").font(.system(size: 14, weight: .semibold))
+                    Text("More").slFont(14, weight: .semibold)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(starlightGold)
+                .foregroundStyle(SL.accent)
                 .gameFocus("detail-about", scope: "detail", corner: 8, action: open)
             }
         }
@@ -641,7 +641,7 @@ struct GameMediaRow: View {
                 }
                 if isMovie {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 22, weight: .bold))
+                        .slFont(22, weight: .bold)
                         .foregroundStyle(.white)
                         .frame(width: 54, height: 54)
                         .glassCapsule()
@@ -674,10 +674,10 @@ struct GameNewsSection: View {
             }
             if items.count > 3 {
                 Button(action: openAll) {
-                    Text("See All \(title)").font(.system(size: 14, weight: .semibold))
+                    Text("See All \(title)").slFont(14, weight: .semibold)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(starlightGold)
+                .foregroundStyle(SL.accent)
                 .padding(.top, 2)
                 .gameFocus("\(idPrefix)-all", scope: "detail", corner: 8, action: openAll)
             }
@@ -703,15 +703,15 @@ struct NewsRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .slFont(15, weight: .semibold)
                     .lineLimit(2)
                 Text(item.date.formatted(date: .abbreviated, time: .omitted))
-                    .font(.system(size: 12))
+                    .slFont(12)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .slFont(13, weight: .semibold)
                 .foregroundStyle(.secondary)
         }
         .padding(10)
@@ -734,24 +734,24 @@ struct GameAchievementsSummary: View {
             if let stats = steam.achievements[appid], !stats.achievements.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Achievements").font(.system(size: 20, weight: .bold))
+                        Text("Achievements").slFont(20, weight: .bold)
                         Spacer()
                         Text("\(stats.unlockedCount) of \(stats.achievements.count)")
-                            .font(.system(size: 14, weight: .semibold))
+                            .slFont(14, weight: .semibold)
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: 560)
                     ProgressView(value: Double(stats.unlockedCount), total: Double(max(stats.achievements.count, 1)))
-                        .tint(starlightGold)
+                        .tint(SL.accent)
                         .frame(maxWidth: 560)
                     ForEach(GameAchievementsSummary.sorted(stats.achievements).prefix(3)) { achievement in
                         AchievementRow(achievement: achievement)
                     }
                     Button(action: openAll) {
-                        Text("See All Achievements").font(.system(size: 14, weight: .semibold))
+                        Text("See All Achievements").slFont(14, weight: .semibold)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(starlightGold)
+                    .foregroundStyle(SL.accent)
                     .gameFocus("ach-all", scope: "detail", corner: 8, action: openAll)
                 }
             } else if steam.achievements[appid] == nil && steam.isConfigured {
@@ -809,8 +809,8 @@ struct GameAboutPage: View {
     var body: some View {
         DetailSubpage(title: gameName, scope: "detail-about") {
             Text(SteamText.attributed(fromHTML: info.aboutHTML.isEmpty ? info.shortDescription : info.aboutHTML))
-                .font(.system(size: 15))
-                .tint(starlightGold)
+                .slFont(15)
+                .tint(SL.accent)
                 .frame(maxWidth: 760, alignment: .leading)
                 // An invisible stop so ○ and the D-pad scroll work on this page
                 .gameFocus("about-text", scope: "detail-about", corner: 4) {}
@@ -828,8 +828,8 @@ struct GameAboutPage: View {
     private func fact(_ label: String, _ value: String) -> some View {
         if !value.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
-                Text(value).font(.system(size: 14))
+                Text(label).slFont(13, weight: .semibold).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                Text(value).slFont(14)
             }
         }
     }
@@ -872,20 +872,20 @@ struct NewsArticlePage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             Text(item.title)
-                .font(.system(size: 24, weight: .bold))
+                .slFont(24, weight: .bold)
                 .frame(maxWidth: 760, alignment: .leading)
             Text(item.date.formatted(date: .long, time: .omitted) + (item.author.isEmpty ? "" : " · \(item.author)"))
-                .font(.system(size: 13))
+                .slFont(13)
                 .foregroundStyle(.secondary)
             Text(SteamText.attributed(fromBBCode: item.contents))
-                .font(.system(size: 15))
-                .tint(starlightGold)
+                .slFont(15)
+                .tint(SL.accent)
                 .frame(maxWidth: 760, alignment: .leading)
                 .gameFocus("article-text", scope: "detail-article", corner: 4) {}
             if let url = URL(string: item.url), !item.url.isEmpty {
                 Link("Open on Steam", destination: url)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(starlightGold)
+                    .slFont(14, weight: .semibold)
+                    .foregroundStyle(SL.accent)
                     .padding(.top, 8)
                     .gameFocus("article-open", scope: "detail-article", corner: 8) { UIApplication.shared.open(url) }
             }
@@ -901,10 +901,10 @@ struct GameAchievementsPage: View {
         DetailSubpage(title: "Achievements", scope: "detail-achievements") {
             if let stats = steam.achievements[appid] {
                 Text("\(stats.unlockedCount) of \(stats.achievements.count) unlocked")
-                    .font(.system(size: 14, weight: .semibold))
+                    .slFont(14, weight: .semibold)
                     .foregroundStyle(.secondary)
                 ProgressView(value: Double(stats.unlockedCount), total: Double(max(stats.achievements.count, 1)))
-                    .tint(starlightGold)
+                    .tint(SL.accent)
                     .frame(maxWidth: 560)
                 ForEach(GameAchievementsSummary.sorted(stats.achievements)) { achievement in
                     AchievementRow(achievement: achievement)
@@ -951,7 +951,7 @@ struct GameMediaOverlay: View {
             }
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .bold))
+                    .slFont(17, weight: .bold)
                     .frame(width: 26, height: 26)
             }
             .secondaryGlassButton()
