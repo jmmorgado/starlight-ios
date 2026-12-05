@@ -37,13 +37,19 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 ### Controller
 - Full controller navigation of the interface: D-pad / left stick to move, **A / ✕** opens a game page, **R2** plays, **Options** opens the game menu, **L1 / R1** switch tabs, **Y / △** search, **X / □** PC.
 - In the stream, iOS 26 reserves the Home button for Apple's Games app: **hold Start** for a second to open the stream menu (a short press still reaches the game), and tap **Start + Select** (Options + Share, Menu + View) to send **Guide** to the PC.
-- **On-screen gamepad:** **Controller Layout** (Xbox, DualSense or Nintendo Switch) follows the last controller you connected, or your own choice, whichever came last. **On-Screen Gamepad** turns off when a controller, keyboard or mouse connects and back on as soon as they're all disconnected; switch it yourself any time, in Settings › Controls or the stream menu.
+- **On-screen gamepad:** **Controller Layout** (Xbox, DualSense or Nintendo Switch) follows the last controller you connected, or your own choice, whichever came last. **On-Screen Gamepad** turns off when a controller, keyboard or mouse connects and back on as soon as they're all disconnected; switch it yourself any time, in Settings › Controls or the stream menu. On iPhone it keeps clear of the Dynamic Island or notch, moving in only as much as needed.
 
 ### Stream menu
-- A small clear-glass **•••** button shows in the top-left corner for a few seconds when the stream starts. Pull it (or swipe from the left edge) and it stretches; past a short distance it morphs into the menu panel, and back into the button when you close it. Holding Start opens it too.
-- The panel: back to game, keyboard (the iOS keyboard, also with a 3-finger tap), Controls, Stream Settings, stats, disconnect and quit. It's as tall as its options, and the game keeps playing behind it, undimmed.
+- A small clear-glass **•••** button shows at the top centre for a few seconds when the stream starts (always, with **Always Show Menu Button**), in the same place with or without the on-screen gamepad. Pull it (or swipe from the left edge) and it stretches; past a short distance it morphs into the menu panel, and back into the button when you close it. Holding Start opens it too.
+- The panel: back to game, keyboard (the iOS keyboard, also with a 3-finger tap), Controls, Stream Settings (Video and Audio, applied with Apply and Reconnect), stats, disconnect and quit. It's as tall as its options, and the game keeps playing behind it, undimmed.
 - **Quick Suspend** (Rubylight): the button shows only when the game can be suspended; when it can't, a short card says why.
 - **External Display:** with the game on the TV as a second screen, the on-screen gamepad and the keyboard show on your iPhone or iPad over the game's artwork. Mirror shows everything on both screens.
+
+### Stream settings
+- For all PCs, or each PC with its own.
+- **Bitrate** from 5 to 300 Mbps, with the **recommended** one worked out as Moonlight does from the resolution and frame rate.
+- **Video Codec**, **120 FPS** and **HDR** show greyed out when your iPhone or iPad can't use them.
+- **Audio:** Stereo, 5.1 Surround or 7.1 Surround (surround needs an output with that many channels, like a TV or receiver over HDMI), and Play Audio on PC.
 
 ## Requirements
 - iPhone or iPad on **iOS 26** for the full Liquid Glass design. Earlier versions fall back to materials.
