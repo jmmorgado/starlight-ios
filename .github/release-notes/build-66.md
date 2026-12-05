@@ -1,15 +1,15 @@
-A simpler PC button, a brighter Starlight gold and text that follows your iPhone's or iPad's text size.
+A simpler PC button, consistent colours and text that follows your iPhone's or iPad's text size.
 
 ## PC button
 
-- The PC button at the top right now shows the PC's **name** next to its icon and status dot (green online, grey offline, orange not paired). The chevron, clock, network and battery are gone from it.
+- The PC button at the top right now shows the PC's **name** next to its icon and status dot (green online, grey offline, orange not paired), at the same size as the tab bar's labels. The chevron, clock, network and battery are gone from it. With a large text size, touch and hold it to see the name enlarged.
 - While Starlight connects to or wakes the PC, the icon rotates as before. When it connects, it turns into a **green check** for a moment and then back into the PC with its green dot.
 - With a controller connected, the button that opens the PC panel shows next to the name (□ on DualSense, X on Xbox, Y on Switch).
 - The trailer's **sound button** is now its own glass circle, to the left of the PC button, so the PC button stays put when a trailer starts or ends.
 
 ## Look
 
-- **New Starlight gold:** a brighter, warmer gold for the tint, the selected tab, achievement bars and rare achievements. The same colour everywhere, including the setup guide.
+- **One Starlight gold:** the same gold everywhere, including the setup guide (which used a slightly different shade).
 - **Status colours:** the PC dot, the "running" dot on games and the warnings use one set of colours across the app (online green, not-paired orange, offline grey).
 
 ## Text size

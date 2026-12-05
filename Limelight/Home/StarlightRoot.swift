@@ -746,7 +746,7 @@ struct PCPillIcon: View {
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.2).combined(with: .opacity))
             }
         }
-        .frame(width: 22, height: 20)
+        .frame(width: 20, height: 18)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: celebrating)
         .animation(.easeInOut(duration: 0.25), value: busy)
         .onAppear { wasBusy = busy }
@@ -765,7 +765,7 @@ struct PCPillIcon: View {
                 .tint(.white)
         } else {
             Image(systemName: symbolName)
-                .slFont(16, weight: .semibold)
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(celebrating ? SL.statusOnline : Color.white)
                 .modifier(PCSymbolEffects(busy: busy, bounces: bounces, reduceMotion: reduceMotion))
         }
@@ -868,14 +868,16 @@ struct PCToolbarButton: View {
                        online: model.currentHost?.online ?? false,
                        hasHost: model.currentHost != nil,
                        statusColor: statusColor)
+            // Bar text, like the tab bar's labels: a fixed size that doesn't grow with Dynamic Type
+            // (bars use the Large Content Viewer instead, below)
             Text(model.currentHost?.name ?? "Choose a PC")
-                .slFont(15, weight: .medium)
+                .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 170)
             if device.controllerConnected {
                 Image(systemName: PadGlyph.pc)
-                    .slFont(14)
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .transition(.opacity)
             }
@@ -883,6 +885,10 @@ struct PCToolbarButton: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 4)
         .animation(.easeInOut(duration: 0.2), value: device.controllerConnected)
+        // Long-press with a large text size shows the name enlarged, like the tab bar
+        .accessibilityShowsLargeContentViewer {
+            Label(model.currentHost?.name ?? "Choose a PC", systemImage: "desktopcomputer")
+        }
     }
 
     private var statusColor: Color {

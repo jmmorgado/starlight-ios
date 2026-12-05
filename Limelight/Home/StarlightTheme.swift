@@ -13,7 +13,7 @@ import UIKit
 
 enum SL {
     /// The Starlight gold: system tint, selected tab, achievement bars, rare achievements
-    static let accent = Color(red: 1.0, green: 0.773, blue: 0.239)            // #FFC53D
+    static let accent = Color(red: 0.86, green: 0.72, blue: 0.42)             // #DBB86B
 
     /// PC online, game running, good latency
     static let statusOnline = Color(red: 0.188, green: 0.820, blue: 0.345)    // #30D158
