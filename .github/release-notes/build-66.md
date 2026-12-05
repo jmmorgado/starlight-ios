@@ -10,7 +10,8 @@ Controller support at a glance, new stream statistics, a simpler PC button, trai
 ## Stream statistics
 
 - **Show Statistics** in the stream menu now shows a small glass capsule at the top centre instead of the grey text box: a dot coloured by latency (green under 20 ms, orange up to 40 ms, red above), then latency, frame rate, frames lost on the network, resolution and codec.
-- Tap the **✕** at its right to hide it without opening the menu. Touches anywhere else on it go to the game.
+- The capsule is Liquid Glass, like the ••• button, and keeps its width as the numbers change (it only grows if a number needs more room).
+- Tap the **✕** at its right to hide it without opening the menu: it compacts into the ✕ and fades away. Touches anywhere else on it go to the game.
 - While it shows, the ••• and the on-screen gamepad's top rows (triggers, bumpers and the centre row) move down to make room for it; sticks, D-pad and face buttons stay where they are.
 - With the game on a TV, the statistics show on the TV, without the ✕ (hide them from the menu).
 

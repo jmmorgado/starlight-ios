@@ -65,18 +65,32 @@ final class StreamHUDModel: ObservableObject {
     @Published var codec = ""
     @Published var hasValues = false
     @Published var showsClose = true
+    /// The ✕ was tapped: the capsule compacts and goes (then `onClose`)
+    @Published var collapsed = false
+    @Published var visible = true
+    /// Widest each changing number has been this session: the capsule never shrinks and grows again as
+    /// they change (only when a number needs more room). Fixed parts (resolution, codec) take what they need.
+    private var widths: [String: Int] = [:]
     /// Where the ✕ is, in window coordinates (the only place that takes touches)
     var closeFrame: CGRect = .null
     var onClose: (() -> Void)?
 
     var text: String {
         var parts: [String] = []
-        parts.append(rtt.map { "\($0) ms" } ?? "– ms")
-        parts.append(String(format: "%.0f fps", fps))
-        parts.append(String(format: drop < 10 ? "%.1f%% drop" : "%.0f%% drop", drop))
+        parts.append(padded("rtt", rtt.map { "\($0)" } ?? "–") + " ms")
+        parts.append(padded("fps", String(format: "%.0f", fps)) + " fps")
+        parts.append(padded("drop", String(format: drop < 10 ? "%.1f" : "%.0f", drop)) + "% drop")
         if width > 0 && height > 0 { parts.append("\(width)×\(height)") }
         if !codec.isEmpty { parts.append(codec) }
         return parts.joined(separator: " · ")
+    }
+
+    /// Right-aligned in the widest it has been (monospaced, so a space is as wide as a digit).
+    /// Called while the view body is computed, so it only records widths (no published change).
+    private func padded(_ key: String, _ value: String) -> String {
+        let width = max(widths[key] ?? 0, value.count)
+        widths[key] = width
+        return String(repeating: " ", count: width - value.count) + value
     }
 
     /// Latency colour: < 20 ms good, 20–40 ms medium, > 40 ms bad
@@ -115,38 +129,51 @@ struct StreamHUDView: View {
     @ObservedObject var model: StreamHUDModel
 
     var body: some View {
-        VStack {
-            if model.hasValues {
-                capsule
-                    .padding(.top, StarlightStreamHUD.topMargin)
-                    .transition(.opacity)
+        StreamHUDGlassContainer {
+            VStack {
+                if model.hasValues && model.visible {
+                    capsule
+                        .padding(.top, StarlightStreamHUD.topMargin)
+                        .modifier(StreamHUDTransition())
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.collapsed)
+        .animation(.spring(response: 0.45, dampingFraction: 0.9), value: model.visible)
+        .animation(.spring(response: 0.45, dampingFraction: 0.9), value: model.hasValues)
     }
 
     private var capsule: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(model.dotColor)
-                .frame(width: 8, height: 8)
-            Text(model.text)
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if !model.collapsed {
+                Circle()
+                    .fill(model.dotColor)
+                    .frame(width: 8, height: 8)
+                    .transition(.opacity)
+                Text(model.text)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 2)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .transition(.opacity)
+                if model.showsClose {
+                    Rectangle()
+                        .fill(.white.opacity(0.22))
+                        .frame(width: 1, height: 16)
+                        .transition(.opacity)
+                }
+            }
             if model.showsClose {
-                Rectangle()
-                    .fill(.white.opacity(0.22))
-                    .frame(width: 1, height: 16)
                 Button {
-                    model.onClose?()
+                    close()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(SL.labelSecondary)
+                        .foregroundStyle(.white.opacity(0.75))
                         .frame(width: 24, height: 24)
                         .contentShape(Circle())
                 }
@@ -161,22 +188,59 @@ struct StreamHUDView: View {
                 )
             }
         }
-        .padding(.leading, 14)
+        .padding(.leading, model.collapsed ? 4 : 14)
         .padding(.trailing, model.showsClose ? 4 : 14)
         .frame(height: StarlightStreamHUD.capsuleHeight)
         .modifier(StreamHUDGlass())
         .accessibilityElement(children: .contain)
     }
+
+    /// Compacts into the ✕ (the glass shape follows natively), then dematerializes; Hide Statistics after that
+    private func close() {
+        model.closeFrame = .null
+        model.collapsed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            model.visible = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+            model.onClose?()
+        }
+    }
 }
 
-/// Dark Liquid Glass (iOS 26), material before: the game behind it can be anything
+/// iOS 26: the Liquid Glass group, so the capsule morphs as it compacts and materializes in and out
+private struct StreamHUDGlassContainer<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer { content }
+        } else {
+            content
+        }
+    }
+}
+
+/// Appears and goes with the system's glass materialize; earlier versions fade and scale
+private struct StreamHUDTransition: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffectTransition(.materialize)
+                .transition(.opacity.combined(with: .scale(scale: 0.6)))
+        } else {
+            content.transition(.opacity.combined(with: .scale(scale: 0.6)))
+        }
+    }
+}
+
+/// The same Liquid Glass as the stream menu's ••• (iOS 26); a material before
 private struct StreamHUDGlass: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(.black.opacity(0.45)), in: Capsule())
+            content.glassEffect(.regular, in: Capsule())
         } else {
-            content.background(Capsule().fill(.ultraThinMaterial))
-                .background(Capsule().fill(Color.black.opacity(0.35)))
+            content.background(.ultraThinMaterial, in: Capsule())
         }
     }
 }
