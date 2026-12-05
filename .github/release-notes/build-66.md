@@ -1,4 +1,11 @@
-A brighter Starlight gold and text that follows your iPhone's or iPad's text size.
+A simpler PC button, a brighter Starlight gold and text that follows your iPhone's or iPad's text size.
+
+## PC button
+
+- The PC button at the top right now shows the PC's **name** next to its icon and status dot (green online, grey offline, orange not paired). The chevron, clock, network and battery are gone from it.
+- While Starlight connects to or wakes the PC, the icon rotates as before. When it connects, it turns into a **green check** for a moment and then back into the PC with its green dot.
+- With a controller connected, the button that opens the PC panel shows next to the name (□ on DualSense, X on Xbox, Y on Switch).
+- The trailer's **sound button** is now its own glass circle, to the left of the PC button, so the PC button stays put when a trailer starts or ends.
 
 ## Look
 

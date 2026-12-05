@@ -324,14 +324,7 @@ extension View {
     func starlightToolbar(_ model: HomeModel) -> some View {
         self
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // Same side, same group: iOS 26 draws the PC button and the status in one Liquid Glass capsule
-                // One capsule: the PC menu with the status inside it, and the trailer's sound button
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    TopBarStatus(model: model)
-                    TrailerMuteButton()
-                }
-            }
+            .modifier(StarlightTrailingItems(model: model))
     }
 
     func starlightStatusToolbar() -> some View {
@@ -568,7 +561,38 @@ private struct SidebarReader<Content: View>: View {
     }
 }
 
-/// Top-right capsule: the PC menu with the status, or, with the sidebar showing (the PCs are in it),
+/// The trailing side of the navigation bar: the trailer's sound button (only while a trailer plays) and the PC button.
+/// iOS 26: two Liquid Glass shapes, sound on the left, kept apart by a fixed spacer, so the PC capsule never moves
+/// or changes width when a trailer starts or ends. Earlier versions: one group, sound first.
+struct StarlightTrailingItems: ViewModifier {
+    @ObservedObject var model: HomeModel
+    @ObservedObject private var trailer = HomeTrailerState.shared
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                if trailer.playing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        TrailerMuteButton()
+                    }
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    TopBarStatus(model: model)
+                }
+            }
+        } else {
+            content.toolbar {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    TrailerMuteButton()
+                    TopBarStatus(model: model)
+                }
+            }
+        }
+    }
+}
+
+/// Top-right capsule: the PC button, or, with the sidebar showing (the PCs are in it),
 /// just the time, controller, network and battery
 struct TopBarStatus: View {
     @ObservedObject var model: HomeModel
@@ -692,18 +716,104 @@ struct PCStatusSymbol: View {
     }
 }
 
+/// The PC button's icon: the PC with its status dot; while connecting or waking, the rotating symbol;
+/// right after it connects, a green check that turns back into the PC with its green dot (about 1.5 s).
+/// Opening the app with the PC already online shows no animation. Reduce Motion: no rotation, cross-fades.
+struct PCPillIcon: View {
+    let busy: Bool
+    let online: Bool
+    let hasHost: Bool
+    let statusColor: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var wasBusy = false
+    @State private var celebrating = false
+    @State private var bounces = 0
+
+    private var symbolName: String {
+        if busy { return "arrow.trianglehead.2.clockwise" }
+        return celebrating ? "checkmark.circle.fill" : "desktopcomputer"
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            symbol
+            if hasHost && !busy && !celebrating {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 8, height: 8)
+                    .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5))
+                    .offset(x: 3, y: 2)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.2).combined(with: .opacity))
+            }
+        }
+        .frame(width: 22, height: 20)
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: celebrating)
+        .animation(.easeInOut(duration: 0.25), value: busy)
+        .onAppear { wasBusy = busy }
+        .onChange(of: busy) { nowBusy in
+            if wasBusy && !nowBusy && online { celebrate() }
+            wasBusy = nowBusy
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var symbol: some View {
+        if busy && !Self.rotatingSymbolAvailable {
+            ProgressView()
+                .controlSize(.small)
+                .tint(.white)
+        } else {
+            Image(systemName: symbolName)
+                .slFont(16, weight: .semibold)
+                .foregroundStyle(celebrating ? SL.statusOnline : Color.white)
+                .modifier(PCSymbolEffects(busy: busy, bounces: bounces, reduceMotion: reduceMotion))
+        }
+    }
+
+    /// arrow.trianglehead.2.clockwise and its rotation need iOS 18; earlier versions show a spinner instead
+    private static var rotatingSymbolAvailable: Bool {
+        if #available(iOS 18.0, *) { return true }
+        return false
+    }
+
+    private func celebrate() {
+        celebrating = true
+        bounces += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            celebrating = false
+        }
+    }
+}
+
+/// Native symbol animations for the PC icon: rotate while connecting (iOS 18), morph between symbols and a
+/// bounce on the check (iOS 17)
+private struct PCSymbolEffects: ViewModifier {
+    let busy: Bool
+    let bounces: Int
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .symbolEffect(.rotate, options: .repeating, isActive: busy && !reduceMotion)
+                .symbolEffect(.bounce, value: bounces)
+        } else if #available(iOS 17.0, *) {
+            content
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .symbolEffect(.bounce, value: bounces)
+        } else {
+            content
+        }
+    }
+}
+
 /// The PC button in the navigation bar: a native menu (opens with the system animation).
 /// With a controller connected it shows □, and □ opens the navigable PC panel (system menus can't be driven by a controller).
 struct PCToolbarButton: View {
     @ObservedObject var model: HomeModel
     @ObservedObject private var device = DeviceStatus.shared
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-
-    /// iPhone upright: the system status bar shows the time, network and battery, so just the PC.
-    /// Landscape and iPad: everything (it fits).
-    private var showsStatus: Bool {
-        !(UIDevice.current.userInterfaceIdiom == .phone && verticalSizeClass == .regular)
-    }
 
     var body: some View {
         // Always the system menu on touch; □ on the controller opens the navigable PC panel
@@ -750,36 +860,29 @@ struct PCToolbarButton: View {
         }
     }
 
+    /// Just the PC: its icon with the status dot, its name and, with a controller connected, the button that opens
+    /// the navigable PC panel (□ / X / Y by controller). No chevron, clock, network or battery.
     private var label: some View {
-        HStack(spacing: 6) {
-            ZStack(alignment: .bottomTrailing) {
-                // While connecting / waking: the system's animated "in progress" symbol instead of the PC
-                PCStatusSymbol(busy: model.currentHost?.busy ?? false)
-                if !(model.currentHost?.busy ?? false) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 8, height: 8)
-                        .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5))
-                        .offset(x: 3, y: 2)
-                }
-            }
+        HStack(spacing: 8) {
+            PCPillIcon(busy: model.currentHost?.busy ?? false,
+                       online: model.currentHost?.online ?? false,
+                       hasHost: model.currentHost != nil,
+                       statusColor: statusColor)
+            Text(model.currentHost?.name ?? "Choose a PC")
+                .slFont(15, weight: .medium)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 170)
             if device.controllerConnected {
                 Image(systemName: PadGlyph.pc)
                     .slFont(14)
                     .foregroundStyle(.secondary)
-            } else {
-                Image(systemName: "chevron.down")
-                    .slFont(10, weight: .bold)
-                    .foregroundStyle(.secondary)
-            }
-            if showsStatus {
-                StatusIcons()
-                    .padding(.leading, 8)
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    .transition(.opacity)
             }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 4)
+        .animation(.easeInOut(duration: 0.2), value: device.controllerConnected)
     }
 
     private var statusColor: Color {
@@ -790,6 +893,7 @@ struct PCToolbarButton: View {
 
     private var accessibility: String {
         guard let host = model.currentHost else { return "Choose a PC" }
+        if host.busy { return "PC \(host.name), connecting" }
         return "PC \(host.name), " + (!host.paired ? "not paired" : (host.online ? "online" : "offline"))
     }
 }
