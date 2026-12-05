@@ -3175,8 +3175,20 @@ static const NSUInteger kMaxQuickActions = 4;
         [resolutions addObject:@{ @"label": @"Full Screen", @"width": @(fullWidth & ~1), @"height": @(fullHeight & ~1) }];
     }
     
+    // What this device can show: codecs it decodes in hardware, and HDR (HEVC in hardware and an HDR10 screen),
+    // as Moonlight's own settings screen checks
+    BOOL hevc = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC);
+    BOOL av1 = NO;
+#if defined(__IPHONE_16_0) || defined(__TVOS_16_0)
+    av1 = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1);
+#endif
+    BOOL hdr = hevc && (AVPlayer.availableHDRModes & AVPlayerHDRModeHDR10) != 0;
+    
     return @{
         @"resolutions": resolutions,
+        @"hevcSupported": @(hevc),
+        @"av1Supported": @(av1),
+        @"hdrSupported": @(hdr),
         @"width": settings.width ?: @1920,
         @"height": settings.height ?: @1080,
         @"framerate": settings.framerate ?: @60,

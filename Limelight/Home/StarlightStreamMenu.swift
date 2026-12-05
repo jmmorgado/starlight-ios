@@ -571,6 +571,10 @@ final class StreamMenuState: ObservableObject {
         let value: String
         var isToggle = false
         var isOn = false
+        /// A line under the title (the recommended bitrate, a note)
+        var detail: String? = nil
+        /// Just shows its value (HDR on a device that can't show it)
+        var fixed = false
     }
 
     var videoChanged: Bool { video != savedVideo }
@@ -578,8 +582,18 @@ final class StreamMenuState: ObservableObject {
     private var framerates: [Int] { maxFramerate >= 120 ? [30, 60, 120] : [30, 60] }
     private static let bitrates = [5000, 10000, 15000, 20000, 30000, 40000, 50000, 60000, 80000, 100000, 120000, 150000]
     private var bitrateOptions: [Int] {
-        Self.bitrates.contains(video.bitrate) ? Self.bitrates : (Self.bitrates + [video.bitrate]).sorted()
+        Array(Set(Self.bitrates + [video.bitrate, recommendedBitrate])).sorted()
     }
+    /// Moonlight's recommended bitrate for the chosen resolution and frame rate
+    var recommendedBitrate: Int {
+        StreamBitrate.recommended(width: video.width, height: video.height, fps: video.framerate)
+    }
+    /// What this device decodes in hardware, and whether it can show HDR
+    private var hevcSupported = true
+    private var av1Supported = true
+    private var hdrSupported = true
+    /// Codecs this device decodes in hardware (Automatic and H.264 always)
+    private var codecs: [Int] { [0, 1] + (hevcSupported ? [2] : []) + (av1Supported ? [3] : []) }
     private var resolutionOptions: [Resolution] {
         if resolutions.contains(where: { $0.width == video.width && $0.height == video.height }) { return resolutions }
         return resolutions + [Resolution(label: "Custom", width: video.width, height: video.height)]
@@ -592,9 +606,13 @@ final class StreamMenuState: ObservableObject {
         return [
             SettingRow(id: "res", title: "Resolution", value: "\(res?.label ?? "Custom") · \(video.width)×\(video.height)"),
             SettingRow(id: "fps", title: "Frame Rate", value: "\(video.framerate) FPS"),
-            SettingRow(id: "bitrate", title: "Bitrate", value: String(format: "%g Mbps", Double(video.bitrate) / 1000)),
+            SettingRow(id: "bitrate", title: "Bitrate", value: String(format: "%g Mbps", Double(video.bitrate) / 1000),
+                       detail: String(format: "Recommended: %g Mbps", Double(recommendedBitrate) / 1000)),
             SettingRow(id: "codec", title: "Video Codec", value: Self.codecNames[min(max(video.codec, 0), 3)]),
-            SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr),
+            hdrSupported
+                ? SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr,
+                             detail: video.hdr && video.codec == 1 ? "HDR streams in HEVC." : nil)
+                : SettingRow(id: "hdr", title: "HDR", value: "Not supported on this device", fixed: true),
             SettingRow(id: "pacing", title: "Smoothest Video", value: "", isToggle: true, isOn: video.framePacing),
             SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController)
         ]
@@ -624,9 +642,14 @@ final class StreamMenuState: ObservableObject {
             return Resolution(label: label, width: w, height: h)
         }
         maxFramerate = int("maxFramerate", 60)
+        hevcSupported = bool("hevcSupported", true)
+        av1Supported = bool("av1Supported", true)
+        hdrSupported = bool("hdrSupported", true)
+        // A codec this device can't decode shows as Automatic
+        let savedCodec = int("codec", 0)
         savedVideo = VideoValues(width: int("width", 1920), height: int("height", 1080),
                                  framerate: int("framerate", 60), bitrate: int("bitrate", 20000),
-                                 codec: int("codec", 0), hdr: bool("hdr", false),
+                                 codec: codecs.contains(savedCodec) ? savedCodec : 0, hdr: bool("hdr", false),
                                  framePacing: bool("framePacing", false),
                                  multiController: bool("multiController", true))
         video = savedVideo
@@ -700,10 +723,14 @@ final class StreamMenuState: ObservableObject {
                              ?? resolutionOptions[0], in: resolutionOptions, by: delta)
             video.width = next.width
             video.height = next.height
-        case "fps": video.framerate = cycle(video.framerate, in: framerates, by: delta)
+            // A new resolution or frame rate: the recommended bitrate (one set by hand stays until then)
+            video.bitrate = recommendedBitrate
+        case "fps":
+            video.framerate = cycle(video.framerate, in: framerates, by: delta)
+            video.bitrate = recommendedBitrate
         case "bitrate": video.bitrate = cycle(video.bitrate, in: bitrateOptions, by: delta)
-        case "codec": video.codec = cycle(video.codec, in: [0, 1, 2, 3], by: delta)
-        case "hdr": video.hdr = delta > 0
+        case "codec": video.codec = cycle(video.codec, in: codecs, by: delta)
+        case "hdr": if hdrSupported { video.hdr = delta > 0 }
         case "pacing": video.framePacing = delta > 0
         case "multi": video.multiController = delta > 0
         case "touch":
@@ -727,7 +754,7 @@ final class StreamMenuState: ObservableObject {
     func select(_ id: String) {
         switch id {
         case "apply": applyAndReconnect()
-        case "hdr": adjust(id, by: video.hdr ? -1 : 1)
+        case "hdr": if hdrSupported { adjust(id, by: video.hdr ? -1 : 1) }
         case "pacing": adjust(id, by: video.framePacing ? -1 : 1)
         case "multi": adjust(id, by: video.multiController ? -1 : 1)
         case "swap": adjust(id, by: controls.swapABXY ? -1 : 1)
@@ -1017,12 +1044,27 @@ struct StreamMenuView: View {
     private func settingRow(_ row: StreamMenuState.SettingRow, focused: Bool, adjust: ((Int) -> Void)? = nil) -> some View {
         let change: (Int) -> Void = adjust ?? { state.adjust(row.id, by: $0) }
         return HStack(spacing: 8) {
-            Text(row.title)
-                .font(.system(size: 15, weight: .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title)
+                    .font(.system(size: 15, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let detail = row.detail {
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
             Spacer(minLength: 4)
-            if row.isToggle {
+            if row.fixed {
+                Text(row.value)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            } else if row.isToggle {
                 Toggle(row.title, isOn: Binding(get: { row.isOn },
                                                 set: { state.adjust(row.id, by: $0 ? 1 : -1) }))
                     .labelsHidden()
@@ -1047,7 +1089,7 @@ struct StreamMenuView: View {
         .background(Color.white.opacity(focused ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(focusRing(RoundedRectangle(cornerRadius: 14, style: .continuous), lineWidth: 2, visible: focused))
         .contentShape(Rectangle())
-        .onTapGesture { if !row.isToggle { if adjust != nil { change(1) } else { state.select(row.id) } } }
+        .onTapGesture { if !row.isToggle && !row.fixed { if adjust != nil { change(1) } else { state.select(row.id) } } }
         .id(row.id)
         .accessibilityElement(children: .combine)
     }

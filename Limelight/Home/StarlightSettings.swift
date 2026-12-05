@@ -485,6 +485,31 @@ struct ArtworkSettingsView: View {
 
 // MARK: - Stream settings
 
+/// Moonlight's recommended bitrate (from Moonlight Qt): a factor per resolution (interpolated between the
+/// table's rows), times the frame rate over 30 (not linear above 60 fps), at most 100 Mbps. In kbps.
+enum StreamBitrate {
+    private static let table: [(pixels: Int, factor: Double)] = [
+        (640 * 360, 1), (854 * 480, 2), (1280 * 720, 5), (1920 * 1080, 10), (2560 * 1440, 20), (3840 * 2160, 40),
+    ]
+
+    static func recommended(width: Int, height: Int, fps: Int) -> Int {
+        let frameRateFactor = (fps <= 60 ? Double(fps) : (Double(fps) / 60).squareRoot() * 60) / 30
+        let pixels = width * height
+        var resolutionFactor = table.last!.factor
+        for (i, row) in table.enumerated() where pixels <= row.pixels {
+            if pixels == row.pixels || i == 0 {
+                resolutionFactor = row.factor
+            } else {
+                let previous = table[i - 1]
+                resolutionFactor = Double(pixels - previous.pixels) / Double(row.pixels - previous.pixels)
+                    * (row.factor - previous.factor) + previous.factor
+            }
+            break
+        }
+        return min(Int((resolutionFactor * frameRateFactor).rounded()) * 1000, 100_000)
+    }
+}
+
 /// Mirrors Moonlight's stream settings. Keys exchanged with Objective-C:
 /// width, height, framerate, bitrate (kbps), onscreenControls (Controller Layout, 1-3), onScreenGamepad,
 /// codec (0 auto, 1 H.264, 2 HEVC, 3 AV1),
@@ -520,6 +545,10 @@ struct StreamSettingsView: View {
     /// On-Screen Gamepad turned on or off here (sent with the next save, then it counts as the last change)
     @State private var gamepadEdited = false
     @State private var codec = 0
+    /// What this device decodes in hardware, and whether it can show HDR (HEVC in hardware and an HDR10 screen)
+    @State private var hevcSupported = true
+    @State private var av1Supported = true
+    @State private var hdrSupported = true
     @State private var absoluteTouch = false
     @State private var optimizeGames = true
     @State private var multiController = true
@@ -545,6 +574,30 @@ struct StreamSettingsView: View {
     }
 
     private var customIndex: Int { resolutions.count }
+
+    /// The chosen stream size (nil while a custom size is incomplete)
+    private var chosenSize: (width: Int, height: Int)? {
+        if resolutionIndex < resolutions.count {
+            return (resolutions[resolutionIndex].width, resolutions[resolutionIndex].height)
+        }
+        if let w = Int(customWidth), let h = Int(customHeight), w >= 256, h >= 256 {
+            return (w, h)
+        }
+        return nil
+    }
+
+    private var recommendedBitrate: Int? {
+        chosenSize.map { StreamBitrate.recommended(width: $0.width, height: $0.height, fps: framerate) }
+    }
+
+    /// Codecs this device decodes in hardware (Automatic and H.264 always)
+    private var codecs: [Int] { [0, 1] + (hevcSupported ? [2] : []) + (av1Supported ? [3] : []) }
+
+    /// A new resolution or frame rate: the bitrate goes to the recommended one (a bitrate set by hand stays until then)
+    private func applyRecommendedBitrate() {
+        guard loaded, let recommended = recommendedBitrate else { return }
+        bitrateMbps = Double(recommended) / 1000
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -616,6 +669,11 @@ struct StreamSettingsView: View {
                         Text(String(format: "%.1f Mbps", bitrateMbps)).foregroundStyle(.secondary)
                     }
                     Slider(value: $bitrateMbps, in: 0.5...150, step: 0.5)
+                    if let recommended = recommendedBitrate {
+                        Text(String(format: "Recommended: %g Mbps", Double(recommended) / 1000))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .settingsFocus("st-bitrate", scope: scope, adjust: { delta in
                     bitrateMbps = min(150, max(0.5, (bitrateMbps + Double(delta)).rounded()))
@@ -623,13 +681,28 @@ struct StreamSettingsView: View {
                 Picker("Video Codec", selection: $codec) {
                     Text("Automatic").tag(0)
                     Text("H.264").tag(1)
-                    Text("HEVC").tag(2)
-                    Text("AV1").tag(3)
+                    if hevcSupported { Text("HEVC").tag(2) }
+                    if av1Supported { Text("AV1").tag(3) }
                 }
-                .settingsFocus("st-codec", scope: scope, adjust: { step(&codec, in: [0, 1, 2, 3], by: $0) }) {
-                    step(&codec, in: [0, 1, 2, 3], by: 1, wrap: true)
+                .settingsFocus("st-codec", scope: scope, adjust: { step(&codec, in: codecs, by: $0) }) {
+                    step(&codec, in: codecs, by: 1, wrap: true)
                 }
-                switchRow("HDR", $hdr, id: "st-hdr")
+                if hdrSupported {
+                    VStack(alignment: .leading, spacing: 4) {
+                        switchRow("HDR", $hdr, id: "st-hdr")
+                        if hdr && codec == 1 {
+                            Text("HDR streams in HEVC.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    HStack {
+                        Text("HDR")
+                        Spacer()
+                        Text("Not supported on this device").foregroundStyle(.secondary)
+                    }
+                }
                 switchRow("Smoothest Video (frame pacing)", $framePacing, id: "st-pacing")
             }
 
@@ -693,8 +766,16 @@ struct StreamSettingsView: View {
             load(force: true)
         }
         .onDisappear(perform: save)
-        .onChange(of: resolutionIndex) { _ in save() }
-        .onChange(of: framerate) { _ in save() }
+        .onChange(of: resolutionIndex) { _ in
+            applyRecommendedBitrate()
+            save()
+        }
+        .onChange(of: customWidth) { _ in applyRecommendedBitrate() }
+        .onChange(of: customHeight) { _ in applyRecommendedBitrate() }
+        .onChange(of: framerate) { _ in
+            applyRecommendedBitrate()
+            save()
+        }
         .onChange(of: codec) { _ in save() }
         .onChange(of: hdr) { _ in save() }
         .onChange(of: framePacing) { _ in save() }
@@ -712,12 +793,12 @@ struct StreamSettingsView: View {
         .onChange(of: statsOverlay) { _ in save() }
     }
 
-    /// A switch row: ✕ flips it, ← off, → on
     /// Nothing that turns the on-screen gamepad off is connected (a controller, keyboard or mouse)
     private static var noControllerKeyboardOrMouse: Bool {
         !GCController.controllers().contains { $0.extendedGamepad != nil } && GCMouse.mice().isEmpty && GCKeyboard.coalesced == nil
     }
 
+    /// A switch row: ✕ flips it, ← off, → on
     private func switchRow(_ title: String, _ value: Binding<Bool>, id: String) -> some View {
         Toggle(title, isOn: value)
             .settingsFocus(id, scope: scope, adjust: { value.wrappedValue = $0 > 0 }) { value.wrappedValue.toggle() }
@@ -755,7 +836,12 @@ struct StreamSettingsView: View {
         let layout = (settings["onscreenControls"] as? NSNumber)?.intValue ?? 1
         onscreenControls = (1...3).contains(layout) ? layout : 1
         onScreenGamepad = (settings["onScreenGamepad"] as? NSNumber)?.boolValue ?? true
-        codec = (settings["codec"] as? NSNumber)?.intValue ?? 0
+        hevcSupported = (settings["hevcSupported"] as? NSNumber)?.boolValue ?? true
+        av1Supported = (settings["av1Supported"] as? NSNumber)?.boolValue ?? true
+        hdrSupported = (settings["hdrSupported"] as? NSNumber)?.boolValue ?? true
+        let savedCodec = (settings["codec"] as? NSNumber)?.intValue ?? 0
+        // A codec this device can't decode shows (and is saved) as Automatic
+        codec = codecs.contains(savedCodec) ? savedCodec : 0
         absoluteTouch = (settings["absoluteTouch"] as? NSNumber)?.boolValue ?? false
         optimizeGames = (settings["optimizeGames"] as? NSNumber)?.boolValue ?? true
         multiController = (settings["multiController"] as? NSNumber)?.boolValue ?? true
@@ -770,18 +856,9 @@ struct StreamSettingsView: View {
     }
 
     private func save() {
-        guard loaded else { return }
-        var width = 1920
-        var height = 1080
-        if resolutionIndex < resolutions.count {
-            width = resolutions[resolutionIndex].width
-            height = resolutions[resolutionIndex].height
-        } else if let w = Int(customWidth), let h = Int(customHeight), w >= 256, h >= 256 {
-            width = w
-            height = h
-        } else {
-            return
-        }
+        guard loaded, let size = chosenSize else { return }
+        let width = size.width
+        let height = size.height
         var values: [String: Any] = [
             "width": width,
             "height": height,
