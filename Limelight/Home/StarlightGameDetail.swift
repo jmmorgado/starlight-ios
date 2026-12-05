@@ -392,6 +392,9 @@ struct GameDetailView: View {
                         .slFont(13, weight: .medium)
                         .foregroundStyle(.white.opacity(0.85))
                 }
+                if let controller = game.steamAppId.flatMap({ store.info[$0]?.controller }) {
+                    ControllerSupportBadge(support: controller)
+                }
             }
             .padding(.horizontal, isPhone ? 24 : 48)
             .padding(.bottom, 16)

@@ -648,6 +648,11 @@ struct SteamStoreInfo: Codable, Equatable {
     let screenshots: [SteamScreenshot]
     let movies: [SteamMovie]
     let updated: Date
+    /// "full", "partial" or "none" (from the store's categories 28 / 18). Optional so caches saved before
+    /// this field still open; nil = not known yet (those caches are fetched again)
+    var controllerSupport: String? = nil
+
+    var controller: SteamControllerSupport? { controllerSupport.flatMap(SteamControllerSupport.init(rawValue:)) }
 
     /// The trailers shown on the game page: Steam's highlighted ones, at most three
     var featuredMovies: [SteamMovie] {
@@ -725,6 +730,43 @@ final class SteamStore: ObservableObject {
         _ = await (a, b)
     }
 
+    /// Controller support from the store data: categories 28 (Full controller support) and 18 (Partial
+    /// Controller Support); `controller_support` is only reliable for "full"
+    private static func controllerSupport(_ data: [String: Any]) -> String {
+        let ids = Set((data["categories"] as? [[String: Any]] ?? []).compactMap { ($0["id"] as? NSNumber)?.intValue })
+        let field = data["controller_support"] as? String
+        if field == "full" || ids.contains(28) { return "full" }
+        if field == "partial" || ids.contains(18) { return "partial" }
+        return "none"
+    }
+
+    // MARK: Store details in the background (Home cards), one request at a time
+
+    private var infoQueue: [Int] = []
+    private var infoQueueRunning = false
+
+    /// Asks for a game's store details without flooding the store: queued, one network request every
+    /// 1.5 s (the store allows about 200 per 5 minutes). Games with fresh details on disk load at once.
+    @MainActor
+    func requestInfoSoon(_ appid: Int) {
+        if let cached = info[appid], cached.controllerSupport != nil,
+           Date().timeIntervalSince(cached.updated) < Self.infoStale { return }
+        if missing.contains(appid) || infoQueue.contains(appid) { return }
+        infoQueue.append(appid)
+        guard !infoQueueRunning else { return }
+        infoQueueRunning = true
+        Task { @MainActor in
+            while !infoQueue.isEmpty {
+                let next = infoQueue.removeFirst()
+                let stored = Self.load(SteamStoreInfo.self, "store-\(next).json")
+                let onDisk = stored.map { $0.controllerSupport != nil && Date().timeIntervalSince($0.updated) < Self.infoStale } ?? false
+                await loadInfo(next)
+                if !onDisk { try? await Task.sleep(nanoseconds: 1_500_000_000) }
+            }
+            infoQueueRunning = false
+        }
+    }
+
     /// Store details only (Library posters show the genre)
     @MainActor
     func loadInfoOnly(_ appid: Int) async {
@@ -733,10 +775,11 @@ final class SteamStore: ObservableObject {
 
     @MainActor
     private func loadInfo(_ appid: Int) async {
-        if let cached = info[appid], Date().timeIntervalSince(cached.updated) < Self.infoStale { return }
+        if let cached = info[appid], cached.controllerSupport != nil, Date().timeIntervalSince(cached.updated) < Self.infoStale { return }
         if missing.contains(appid) { return }
         let file = "store-\(appid).json"
-        if let stored = Self.load(SteamStoreInfo.self, file), Date().timeIntervalSince(stored.updated) < Self.infoStale {
+        if let stored = Self.load(SteamStoreInfo.self, file), stored.controllerSupport != nil,
+           Date().timeIntervalSince(stored.updated) < Self.infoStale {
             info[appid] = stored
             return
         }
@@ -776,7 +819,8 @@ final class SteamStore: ObservableObject {
             releaseDate: (data["release_date"] as? [String: Any])?["date"] as? String ?? "",
             screenshots: shots,
             movies: movies,
-            updated: Date())
+            updated: Date(),
+            controllerSupport: Self.controllerSupport(data))
         info[appid] = result
         Self.save(result, file)
     }

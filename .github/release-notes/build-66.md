@@ -1,4 +1,11 @@
-A simpler PC button, trailers in the system player, consistent colours and text that follows your iPhone's or iPad's text size.
+Controller support at a glance, a simpler PC button, trailers in the system player and text that follows your iPhone's or iPad's text size.
+
+## Controller support
+
+- Games show what Steam says about **controller support**, as Steam does: a **white controller** for full support, a controller **half white, half grey** for partial support and a **grey keyboard** when it needs keyboard and mouse.
+- On the Home carousel it sits after the achievements, and on the cards after the hours played.
+- The game page shows it with its name ("Full Controller Support", "Partial Controller Support", "Keyboard Only") under the stats.
+- Only for games on Steam. Cards fill it in a little at a time in the background, so Steam isn't asked for every game at once.
 
 ## PC button
 

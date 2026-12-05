@@ -559,10 +559,18 @@ struct HomeCarousel: View {
                     .slFont(compact ? 14 : 15, weight: .semibold)
                     .foregroundStyle(.white)
             }
-            if let achievements = achievementsLine(game) {
-                Text(achievements)
-                    .slFont(compact ? 13 : 14, weight: .medium)
-                    .foregroundStyle(.white.opacity(0.6))
+            let controller = game.steamAppId.flatMap { store.info[$0]?.controller }
+            if achievementsLine(game) != nil || controller != nil {
+                HStack(spacing: 8) {
+                    if let achievements = achievementsLine(game) {
+                        Text(achievements)
+                            .slFont(compact ? 13 : 14, weight: .medium)
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    if let controller = controller {
+                        ControllerSupportSymbol(support: controller, size: compact ? 13 : 14)
+                    }
+                }
             }
             }
             .opacity(trailerOn ? 0 : 1)
@@ -838,6 +846,7 @@ struct ShelfCard: View {
     @ObservedObject var model: HomeModel
     @ObservedObject private var steam = SteamManager.shared
     @ObservedObject private var steamArt = SteamOnlyArtwork.shared
+    @ObservedObject private var store = SteamStore.shared
 
     static func width(for height: CGFloat) -> CGFloat { (height * 1.43).rounded() }
 
@@ -878,6 +887,9 @@ struct ShelfCard: View {
                     .slFont(13, weight: .semibold)
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(1)
+                if let controller = game.steamAppId.flatMap({ store.info[$0]?.controller }) {
+                    ControllerSupportSymbol(support: controller, size: 13)
+                }
                 Spacer(minLength: 4)
             }
             .padding(.horizontal, 12)
@@ -910,7 +922,10 @@ struct ShelfCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(game.name + (game.running ? ", running" : "") + ", " + status)
         .task(id: game.steamAppId) {
-            if let appid = game.steamAppId, steam.isConfigured { await steam.loadAchievements(appid) }
+            if let appid = game.steamAppId {
+                store.requestInfoSoon(appid)
+                if steam.isConfigured { await steam.loadAchievements(appid) }
+            }
         }
     }
 

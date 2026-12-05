@@ -27,6 +27,8 @@ enum SL {
     /// Text and icons over artwork (always on a dark scrim)
     static let onArt = Color.white
     static let onArtSecondary = Color.white.opacity(0.72)
+    /// The "off" part of the controller symbols over artwork (not for text)
+    static let onArtTertiary = Color.white.opacity(0.38)
 
     // MARK: Corner radii
     /// Home shelf cards
@@ -96,5 +98,76 @@ struct ScaledSystemFont: ViewModifier {
         case .accessibility5: return .accessibilityExtraExtraExtraLarge
         @unknown default: return .large
         }
+    }
+}
+
+// MARK: - Controller support (Steam)
+
+enum SteamControllerSupport: String {
+    case full, partial, none
+
+    var label: String {
+        switch self {
+        case .full: return "Full Controller Support"
+        case .partial: return "Partial Controller Support"
+        case .none: return "Keyboard Only"
+        }
+    }
+}
+
+/// Steam's scheme: white = supported, grey = not. Full: the controller in white. Partial: the same controller,
+/// left half white and right half grey. None: a grey keyboard. Sized like the text beside it.
+struct ControllerSupportSymbol: View {
+    let support: SteamControllerSupport
+    var size: CGFloat = 13
+    var on: Color = SL.onArt
+    var off: Color = SL.onArtTertiary
+
+    var body: some View {
+        Group {
+            switch support {
+            case .full:
+                Image(systemName: "gamecontroller.fill")
+                    .foregroundStyle(on)
+            case .partial:
+                ZStack {
+                    Image(systemName: "gamecontroller.fill")
+                        .foregroundStyle(off)
+                    Image(systemName: "gamecontroller.fill")
+                        .foregroundStyle(on)
+                        .mask(
+                            GeometryReader { geo in
+                                Rectangle()
+                                    .frame(width: geo.size.width / 2)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                            }
+                        )
+                }
+            case .none:
+                Image(systemName: "keyboard")
+                    .foregroundStyle(off)
+            }
+        }
+        .slFont(size, weight: .semibold)
+        .accessibilityElement()
+        .accessibilityLabel(support.label)
+    }
+}
+
+/// Game page: the symbol and its text in a glass capsule
+struct ControllerSupportBadge: View {
+    let support: SteamControllerSupport
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ControllerSupportSymbol(support: support, size: 13)
+            Text(support.label)
+                .slFont(12, weight: .semibold)
+                .foregroundStyle(SL.onArt)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .glassCapsule()
+        .accessibilityElement(children: .combine)
     }
 }
