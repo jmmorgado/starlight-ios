@@ -150,6 +150,8 @@ final class StreamMenuState: ObservableObject {
         var hdr = false
         var framePacing = false
         var multiController = true
+        /// Audio channels: 2 Stereo, 6 5.1 Surround, 8 7.1 Surround
+        var audioConfig = 2
     }
 
     /// These apply right away
@@ -439,15 +441,18 @@ final class StreamMenuState: ObservableObject {
     func unpin() {
         guard pinnedCenter != nil else { return }
         pinnedCenter = nil
-        if !isOpen && drag == 0 {
+        if !isOpen && drag == 0 && !Self.alwaysShowButton {
             withAnimation(.easeOut(duration: 0.25)) { buttonVisible = false }
         }
     }
 
+    /// Settings › Controls › Always Show Menu Button
+    static var alwaysShowButton: Bool { UserDefaults.standard.bool(forKey: "StarlightAlwaysShowMenuButton") }
+
     private func scheduleHide(after seconds: Double) {
         hideWork?.cancel()
-        // Pinned on the on-screen controller: it stays
-        guard pinnedCenter == nil else { return }
+        // Pinned on the on-screen controller, or always shown: it stays
+        guard pinnedCenter == nil, !Self.alwaysShowButton else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.isOpen, self.drag == 0, self.pinnedCenter == nil else { return }
             withAnimation(.easeOut(duration: 0.4)) { self.buttonVisible = false }
@@ -459,6 +464,7 @@ final class StreamMenuState: ObservableObject {
     init(gameName: String, statsVisible: Bool) {
         self.gameName = gameName
         self.statsVisible = statsVisible
+        buttonVisible = Self.alwaysShowButton
     }
 
     var items: [Item] {
@@ -580,9 +586,8 @@ final class StreamMenuState: ObservableObject {
     var videoChanged: Bool { video != savedVideo }
 
     private var framerates: [Int] { maxFramerate >= 120 ? [30, 60, 120] : [30, 60] }
-    private static let bitrates = [5000, 10000, 15000, 20000, 30000, 40000, 50000, 60000, 80000, 100000, 120000, 150000]
     private var bitrateOptions: [Int] {
-        Array(Set(Self.bitrates + [video.bitrate, recommendedBitrate])).sorted()
+        StreamBitrate.options(recommended: recommendedBitrate, keeping: [savedVideo.bitrate])
     }
     /// Moonlight's recommended bitrate for the chosen resolution and frame rate
     var recommendedBitrate: Int {
@@ -602,6 +607,7 @@ final class StreamMenuState: ObservableObject {
     }
     private static let codecNames = ["Automatic", "H.264", "HEVC", "AV1"]
     static let layoutNames = [1: "Xbox", 2: "DualSense", 3: "Nintendo Switch"]
+    static let audioNames = [2: "Stereo", 6: "5.1 Surround", 8: "7.1 Surround"]
 
     var videoRows: [SettingRow] {
         let res = resolutionOptions.first { $0.width == video.width && $0.height == video.height }
@@ -614,7 +620,7 @@ final class StreamMenuState: ObservableObject {
             SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr && hdrAvailable,
                        disabled: !hdrAvailable),
             SettingRow(id: "pacing", title: "Smoothest Video", value: "", isToggle: true, isOn: video.framePacing),
-            SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController)
+            SettingRow(id: "audio", title: "Audio", value: Self.audioNames[video.audioConfig] ?? "Stereo")
         ]
     }
 
@@ -623,8 +629,17 @@ final class StreamMenuState: ObservableObject {
             SettingRow(id: "touch", title: "Touch Mode", value: controls.absoluteTouch ? "Touchscreen" : "Touchpad"),
             SettingRow(id: "osc", title: "Controller Layout", value: Self.layoutNames[controls.onscreenControls] ?? "Xbox"),
             SettingRow(id: "gamepad", title: "On-Screen Gamepad", value: "", isToggle: true, isOn: controls.onScreenGamepad),
-            SettingRow(id: "swap", title: "Swap A/B and X/Y", value: "", isToggle: true, isOn: controls.swapABXY)
+            SettingRow(id: "swap", title: "Swap A/B and X/Y", value: "", isToggle: true, isOn: controls.swapABXY),
+            SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController)
         ]
+    }
+
+    /// Multi-Controller Mode changed on the Controls page: it needs the stream to reconnect
+    var controlsNeedReconnect: Bool { video.multiController != savedVideo.multiController }
+
+    /// Focus order on the Controls page: the rows, then Apply & Reconnect (when Multi-Controller Mode changed)
+    var controlsFocusIDs: [String] {
+        controlRows.map(\.id) + (controlsNeedReconnect ? ["apply"] : [])
     }
 
     /// Focus order on the page: the rows, then Apply & Reconnect (when there's something to apply)
@@ -652,7 +667,8 @@ final class StreamMenuState: ObservableObject {
                                  codec: codecs.contains(savedCodec) ? savedCodec : 0,
                                  hdr: bool("hdr", false) && hdrSupported && savedCodec != 1,
                                  framePacing: bool("framePacing", false),
-                                 multiController: bool("multiController", true))
+                                 multiController: bool("multiController", true),
+                                 audioConfig: [2, 6, 8].contains(int("audioConfig", 2)) ? int("audioConfig", 2) : 2)
         video = savedVideo
         let layout = int("onscreenControls", 1)
         controls = ControlValues(onscreenControls: (1...3).contains(layout) ? layout : 1,
@@ -673,6 +689,7 @@ final class StreamMenuState: ObservableObject {
         dict["codec"] = values.codec
         dict["hdr"] = values.hdr
         dict["framePacing"] = values.framePacing
+        dict["audioConfig"] = values.audioConfig
         dict["multiController"] = values.multiController
         dict["onscreenControls"] = controls.onscreenControls
         if gamepadEdited {
@@ -735,6 +752,7 @@ final class StreamMenuState: ObservableObject {
             if !hdrAvailable { video.hdr = false }
         case "hdr": if hdrAvailable { video.hdr = delta > 0 }
         case "pacing": video.framePacing = delta > 0
+        case "audio": video.audioConfig = cycle(video.audioConfig, in: [2, 6, 8], by: delta)
         case "multi": video.multiController = delta > 0
         case "touch":
             controls.absoluteTouch.toggle()
@@ -767,11 +785,12 @@ final class StreamMenuState: ObservableObject {
     }
 
     func leaveControls() {
+        video.multiController = savedVideo.multiController
         go(to: .main, forward: false, focus: mainFocusIDs.firstIndex(of: "controls") ?? 0)
     }
 
     private func navigateControls(_ action: String) {
-        let ids = controlRows.map(\.id)
+        let ids = controlsFocusIDs
         let count = ids.count
         guard count > 0 else { return }
         focus = min(focus, count - 1)
@@ -927,7 +946,7 @@ struct StreamMenuView: View {
     // MARK: Controls page
 
     private var controlsPanel: some View {
-        let ids = state.controlRows.map(\.id)
+        let ids = state.controlsFocusIDs
         let focusedID: String? = device.controllerConnected && ids.indices.contains(state.focus) ? ids[state.focus] : nil
         return VStack(alignment: .leading, spacing: 10) {
             Button { state.leaveControls() } label: {
@@ -940,16 +959,29 @@ struct StreamMenuView: View {
             FittingScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(state.controlRows) { settingRow($0, focused: focusedID == $0.id) }
-                    Text("These apply right away.")
+                    Text("These apply right away, but Multi-Controller Mode, which reconnects the stream. The game keeps running on your PC.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
                 }
                 .padding(.vertical, 2)
             }
+
+            if state.controlsNeedReconnect {
+                Button { state.applyAndReconnect() } label: {
+                    Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 6)
+                }
+                .modifier(StreamMenuButtonStyle(prominent: true, destructive: false))
+                .overlay(focusRing(Capsule(), lineWidth: 3, visible: focusedID == "apply"))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .animation(StreamMenuState.pageSpring, value: state.controlsNeedReconnect)
     }
 
     // MARK: Guests page (Rubylight)

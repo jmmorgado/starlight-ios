@@ -3202,6 +3202,7 @@ static const NSUInteger kMaxQuickActions = 4;
         @"multiController": @(settings.multiController),
         @"swapABXY": @(settings.swapABXYButtons),
         @"audioOnPC": @(settings.playAudioOnPC),
+        @"audioConfig": @([settings.audioConfig intValue] ?: 2),
         @"hdr": @(settings.enableHdr),
         @"framePacing": @(settings.useFramePacing),
         @"btMouse": @(settings.btMouseSupport),
@@ -3219,7 +3220,7 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
 
 // The settings a PC can have of its own: the video ones and the Host ones
 + (NSArray<NSString*>*)perHostStreamKeys {
-    return @[ @"width", @"height", @"framerate", @"bitrate", @"codec", @"hdr", @"framePacing", @"optimizeGames", @"audioOnPC" ];
+    return @[ @"width", @"height", @"framerate", @"bitrate", @"codec", @"hdr", @"framePacing", @"optimizeGames", @"audioOnPC", @"audioConfig" ];
 }
 
 + (NSDictionary<NSString*, id>*)hostStreamOverrides:(NSString*)hostUUID {
@@ -3300,6 +3301,7 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
     if (mine[@"framePacing"] != nil) settings.useFramePacing = [mine[@"framePacing"] boolValue];
     if (mine[@"optimizeGames"] != nil) settings.optimizeGames = [mine[@"optimizeGames"] boolValue];
     if (mine[@"audioOnPC"] != nil) settings.playAudioOnPC = [mine[@"audioOnPC"] boolValue];
+    if (mine[@"audioConfig"] != nil) settings.audioConfig = mine[@"audioConfig"];
     Log(LOG_I, @"Using this PC's own stream settings (%@x%@, %@ FPS, %@ kbps)", settings.width, settings.height, settings.framerate, settings.bitrate);
     return settings;
 }
@@ -3317,7 +3319,7 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
                            framerate:[values[@"framerate"] integerValue]
                               height:[values[@"height"] integerValue]
                                width:[values[@"width"] integerValue]
-                         audioConfig:[current.audioConfig integerValue] ?: 2
+                         audioConfig:[values[@"audioConfig"] integerValue] ?: ([current.audioConfig integerValue] ?: 2)
                     onscreenControls:[values[@"onscreenControls"] integerValue]
                        optimizeGames:[values[@"optimizeGames"] boolValue]
                      multiController:[values[@"multiController"] boolValue]

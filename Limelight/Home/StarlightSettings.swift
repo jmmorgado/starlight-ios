@@ -519,6 +519,13 @@ enum StreamBitrate {
         }
         return min(Int((resolutionFactor * frameRateFactor).rounded()) * 1000, 100_000)
     }
+
+    /// The bitrates to choose from: 5 Mbps, then 10 to 300 in steps of 10, plus the recommended one and any
+    /// other value in use. In kbps.
+    static func options(recommended: Int, keeping others: [Int] = []) -> [Int] {
+        let steps = [5000] + Array(stride(from: 10_000, through: 300_000, by: 10_000))
+        return Array(Set(steps + [recommended] + others.filter { $0 > 0 })).sorted()
+    }
 }
 
 /// Mirrors Moonlight's stream settings. Keys exchanged with Objective-C:
@@ -551,6 +558,8 @@ struct StreamSettingsView: View {
     @State private var framerate = 60
     @State private var maxFramerate = 60
     @State private var bitrateMbps: Double = 20
+    /// The bitrate as loaded, kept in the slider's choices even when it isn't one of the steps
+    @State private var loadedBitrate = 0
     @State private var onscreenControls = 1
     @State private var onScreenGamepad = true
     /// On-Screen Gamepad turned on or off here (sent with the next save, then it counts as the last change)
@@ -565,6 +574,9 @@ struct StreamSettingsView: View {
     @State private var multiController = true
     @State private var swapABXY = false
     @State private var audioOnPC = false
+    /// Audio channels: 2 Stereo, 6 5.1 Surround, 8 7.1 Surround
+    @State private var audioConfig = 2
+    @AppStorage("StarlightAlwaysShowMenuButton") private var alwaysShowMenuButton = false
     @State private var hdr = false
     @State private var framePacing = false
     @State private var btMouse = false
@@ -599,6 +611,22 @@ struct StreamSettingsView: View {
 
     private var recommendedBitrate: Int? {
         chosenSize.map { StreamBitrate.recommended(width: $0.width, height: $0.height, fps: framerate) }
+    }
+
+    private var bitrateOptions: [Int] {
+        StreamBitrate.options(recommended: recommendedBitrate ?? 20_000, keeping: [loadedBitrate])
+    }
+
+    /// The slider moves through the bitrate choices (5, 10, 20 … 300 Mbps and the recommended one)
+    private var bitrateIndex: Binding<Double> {
+        Binding(get: {
+            let options = bitrateOptions
+            let current = Int(bitrateMbps * 1000)
+            return Double(options.firstIndex(of: current) ?? options.firstIndex { $0 >= current } ?? options.count - 1)
+        }, set: { index in
+            let options = bitrateOptions
+            bitrateMbps = Double(options[min(max(Int(index.rounded()), 0), options.count - 1)]) / 1000
+        })
     }
 
     /// Codecs this device decodes in hardware (Automatic and H.264 always)
@@ -682,7 +710,7 @@ struct StreamSettingsView: View {
                         Spacer()
                         Text(String(format: "%.1f Mbps", bitrateMbps)).foregroundStyle(.secondary)
                     }
-                    Slider(value: $bitrateMbps, in: 0.5...150, step: 0.5)
+                    Slider(value: bitrateIndex, in: 0...Double(max(bitrateOptions.count - 1, 1)), step: 1)
                     if let recommended = recommendedBitrate {
                         Text(String(format: "Recommended: %g Mbps", Double(recommended) / 1000))
                             .font(.footnote)
@@ -690,7 +718,9 @@ struct StreamSettingsView: View {
                     }
                 }
                 .settingsFocus("st-bitrate", scope: scope, adjust: { delta in
-                    bitrateMbps = min(150, max(0.5, (bitrateMbps + Double(delta)).rounded()))
+                    let options = bitrateOptions
+                    let index = options.firstIndex(of: Int(bitrateMbps * 1000)) ?? 0
+                    bitrateMbps = Double(options[min(max(index + delta, 0), options.count - 1)]) / 1000
                 }) {}
                 Picker("Video Codec", selection: $codec) {
                     Text("Automatic").tag(0)
@@ -738,17 +768,33 @@ struct StreamSettingsView: View {
                 switchRow("Multi-Controller Mode", $multiController, id: "st-multi")
                 switchRow("Swap A/B and X/Y Buttons", $swapABXY, id: "st-swap")
                 switchRow("Bluetooth Mouse Support", $btMouse, id: "st-mouse")
+                switchRow("Always Show Menu Button", $alwaysShowMenuButton, id: "st-menubutton")
             } header: {
                 Text("Controls")
             } footer: {
-                Text("Controller Layout follows the last controller you connected, or your choice here, whichever came last. On-Screen Gamepad turns off when a controller, keyboard or mouse connects, and back on when they're all disconnected (in Touchscreen mode it stays off); turned on or off here, it stays so until something is connected or disconnected. Its ••• opens the stream menu. With it off, hold the top centre of the screen.")
+                Text("Controller Layout follows the last controller you connected, or your choice here, whichever came last. On-Screen Gamepad turns off when a controller, keyboard or mouse connects, and back on when they're all disconnected (in Touchscreen mode it stays off); turned on or off here, it stays so until something is connected or disconnected. Its ••• opens the stream menu; Always Show Menu Button keeps the ••• at the top centre without it. Otherwise, hold the top centre of the screen.")
             }
             }
 
             if showsStreamValues {
+            Section {
+                Picker("Audio Channels", selection: $audioConfig) {
+                    Text("Stereo").tag(2)
+                    Text("5.1 Surround").tag(6)
+                    Text("7.1 Surround").tag(8)
+                }
+                .settingsFocus("st-channels", scope: scope, adjust: { step(&audioConfig, in: [2, 6, 8], by: $0) }) {
+                    step(&audioConfig, in: [2, 6, 8], by: 1, wrap: true)
+                }
+                switchRow("Play Audio on PC", $audioOnPC, id: "st-audio")
+            } header: {
+                Text("Audio")
+            } footer: {
+                Text("Surround needs a sound output with that many channels, like a TV or receiver over HDMI. Otherwise it plays in stereo.")
+            }
+
             Section("Host") {
                 switchRow("Optimize Game Settings", $optimizeGames, id: "st-optimize")
-                switchRow("Play Audio on PC", $audioOnPC, id: "st-audio")
                 if selectedHost.isEmpty {
                     switchRow("Statistics Overlay", $statsOverlay, id: "st-stats")
                 }
@@ -808,6 +854,7 @@ struct StreamSettingsView: View {
         .onChange(of: btMouse) { _ in save() }
         .onChange(of: optimizeGames) { _ in save() }
         .onChange(of: audioOnPC) { _ in save() }
+        .onChange(of: audioConfig) { _ in save() }
         .onChange(of: statsOverlay) { _ in save() }
     }
 
@@ -850,7 +897,8 @@ struct StreamSettingsView: View {
         }
         maxFramerate = (settings["maxFramerate"] as? NSNumber)?.intValue ?? 60
         framerate = (settings["framerate"] as? NSNumber)?.intValue ?? 60
-        bitrateMbps = Double((settings["bitrate"] as? NSNumber)?.intValue ?? 20000) / 1000.0
+        loadedBitrate = (settings["bitrate"] as? NSNumber)?.intValue ?? 20000
+        bitrateMbps = Double(loadedBitrate) / 1000.0
         let layout = (settings["onscreenControls"] as? NSNumber)?.intValue ?? 1
         onscreenControls = (1...3).contains(layout) ? layout : 1
         onScreenGamepad = (settings["onScreenGamepad"] as? NSNumber)?.boolValue ?? true
@@ -866,6 +914,8 @@ struct StreamSettingsView: View {
         multiController = (settings["multiController"] as? NSNumber)?.boolValue ?? true
         swapABXY = (settings["swapABXY"] as? NSNumber)?.boolValue ?? false
         audioOnPC = (settings["audioOnPC"] as? NSNumber)?.boolValue ?? false
+        let channels = (settings["audioConfig"] as? NSNumber)?.intValue ?? 2
+        audioConfig = [2, 6, 8].contains(channels) ? channels : 2
         hdr = ((settings["hdr"] as? NSNumber)?.boolValue ?? false) && hdrSupported && codec != 1
         framePacing = (settings["framePacing"] as? NSNumber)?.boolValue ?? false
         btMouse = (settings["btMouse"] as? NSNumber)?.boolValue ?? false
@@ -890,6 +940,7 @@ struct StreamSettingsView: View {
             "multiController": multiController,
             "swapABXY": swapABXY,
             "audioOnPC": audioOnPC,
+            "audioConfig": audioConfig,
             "hdr": hdr,
             "framePacing": framePacing,
             "btMouse": btMouse,

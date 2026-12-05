@@ -71,6 +71,8 @@ typedef NS_ENUM(NSInteger, OSCShape) {
 
     CGSize _designSize;
     CGSize _laidOutSize;
+    // Starlight: kept clear of the Dynamic Island / notch, the same on both sides
+    CGFloat _sideInset;
     CGFloat _scale;
 
     NSMutableArray<OSCElement*>* _elements;
@@ -533,7 +535,7 @@ static UIView* OSCContentView(UIView* glass) {
 
 - (CGRect) mapDesignFrame:(CGRect)design {
     CGSize D = _designSize;
-    CGSize V = _view.bounds.size;
+    CGSize V = CGSizeMake(_view.bounds.size.width - 2 * _sideInset, _view.bounds.size.height);
     CGFloat s = _scale;
     CGFloat w = design.size.width * s;
     CGFloat h = design.size.height * s;
@@ -550,6 +552,7 @@ static UIView* OSCContentView(UIView* glass) {
     else {
         x = V.width / 2 + (cx - D.width / 2) * s - w / 2;
     }
+    x += _sideInset;
     if (cy < D.height / 2) {
         y = design.origin.y * s;
     }
@@ -600,11 +603,15 @@ static UIView* OSCContentView(UIView* glass) {
 
 - (void) layoutIfNeeded {
     CGSize size = _view.bounds.size;
-    if (size.width <= 0 || size.height <= 0 || CGSizeEqualToSize(size, _laidOutSize)) {
+    UIEdgeInsets safe = _view.safeAreaInsets;
+    CGFloat sideInset = MAX(safe.left, safe.right);
+    if (size.width <= 0 || size.height <= 0 ||
+        (CGSizeEqualToSize(size, _laidOutSize) && sideInset == _sideInset)) {
         return;
     }
     _laidOutSize = size;
-    _scale = MIN(size.width / _designSize.width, size.height / _designSize.height);
+    _sideInset = sideInset;
+    _scale = MIN((size.width - 2 * sideInset) / _designSize.width, size.height / _designSize.height);
     _container.frame = _view.bounds;
 
     for (OSCElement* element in _elements) {
