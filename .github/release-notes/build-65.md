@@ -14,10 +14,11 @@ Stream Settings that fit your device, a new Audio section and an on-screen gamep
 - New **Audio** section in Settings, with **Audio Channels**: Stereo, 5.1 Surround or 7.1 Surround. Each PC can have its own, like the video settings.
 - Surround needs a sound output with that many channels, like a TV or receiver over HDMI; otherwise it plays in stereo.
 - **Play Audio on PC** moved into this section.
-- Audio Channels is also in the stream menu's Stream Settings, applied with Apply and Reconnect.
+- The stream menu's Stream Settings has an Audio section too, with Audio Channels and Play Audio on PC, applied with Apply and Reconnect.
+- AirPods and other headphones play in stereo (iOS shows them as two channels). For spatial sound on AirPods, turn on Spatialize Stereo in Control Center.
 
 ## Controls
 
-- **On-Screen Gamepad** on iPhone now sits inside the safe area, clear of the Dynamic Island, with the same margin on both sides.
+- **On-Screen Gamepad** on iPhone keeps clear of the Dynamic Island or notch: laid out as before, with both sides moved in only as much as needed. iPhones without one are unchanged.
 - **Multi-Controller Mode** moved to the stream menu's Controls page. Changing it shows Apply and Reconnect there, since it reconnects the stream; the other controls still apply right away.
-- **Always Show Menu Button** (Settings › Controls) keeps the ••• at the top centre during a stream, even without the On-Screen Gamepad.
+- **Always Show Menu Button** (Settings › Controls, and the stream menu's Controls page) keeps the ••• at the top centre during a stream, even without the On-Screen Gamepad. It sits in the same place with or without the gamepad.

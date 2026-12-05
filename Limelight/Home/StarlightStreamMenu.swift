@@ -152,6 +152,7 @@ final class StreamMenuState: ObservableObject {
         var multiController = true
         /// Audio channels: 2 Stereo, 6 5.1 Surround, 8 7.1 Surround
         var audioConfig = 2
+        var audioOnPC = false
     }
 
     /// These apply right away
@@ -161,6 +162,7 @@ final class StreamMenuState: ObservableObject {
         var onScreenGamepad = true
         var absoluteTouch = false
         var swapABXY = false
+        var alwaysShowButton = false
     }
 
     struct Resolution: Equatable {
@@ -619,8 +621,7 @@ final class StreamMenuState: ObservableObject {
             SettingRow(id: "codec", title: "Video Codec", value: Self.codecNames[min(max(video.codec, 0), 3)]),
             SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr && hdrAvailable,
                        disabled: !hdrAvailable),
-            SettingRow(id: "pacing", title: "Smoothest Video", value: "", isToggle: true, isOn: video.framePacing),
-            SettingRow(id: "audio", title: "Audio", value: Self.audioNames[video.audioConfig] ?? "Stereo")
+            SettingRow(id: "pacing", title: "Smoothest Video", value: "", isToggle: true, isOn: video.framePacing)
         ]
     }
 
@@ -630,7 +631,8 @@ final class StreamMenuState: ObservableObject {
             SettingRow(id: "osc", title: "Controller Layout", value: Self.layoutNames[controls.onscreenControls] ?? "Xbox"),
             SettingRow(id: "gamepad", title: "On-Screen Gamepad", value: "", isToggle: true, isOn: controls.onScreenGamepad),
             SettingRow(id: "swap", title: "Swap A/B and X/Y", value: "", isToggle: true, isOn: controls.swapABXY),
-            SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController)
+            SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController),
+            SettingRow(id: "menubutton", title: "Always Show Menu Button", value: "", isToggle: true, isOn: controls.alwaysShowButton)
         ]
     }
 
@@ -642,9 +644,16 @@ final class StreamMenuState: ObservableObject {
         controlRows.map(\.id) + (controlsNeedReconnect ? ["apply"] : [])
     }
 
-    /// Focus order on the page: the rows, then Apply & Reconnect (when there's something to apply)
+    var audioRows: [SettingRow] {
+        [
+            SettingRow(id: "audio", title: "Audio Channels", value: Self.audioNames[video.audioConfig] ?? "Stereo"),
+            SettingRow(id: "audioPC", title: "Play Audio on PC", value: "", isToggle: true, isOn: video.audioOnPC)
+        ]
+    }
+
+    /// Focus order on the page: the video rows, the audio rows, then Apply & Reconnect (when there's something to apply)
     var settingsFocusIDs: [String] {
-        videoRows.map(\.id) + (videoChanged ? ["apply"] : [])
+        videoRows.map(\.id) + audioRows.map(\.id) + (videoChanged ? ["apply"] : [])
     }
 
     func loadSettings(_ settings: [String: Any]) {
@@ -668,15 +677,17 @@ final class StreamMenuState: ObservableObject {
                                  hdr: bool("hdr", false) && hdrSupported && savedCodec != 1,
                                  framePacing: bool("framePacing", false),
                                  multiController: bool("multiController", true),
-                                 audioConfig: [2, 6, 8].contains(int("audioConfig", 2)) ? int("audioConfig", 2) : 2)
+                                 audioConfig: [2, 6, 8].contains(int("audioConfig", 2)) ? int("audioConfig", 2) : 2,
+                                 audioOnPC: bool("audioOnPC", false))
         video = savedVideo
         let layout = int("onscreenControls", 1)
         controls = ControlValues(onscreenControls: (1...3).contains(layout) ? layout : 1,
                                  onScreenGamepad: bool("onScreenGamepad", true),
                                  absoluteTouch: bool("absoluteTouch", false),
-                                 swapABXY: bool("swapABXY", false))
+                                 swapABXY: bool("swapABXY", false),
+                                 alwaysShowButton: Self.alwaysShowButton)
         settingsLoaded = true
-        others = ["optimizeGames": bool("optimizeGames", true), "audioOnPC": bool("audioOnPC", false),
+        others = ["optimizeGames": bool("optimizeGames", true),
                   "btMouse": bool("btMouse", false), "statsOverlay": bool("statsOverlay", false)]
     }
 
@@ -690,6 +701,7 @@ final class StreamMenuState: ObservableObject {
         dict["hdr"] = values.hdr
         dict["framePacing"] = values.framePacing
         dict["audioConfig"] = values.audioConfig
+        dict["audioOnPC"] = values.audioOnPC
         dict["multiController"] = values.multiController
         dict["onscreenControls"] = controls.onscreenControls
         if gamepadEdited {
@@ -753,6 +765,10 @@ final class StreamMenuState: ObservableObject {
         case "hdr": if hdrAvailable { video.hdr = delta > 0 }
         case "pacing": video.framePacing = delta > 0
         case "audio": video.audioConfig = cycle(video.audioConfig, in: [2, 6, 8], by: delta)
+        case "audioPC": video.audioOnPC = delta > 0
+        case "menubutton":
+            controls.alwaysShowButton = delta > 0
+            UserDefaults.standard.set(controls.alwaysShowButton, forKey: "StarlightAlwaysShowMenuButton")
         case "multi": video.multiController = delta > 0
         case "touch":
             controls.absoluteTouch.toggle()
@@ -780,6 +796,8 @@ final class StreamMenuState: ObservableObject {
         case "multi": adjust(id, by: video.multiController ? -1 : 1)
         case "swap": adjust(id, by: controls.swapABXY ? -1 : 1)
         case "gamepad": adjust(id, by: controls.onScreenGamepad ? -1 : 1)
+        case "audioPC": adjust(id, by: video.audioOnPC ? -1 : 1)
+        case "menubutton": adjust(id, by: controls.alwaysShowButton ? -1 : 1)
         default: adjust(id, by: 1)
         }
     }
@@ -912,6 +930,8 @@ struct StreamMenuView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         sectionTitle("Video")
                         ForEach(state.videoRows) { settingRow($0, focused: focusedID == $0.id) }
+                        sectionTitle("Audio")
+                        ForEach(state.audioRows) { settingRow($0, focused: focusedID == $0.id) }
                         Text("Changes here reconnect the stream. The game keeps running on your PC.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)

@@ -71,8 +71,10 @@ typedef NS_ENUM(NSInteger, OSCShape) {
 
     CGSize _designSize;
     CGSize _laidOutSize;
-    // Starlight: kept clear of the Dynamic Island / notch, the same on both sides
+    // Starlight: how far the left and right sides move in, the same on both, just enough to keep clear of the
+    // Dynamic Island / notch (0 without one)
     CGFloat _sideInset;
+    CGFloat _sideShift;
     CGFloat _scale;
 
     NSMutableArray<OSCElement*>* _elements;
@@ -535,7 +537,7 @@ static UIView* OSCContentView(UIView* glass) {
 
 - (CGRect) mapDesignFrame:(CGRect)design {
     CGSize D = _designSize;
-    CGSize V = CGSizeMake(_view.bounds.size.width - 2 * _sideInset, _view.bounds.size.height);
+    CGSize V = _view.bounds.size;
     CGFloat s = _scale;
     CGFloat w = design.size.width * s;
     CGFloat h = design.size.height * s;
@@ -544,15 +546,14 @@ static UIView* OSCContentView(UIView* glass) {
     CGFloat x, y;
     // Things on the left stay at the left edge, on the right at the right edge, in the middle centred
     if (cx < D.width * 0.35) {
-        x = design.origin.x * s;
+        x = design.origin.x * s + _sideShift;
     }
     else if (cx > D.width * 0.65) {
-        x = V.width - (D.width - CGRectGetMaxX(design)) * s - w;
+        x = V.width - (D.width - CGRectGetMaxX(design)) * s - w - _sideShift;
     }
     else {
         x = V.width / 2 + (cx - D.width / 2) * s - w / 2;
     }
-    x += _sideInset;
     if (cy < D.height / 2) {
         y = design.origin.y * s;
     }
@@ -611,8 +612,25 @@ static UIView* OSCContentView(UIView* glass) {
     }
     _laidOutSize = size;
     _sideInset = sideInset;
-    _scale = MIN((size.width - 2 * sideInset) / _designSize.width, size.height / _designSize.height);
+    _scale = MIN(size.width / _designSize.width, size.height / _designSize.height);
     _container.frame = _view.bounds;
+
+    // Laid out as designed; if something at the sides would sit under the Dynamic Island / notch, both sides
+    // move in by the same amount, just enough to clear it
+    CGFloat edge = CGFLOAT_MAX;
+    for (OSCElement* element in _elements) {
+        if (!CGRectIsNull([self centreRowFrame:element])) {
+            continue;
+        }
+        CGRect d = element.designFrame;
+        if (CGRectGetMidX(d) < _designSize.width * 0.35) {
+            edge = MIN(edge, d.origin.x * _scale);
+        }
+        else if (CGRectGetMidX(d) > _designSize.width * 0.65) {
+            edge = MIN(edge, (_designSize.width - CGRectGetMaxX(d)) * _scale);
+        }
+    }
+    _sideShift = (edge == CGFLOAT_MAX) ? 0 : MAX(0, sideInset - edge);
 
     for (OSCElement* element in _elements) {
         CGRect frame = [self centreRowFrame:element] ;
