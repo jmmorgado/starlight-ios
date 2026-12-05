@@ -162,6 +162,32 @@
     return TRUE;
 }
 
+- (NSDictionary<NSString*, id>*) getStatsValues {
+    video_stats_t stats;
+    if (!_connection || ![_connection getVideoStats:&stats]) {
+        return nil;
+    }
+    float interval = stats.endTime - stats.startTime;
+    if (interval <= 0) {
+        return nil;
+    }
+    NSMutableDictionary* values = [NSMutableDictionary dictionary];
+    uint32_t rtt, variance;
+    if (LiGetEstimatedRttInfo(&rtt, &variance)) {
+        values[@"rtt"] = @(rtt);
+    }
+    values[@"fps"] = @(stats.totalFrames / interval);
+    values[@"drop"] = @(stats.totalFrames > 0 ? 100.0 * stats.networkDroppedFrames / stats.totalFrames : 0.0);
+    CGSize decoded = [VideoDecoderRenderer decodedVideoSize];
+    values[@"width"] = @((int)decoded.width);
+    values[@"height"] = @((int)decoded.height);
+    NSString* codec = [_connection getActiveCodecName];
+    if (codec != nil) {
+        values[@"codec"] = codec;
+    }
+    return values;
+}
+
 - (NSString*) getStatsOverlayText {
     video_stats_t stats;
     

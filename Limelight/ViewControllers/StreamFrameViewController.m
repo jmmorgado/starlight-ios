@@ -143,6 +143,9 @@
     UITapGestureRecognizer *_menuDoubleTapGestureRecognizer;
     UITapGestureRecognizer *_playPauseTapGestureRecognizer;
     UITextView *_overlayView;
+    // Starlight: the statistics as a Liquid Glass capsule (StreamHUD) instead of the text overlay
+    StarlightStreamHUD *_statsHUD;
+    CGFloat _statsHUDInset;
     UILabel *_stageLabel;
     UILabel *_tipLabel;
     UIActivityIndicatorView *_spinner;
@@ -623,6 +626,7 @@
         _statsUpdateTimer = nil;
     }
     [self updateOverlayText:nil];
+    [self hideStatsHUD];
     [self showReconnectOverlayForWidth:width height:height];
     
     StreamManager* oldStream = _streamMan;
@@ -765,11 +769,72 @@
 #endif
 
 - (void)updateStatsOverlay {
-    NSString* overlayText = [self->_streamMan getStatsOverlayText];
+    // Starlight: the numbers go to the StreamHUD (the text overlay stays for the connection warnings)
+    NSDictionary<NSString*, id>* values = [self->_streamMan getStatsValues];
     
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self updateOverlayText:overlayText];
+        [self updateStatsHUD:values];
     });
+}
+
+// Starlight: shows the StreamHUD with the latest numbers, with the stream (the TV's window in Second Screen,
+// where it has no ✕ since it can't be touched there). On the device, the menu's ••• and the on-screen
+// controller's top rows move down to make room for it.
+- (void)updateStatsHUD:(NSDictionary<NSString*, id>*)values {
+    if (_statsUpdateTimer == nil) {
+        return;
+    }
+    if (_statsHUD == nil) {
+        _statsHUD = [[StarlightStreamHUD alloc] init];
+        __weak typeof(self) weakSelf = self;
+        _statsHUD.onClose = ^{
+            // Same as Hide Statistics in the stream menu
+            [weakSelf streamMenuAction:@"stats"];
+        };
+    }
+    [_overlayView setHidden:YES];
+    
+    UIView* parent = self.view;
+    BOOL onTV = NO;
+#if !TARGET_OS_TV
+    if (_externalWindow != nil) {
+        parent = _externalWindow.rootViewController.view;
+        onTV = YES;
+    }
+#endif
+    _statsHUD.showsClose = !onTV;
+    UIView* hud = _statsHUD.view;
+    if (hud.superview != parent) {
+        [hud removeFromSuperview];
+        hud.frame = parent.bounds;
+        // Under the stream menu, so the open menu covers it
+        UIView* menu = _streamMenu.viewController.view;
+        if (menu != nil && menu.superview == parent) {
+            [parent insertSubview:hud belowSubview:menu];
+        }
+        else {
+            [parent addSubview:hud];
+        }
+    }
+    [_statsHUD update:values];
+    [self setStatsHUDInset:onTV ? 0 : StarlightStreamHUD.reservedHeight];
+}
+
+- (void)hideStatsHUD {
+    [_statsHUD.view removeFromSuperview];
+    _statsHUD = nil;
+    [self setStatsHUDInset:0];
+}
+
+// The room the HUD takes at the top, for the stream menu's ••• and the on-screen controller
+- (void)setStatsHUDInset:(CGFloat)inset {
+    if (inset == _statsHUDInset) {
+        return;
+    }
+    _statsHUDInset = inset;
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"StarlightStreamHUDInsetChanged"
+                                                        object:nil
+                                                      userInfo:@{ @"inset": @(inset) }];
 }
 
 - (void)updateOverlayText:(NSString*)text {
@@ -841,6 +906,7 @@
     
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
+    [self hideStatsHUD];
 #if !TARGET_OS_TV
     [self stopGuestsPolling];
     [self stopLauncherWatch];
@@ -1838,6 +1904,7 @@
             [_statsUpdateTimer invalidate];
             _statsUpdateTimer = nil;
             [self updateOverlayText:nil];
+            [self hideStatsHUD];
         }
         else {
             _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f

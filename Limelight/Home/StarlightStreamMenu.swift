@@ -354,6 +354,9 @@ final class StreamMenuState: ObservableObject {
     @Published private(set) var buttonVisible = false
     /// Where the ball stays while the on-screen controller is shown
     @Published private(set) var pinnedCenter: CGPoint?
+    /// Room the StreamHUD takes at the top while it shows: the ••• moves down by it (0 without the HUD)
+    @Published private(set) var topInset: CGFloat = 0
+    private var hudInsetObserver: NSObjectProtocol?
     /// How far the button is being pulled (points: by a long press, holding Start, or dragging the button)
     @Published private(set) var drag: CGFloat = 0
     private var hideWork: DispatchWorkItem?
@@ -463,10 +466,19 @@ final class StreamMenuState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
+    deinit {
+        if let observer = hudInsetObserver { NotificationCenter.default.removeObserver(observer) }
+    }
+
     init(gameName: String, statsVisible: Bool) {
         self.gameName = gameName
         self.statsVisible = statsVisible
         buttonVisible = Self.alwaysShowButton
+        hudInsetObserver = NotificationCenter.default.addObserver(forName: Notification.Name("StarlightStreamHUDInsetChanged"),
+                                                                  object: nil, queue: .main) { [weak self] note in
+            let inset = (note.userInfo?["inset"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+            withAnimation(.easeInOut(duration: 0.25)) { self?.topInset = inset }
+        }
     }
 
     var items: [Item] {
@@ -865,7 +877,7 @@ struct StreamMenuView: View {
                         .transition(Self.panelTransition)
                 } else if state.buttonVisible {
                     moreButton
-                        .padding(.top, StreamMenuHostController.margin)
+                        .padding(.top, StreamMenuHostController.margin + state.topInset)
                         .transition(.opacity)
                 }
             }
@@ -1371,7 +1383,7 @@ private final class StreamMenuPassthroughView: UIView {
         // The button at the top centre (also with the on-screen controller), with room for it to stretch;
         // narrower when pinned so the controller's Share and Start beside it get their own touches
         let width = state.pinnedCenter != nil ? size + 16 : size + 70 + 48
-        let area = CGRect(x: bounds.midX - width / 2, y: safeAreaInsets.top,
+        let area = CGRect(x: bounds.midX - width / 2, y: safeAreaInsets.top + state.topInset,
                           width: width, height: margin + size + 24)
         return area.contains(point) ? super.hitTest(point, with: event) : nil
     }

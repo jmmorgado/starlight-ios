@@ -1,4 +1,4 @@
-Controller support at a glance, a simpler PC button, trailers in the system player and text that follows your iPhone's or iPad's text size.
+Controller support at a glance, new stream statistics, a simpler PC button, trailers in the system player and text that follows your iPhone's or iPad's text size.
 
 ## Controller support
 
@@ -6,6 +6,13 @@ Controller support at a glance, a simpler PC button, trailers in the system play
 - On the Home carousel it sits after the achievements, and on the cards after the hours played.
 - The game page shows it with its name ("Full Controller Support", "Partial Controller Support", "Keyboard Only") under the stats.
 - Only for games on Steam. Cards fill it in a little at a time in the background, so Steam isn't asked for every game at once.
+
+## Stream statistics
+
+- **Show Statistics** in the stream menu now shows a small glass capsule at the top centre instead of the grey text box: a dot coloured by latency (green under 20 ms, orange up to 40 ms, red above), then latency, frame rate, frames lost on the network, resolution and codec.
+- Tap the **✕** at its right to hide it without opening the menu. Touches anywhere else on it go to the game.
+- While it shows, the ••• and the on-screen gamepad's top rows (triggers, bumpers and the centre row) move down to make room for it; sticks, D-pad and face buttons stay where they are.
+- With the game on a TV, the statistics show on the TV, without the ✕ (hide them from the menu).
 
 ## PC button
 

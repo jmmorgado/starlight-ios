@@ -18,5 +18,8 @@
 - (void) stopStreamWithCompletion:(void (^)(void))completion;
 
 - (NSString*) getStatsOverlayText;
+// Starlight: the same numbers as separate values for the StreamHUD (nil until there are stats):
+// "rtt" (ms, when known), "fps", "drop" (% of frames lost on the network), "width", "height" (received), "codec"
+- (NSDictionary<NSString*, id>*) getStatsValues;
 
 @end

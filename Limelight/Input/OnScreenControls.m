@@ -76,6 +76,9 @@ typedef NS_ENUM(NSInteger, OSCShape) {
     CGFloat _sideInset;
     CGFloat _sideShift;
     CGFloat _scale;
+    // Starlight: room for the StreamHUD at the top while it shows (0 otherwise): the triggers, bumpers and the
+    // centre row (with the menu's ball) move down by it; sticks, D-pad and face buttons stay
+    CGFloat _topInset;
 
     NSMutableArray<OSCElement*>* _elements;
     NSMutableSet<UITouch*>* _deadTouches;
@@ -117,7 +120,25 @@ static const float STICK_DEAD_ZONE = 0.08f;
     _container.userInteractionEnabled = NO;
     _container.backgroundColor = [UIColor clearColor];
     _container.hidden = YES;
+    // Starlight: the StreamHUD tells how much room it takes at the top
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(streamHUDInsetChanged:)
+                                                 name:@"StarlightStreamHUDInsetChanged" object:nil];
     return self;
+}
+
+- (void) streamHUDInsetChanged:(NSNotification*)note {
+    CGFloat inset = [note.userInfo[@"inset"] doubleValue];
+    if (inset == _topInset) {
+        return;
+    }
+    _topInset = inset;
+    _laidOutSize = CGSizeZero;
+    if ([self shown]) {
+        [UIView animateWithDuration:0.25 animations:^{
+            [self layoutIfNeeded];
+        }];
+        [self reportMenuAnchor];
+    }
 }
 
 #pragma mark - State
@@ -575,7 +596,7 @@ static UIView* OSCContentView(UIView* glass) {
     }
     CGFloat ball = OSCBallSize(_iPad);
     CGFloat midX = CGRectGetMidX(_view.bounds);
-    CGFloat centerY = _view.safeAreaInsets.top + OSCBallTopMargin + ball / 2;
+    CGFloat centerY = _view.safeAreaInsets.top + OSCBallTopMargin + _topInset + ball / 2;
     CGFloat button = (_iPad ? 44 : 34) * _scale;
     CGFloat gap = 8 * _scale;
     CGFloat sideOffset = ball / 2 + OSCBallStretch + gap + button / 2;
@@ -636,6 +657,11 @@ static UIView* OSCContentView(UIView* glass) {
         CGRect frame = [self centreRowFrame:element] ;
         if (CGRectIsNull(frame)) {
             frame = [self mapDesignFrame:element.designFrame];
+            // Starlight: the top row (triggers and bumpers) makes room for the StreamHUD too
+            if (element.kind == OSCKindLeftTrigger || element.kind == OSCKindRightTrigger ||
+                element.flag == LB_FLAG || element.flag == RB_FLAG) {
+                frame.origin.y += _topInset;
+            }
         }
         element.frame = frame;
         CGFloat side = MIN(frame.size.width, frame.size.height);
