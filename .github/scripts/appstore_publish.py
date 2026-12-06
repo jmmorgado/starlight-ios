@@ -122,7 +122,7 @@ def age_rating():
     answers = {}
     for key, value in current.items():
         if key in ("kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride",
-                   "developerAgeRatingInfoUrl"):
+                   "developerAgeRatingInfoUrl", "gracRatingClassificationNumber"):
             continue
         if isinstance(value, bool) or key.startswith("is") or key in ("gambling", "unrestrictedWebAccess",
                                                                         "lootBox", "messagingAndChat", "parentalControls",
@@ -133,15 +133,18 @@ def age_rating():
             answers[key] = "NONE"
     # New questions appear over time: the API names any answer of the wrong type, so fix those and try again
     import re
-    for _ in range(4):
+    for _ in range(8):
         try:
             call("PATCH", f"/ageRatingDeclarations/{declaration['id']}",
                  {"data": {"type": "ageRatingDeclarations", "id": declaration["id"], "attributes": answers}})
             return
         except ApiError as error:
             wrong = re.findall(r"attribute '(\w+)'\. Expected a (BOOLEAN|STRING)", str(error))
-            if not wrong:
+            unsettable = re.findall(r"attribute '(\w+)' cannot be set", str(error))
+            if not wrong and not unsettable:
                 raise
+            for key in unsettable:
+                answers.pop(key, None)
             for key, kind in wrong:
                 answers[key] = False if kind == "BOOLEAN" else "NONE"
     raise ApiError("age rating questions kept changing")
