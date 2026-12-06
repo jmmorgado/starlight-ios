@@ -179,7 +179,8 @@ final class StreamMenuState: ObservableObject {
     /// The video settings as saved: the edits are only saved by Apply & Reconnect
     var savedVideo = VideoValues()
     var resolutions: [Resolution] = []
-    var maxFramerate = 60
+    /// What this screen and device support (frame rate, codecs, HDR): the same rules as Settings
+    var options = StreamOptions()
     /// Settings this menu doesn't show (Host), passed back unchanged
     private var others: [String: Any] = [:]
     var onSettings: (([String: Any], Bool) -> Void)?
@@ -599,38 +600,29 @@ final class StreamMenuState: ObservableObject {
 
     var videoChanged: Bool { video != savedVideo }
 
-    private var framerates: [Int] { maxFramerate >= 120 ? [30, 60, 120] : [30, 60] }
+    private var framerates: [Int] { options.framerates }
     private var bitrateOptions: [Int] {
-        StreamBitrate.options(recommended: recommendedBitrate, keeping: [savedVideo.bitrate])
+        StreamOptions.bitrates(recommended: recommendedBitrate, keeping: [savedVideo.bitrate])
     }
     /// Moonlight's recommended bitrate for the chosen resolution and frame rate
     var recommendedBitrate: Int {
-        StreamBitrate.recommended(width: video.width, height: video.height, fps: video.framerate)
+        StreamOptions.recommendedBitrate(width: video.width, height: video.height, framerate: video.framerate)
     }
-    /// What this device decodes in hardware, and whether it can show HDR
-    private var hevcSupported = true
-    private var av1Supported = true
-    private var hdrSupported = true
-    /// HDR needs a device that shows it and a codec other than H.264
-    private var hdrAvailable: Bool { hdrSupported && video.codec != 1 }
-    /// Codecs this device decodes in hardware (Automatic and H.264 always)
-    private var codecs: [Int] { [0, 1] + (hevcSupported ? [2] : []) + (av1Supported ? [3] : []) }
+    private var hdrAvailable: Bool { options.hdrAvailable(codec: video.codec) }
+    private var codecs: [Int] { options.codecs }
     private var resolutionOptions: [Resolution] {
         if resolutions.contains(where: { $0.width == video.width && $0.height == video.height }) { return resolutions }
         return resolutions + [Resolution(label: "Custom", width: video.width, height: video.height)]
     }
-    private static let codecNames = ["Automatic", "H.264", "HEVC", "AV1"]
-    static let layoutNames = [1: "Xbox", 2: "DualSense", 3: "Nintendo Switch"]
-    static let audioNames = [2: "Stereo", 6: "5.1 Surround", 8: "7.1 Surround"]
 
     var videoRows: [SettingRow] {
         let res = resolutionOptions.first { $0.width == video.width && $0.height == video.height }
         return [
             SettingRow(id: "res", title: "Resolution", value: "\(res?.label ?? "Custom") · \(video.width)×\(video.height)"),
             SettingRow(id: "fps", title: "Frame Rate", value: "\(video.framerate) FPS"),
-            SettingRow(id: "bitrate", title: "Bitrate", value: String(format: "%g Mbps", Double(video.bitrate) / 1000),
-                       detail: String(format: "Recommended: %g Mbps", Double(recommendedBitrate) / 1000)),
-            SettingRow(id: "codec", title: "Video Codec", value: Self.codecNames[min(max(video.codec, 0), 3)]),
+            SettingRow(id: "bitrate", title: "Bitrate", value: StreamOptions.bitrateLabel(video.bitrate),
+                       detail: "Recommended: " + StreamOptions.bitrateLabel(recommendedBitrate)),
+            SettingRow(id: "codec", title: "Video Codec", value: StreamOptions.codecName(video.codec)),
             SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr && hdrAvailable,
                        disabled: !hdrAvailable),
             SettingRow(id: "pacing", title: "Smoothest Video", value: "", isToggle: true, isOn: video.framePacing)
@@ -640,7 +632,7 @@ final class StreamMenuState: ObservableObject {
     var controlRows: [SettingRow] {
         [
             SettingRow(id: "touch", title: "Touch Mode", value: controls.absoluteTouch ? "Touchscreen" : "Touchpad"),
-            SettingRow(id: "osc", title: "Controller Layout", value: Self.layoutNames[controls.onscreenControls] ?? "Xbox"),
+            SettingRow(id: "osc", title: "Controller Layout", value: StreamOptions.layoutName(controls.onscreenControls)),
             SettingRow(id: "gamepad", title: "On-Screen Gamepad", value: "", isToggle: true, isOn: controls.onScreenGamepad),
             SettingRow(id: "swap", title: "Swap A/B and X/Y", value: "", isToggle: true, isOn: controls.swapABXY),
             SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController),
@@ -658,7 +650,7 @@ final class StreamMenuState: ObservableObject {
 
     var audioRows: [SettingRow] {
         [
-            SettingRow(id: "audio", title: "Audio Channels", value: Self.audioNames[video.audioConfig] ?? "Stereo"),
+            SettingRow(id: "audio", title: "Audio Channels", value: StreamOptions.audioName(video.audioConfig)),
             SettingRow(id: "audioPC", title: "Play Audio on PC", value: "", isToggle: true, isOn: video.audioOnPC)
         ]
     }
@@ -677,23 +669,20 @@ final class StreamMenuState: ObservableObject {
                   let h = (dict["height"] as? NSNumber)?.intValue else { return nil }
             return Resolution(label: label, width: w, height: h)
         }
-        maxFramerate = int("maxFramerate", 60)
-        hevcSupported = bool("hevcSupported", true)
-        av1Supported = bool("av1Supported", true)
-        hdrSupported = bool("hdrSupported", true)
-        // A codec this device can't decode shows as Automatic
-        let savedCodec = int("codec", 0)
+        options = StreamOptions(settings)
+        // A codec this device can't decode shows as Automatic, a frame rate it can't show as the fastest it can
+        let savedCodec = options.valid(codec: int("codec", 0))
         savedVideo = VideoValues(width: int("width", 1920), height: int("height", 1080),
-                                 framerate: int("framerate", 60), bitrate: int("bitrate", 20000),
-                                 codec: codecs.contains(savedCodec) ? savedCodec : 0,
-                                 hdr: bool("hdr", false) && hdrSupported && savedCodec != 1,
+                                 framerate: options.valid(framerate: int("framerate", 60)), bitrate: int("bitrate", 20000),
+                                 codec: savedCodec,
+                                 hdr: options.valid(hdr: bool("hdr", false), codec: savedCodec),
                                  framePacing: bool("framePacing", false),
                                  multiController: bool("multiController", true),
-                                 audioConfig: [2, 6, 8].contains(int("audioConfig", 2)) ? int("audioConfig", 2) : 2,
+                                 audioConfig: StreamOptions.valid(audioChannels: int("audioConfig", 2)),
                                  audioOnPC: bool("audioOnPC", false))
         video = savedVideo
         let layout = int("onscreenControls", 1)
-        controls = ControlValues(onscreenControls: (1...3).contains(layout) ? layout : 1,
+        controls = ControlValues(onscreenControls: StreamOptions.valid(layout: layout),
                                  onScreenGamepad: bool("onScreenGamepad", true),
                                  absoluteTouch: bool("absoluteTouch", false),
                                  swapABXY: bool("swapABXY", false),
@@ -776,7 +765,7 @@ final class StreamMenuState: ObservableObject {
             if !hdrAvailable { video.hdr = false }
         case "hdr": if hdrAvailable { video.hdr = delta > 0 }
         case "pacing": video.framePacing = delta > 0
-        case "audio": video.audioConfig = cycle(video.audioConfig, in: [2, 6, 8], by: delta)
+        case "audio": video.audioConfig = cycle(video.audioConfig, in: StreamOptions.audioChannels, by: delta)
         case "audioPC": video.audioOnPC = delta > 0
         case "menubutton":
             controls.alwaysShowButton = delta > 0
@@ -786,7 +775,7 @@ final class StreamMenuState: ObservableObject {
             controls.absoluteTouch.toggle()
             controlsChanged()
         case "osc":
-            controls.onscreenControls = cycle(controls.onscreenControls, in: [1, 2, 3], by: delta)
+            controls.onscreenControls = cycle(controls.onscreenControls, in: StreamOptions.layouts, by: delta)
             controlsChanged()
         case "gamepad":
             controls.onScreenGamepad = delta > 0
