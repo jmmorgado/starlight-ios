@@ -111,16 +111,17 @@ jobs:
             STARLIGHT_BUILD_LABEL="$LABEL" \
             archive
 
-      - name: Temporary certificate and profile
+      - name: Certificate and profile
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
         run: |
           SIGN_DIR="$RUNNER_TEMP/signing"
+          mkdir -p "$SIGN_DIR"
           echo "SIGN_DIR=$SIGN_DIR" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_signing.py create \
-            "$BUNDLE_ID" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_PATH" "$SIGN_DIR" \
-            "Starlight CI ${{ inputs.variant }} ${{ github.run_id }}"
+          PROFILE_NAME="Starlight CI ${{ inputs.variant }} ${{ github.run_id }}"
 
           # A keychain of its own, for this run only
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
@@ -131,8 +132,35 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           curl -fsSL -o "$SIGN_DIR/wwdr-g3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
           security import "$SIGN_DIR/wwdr-g3.cer" -k "$KEYCHAIN" -T /usr/bin/codesign || true
-          security import "$SIGN_DIR/key.pem" -k "$KEYCHAIN" -T /usr/bin/codesign
-          security import "$SIGN_DIR/cert.der" -k "$KEYCHAIN" -T /usr/bin/codesign
+
+          # The fixed certificate (secrets DIST_CERT_P12 and DIST_CERT_PASSWORD); a temporary one if it's
+          # missing, revoked or expired
+          FIXED=""
+          if [ -n "$DIST_CERT_P12" ]; then
+            printf '%s' "$DIST_CERT_P12" | base64 --decode > "$SIGN_DIR/fixed.p12"
+            set +e
+            "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_signing.py profile \
+              "$BUNDLE_ID" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_PATH" "$SIGN_DIR" "$PROFILE_NAME" "$SIGN_DIR/fixed.p12"
+            STATUS=$?
+            set -e
+            if [ "$STATUS" = "0" ]; then
+              security import "$SIGN_DIR/fixed.p12" -k "$KEYCHAIN" -P "$DIST_CERT_PASSWORD" -T /usr/bin/codesign
+              FIXED=yes
+            elif [ "$STATUS" != "3" ]; then
+              exit "$STATUS"
+            fi
+          else
+            echo "No DIST_CERT_P12 secret"
+          fi
+          if [ -z "$FIXED" ]; then
+            echo "Using a temporary certificate"
+            "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_signing.py create \
+              "$BUNDLE_ID" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_PATH" "$SIGN_DIR" "$PROFILE_NAME"
+            security import "$SIGN_DIR/key.pem" -k "$KEYCHAIN" -T /usr/bin/codesign
+            security import "$SIGN_DIR/cert.der" -k "$KEYCHAIN" -T /usr/bin/codesign
+          fi
+          rm -f "$SIGN_DIR/fixed.p12" "$SIGN_DIR/key.pem"
+
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           IDENTITY=$(openssl x509 -inform DER -in "$SIGN_DIR/cert.der" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
@@ -211,7 +239,7 @@ jobs:
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           echo "Uploaded $BUNDLE_ID $VERSION ($BUILD_NUMBER). It shows in TestFlight once App Store Connect has processed it."
 
-      - name: Revoke the temporary certificate and remove the key
+      - name: Remove the temporary profile (and certificate) and the key
         if: always()
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

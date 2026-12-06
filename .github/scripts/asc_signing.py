@@ -5,6 +5,11 @@
       Makes a private key and an Apple Distribution certificate for it, and an App Store provisioning
       profile for the bundle ID with that certificate. Writes key.pem, cert.der, profile.mobileprovision
       and ids.json (the certificate and profile IDs) to <out dir>. The private key never leaves the runner.
+  asc_signing.py profile <bundle id> <key id> <issuer id> <.p8> <out dir> <name> <.p12>
+      With the fixed certificate in <.p12> (password in DIST_CERT_PASSWORD): finds it in App Store Connect and makes
+      an App Store provisioning profile with it. Writes cert.der, profile.mobileprovision and ids.json (the profile
+      only: cleanup never revokes the fixed certificate). Exits with 3 when the certificate is missing, revoked or
+      expired, so the workflow falls back to a temporary one.
   asc_signing.py cleanup <key id> <issuer id> <.p8> <out dir>
       Deletes that profile and revokes that certificate (builds already uploaded aren't affected).
 
@@ -91,6 +96,54 @@ def create(bundle_id, key_id, issuer_id, key_path, out_dir, name):
     print(f"Created certificate and profile '{name}'")
 
 
+def make_profile(auth, bundle_id, certificate_id, out_dir, name, ids):
+    query = urllib.parse.urlencode({"filter[identifier]": bundle_id})
+    bundles = [b for b in call(auth, "GET", f"/bundleIds?{query}")["data"]
+               if b["attributes"]["identifier"] == bundle_id]
+    if not bundles:
+        sys.exit(f"Bundle ID {bundle_id} isn't registered in this team")
+    profile = call(auth, "POST", "/profiles", {"data": {
+        "type": "profiles",
+        "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+        "relationships": {
+            "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
+            "certificates": {"data": [{"type": "certificates", "id": certificate_id}]}}}})["data"]
+    ids["profile"] = profile["id"]
+    with open(os.path.join(out_dir, "ids.json"), "w") as f:
+        json.dump(ids, f)
+    with open(os.path.join(out_dir, "profile.mobileprovision"), "wb") as f:
+        f.write(base64.b64decode(profile["attributes"]["profileContent"]))
+
+
+def profile_for_fixed(bundle_id, key_id, issuer_id, key_path, out_dir, name, p12_path):
+    import datetime
+    from cryptography.hazmat.primitives.serialization import pkcs12
+    os.makedirs(out_dir, exist_ok=True)
+    password = os.environ.get("DIST_CERT_PASSWORD", "").encode()
+    with open(p12_path, "rb") as f:
+        try:
+            _, cert, _ = pkcs12.load_key_and_certificates(f.read(), password)
+        except Exception:
+            print("The fixed certificate couldn't be opened (wrong password?)")
+            sys.exit(3)
+    expires = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after.replace(tzinfo=datetime.timezone.utc)
+    if expires <= datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1):
+        print(f"The fixed certificate expired on {expires:%Y-%m-%d}")
+        sys.exit(3)
+    with open(os.path.join(out_dir, "cert.der"), "wb") as f:
+        f.write(cert.public_bytes(serialization.Encoding.DER))
+
+    auth = token(key_id, issuer_id, key_path)
+    query = urllib.parse.urlencode({"filter[certificateType]": "DISTRIBUTION", "limit": "200"})
+    match = [c for c in call(auth, "GET", f"/certificates?{query}")["data"]
+             if int(c["attributes"]["serialNumber"], 16) == cert.serial_number]
+    if not match:
+        print("The fixed certificate isn't in App Store Connect any more (revoked?)")
+        sys.exit(3)
+    make_profile(auth, bundle_id, match[0]["id"], out_dir, name, {})
+    print(f"Using the fixed certificate (valid until {expires:%Y-%m-%d}) with profile '{name}'")
+
+
 def cleanup(key_id, issuer_id, key_path, out_dir):
     path = os.path.join(out_dir, "ids.json")
     if not os.path.exists(path):
@@ -110,6 +163,8 @@ def cleanup(key_id, issuer_id, key_path, out_dir):
 if __name__ == "__main__":
     if sys.argv[1] == "create":
         create(*sys.argv[2:8])
+    elif sys.argv[1] == "profile":
+        profile_for_fixed(*sys.argv[2:9])
     elif sys.argv[1] == "cleanup":
         cleanup(*sys.argv[2:6])
     else:
