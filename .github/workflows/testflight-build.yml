@@ -115,6 +115,20 @@ jobs:
             STARLIGHT_BUILD_LABEL="$LABEL" \
             archive
 
+      - name: Check the archive's signatures
+        run: |
+          APP="build/Starlight.xcarchive/Products/Applications/Moonlight.app"
+          echo "== OpenSSL.framework layout"
+          ls -la "$APP/Frameworks/OpenSSL.framework" || true
+          find "$APP/Frameworks/OpenSSL.framework" -maxdepth 3 -type l -exec ls -la {} \; || true
+          echo "== signatures"
+          codesign -dvv "$APP/Frameworks/OpenSSL.framework" 2>&1 | grep -E "Identifier|Authority|TeamIdentifier|Format|Signature" || true
+          codesign -dvv "$APP" 2>&1 | grep -E "Identifier|Authority|TeamIdentifier|Format|Signature" || true
+          echo "== strict verify"
+          codesign --verify --deep --strict --verbose=4 "$APP" 2>&1 | tail -20 || true
+          echo "== extended attributes"
+          xattr -lr "$APP" | head -20 || true
+
       - name: Upload to App Store Connect
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
