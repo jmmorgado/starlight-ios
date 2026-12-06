@@ -806,11 +806,7 @@ enum HeroLayout {
 /// Round Liquid Glass button (the carousel's ••• and the game page's)
 struct RoundGlass: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.plain).glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            content.buttonStyle(.plain).background(.ultraThinMaterial, in: Circle())
-        }
+        content.buttonStyle(.plain).slGlass(Circle(), interactive: true)
     }
 }
 

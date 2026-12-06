@@ -802,13 +802,8 @@ extension GameItem {
 // MARK: - Glass helpers (Liquid Glass on iOS 26, materials before)
 
 extension View {
-    @ViewBuilder
     func glassCapsule() -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: Capsule())
-        } else {
-            self.background(.ultraThinMaterial, in: Capsule())
-        }
+        slGlass(Capsule())
     }
 
     @ViewBuilder

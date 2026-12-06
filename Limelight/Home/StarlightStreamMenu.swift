@@ -1265,29 +1265,23 @@ private struct StreamMenuGlass: ViewModifier {
     var dark = false
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            if capsule {
-                content
-                    .glassEffect(.regular.interactive(), in: Capsule())
-                    .streamGlassID(namespace)
-            } else if dark {
-                content
-                    .glassEffect(.regular.tint(Color.black.opacity(0.45)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            } else {
-                content
-                    .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .streamGlassID(namespace)
-            }
-        } else if capsule {
-            content.background(.ultraThinMaterial, in: Capsule())
+        let panel = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        if capsule {
+            identified(content.slGlass(Capsule(), interactive: true))
         } else if dark {
-            content.background(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Color.black.opacity(0.4))
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            )
+            content.slGlass(panel, tint: Color.black.opacity(0.45))
         } else {
-            content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            identified(content.slGlass(panel, clear: true))
+        }
+    }
+
+    /// The ••• and the panel share a glass identity, so one morphs into the other (iOS 26)
+    @ViewBuilder
+    private func identified<V: View>(_ view: V) -> some View {
+        if #available(iOS 26.0, *) {
+            view.streamGlassID(namespace)
+        } else {
+            view
         }
     }
 }

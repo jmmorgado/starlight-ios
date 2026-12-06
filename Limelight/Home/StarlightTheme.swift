@@ -174,3 +174,30 @@ struct ControllerSupportBadge: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Liquid Glass
+
+extension View {
+    /// Starlight's one glass: Liquid Glass on iOS 26, a material before. `interactive` reacts to touches (buttons),
+    /// `clear` is the most transparent variant, and `tint` darkens or colours it (also the material before iOS 26).
+    @ViewBuilder
+    func slGlass<S: Shape>(_ shape: S, interactive: Bool = false, clear: Bool = false, tint: Color? = nil) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(SLGlassStyle.make(interactive: interactive, clear: clear, tint: tint), in: shape)
+        } else if let tint = tint {
+            self.background(shape.fill(tint).background(.ultraThinMaterial, in: shape))
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+        }
+    }
+}
+
+@available(iOS 26.0, *)
+private enum SLGlassStyle {
+    static func make(interactive: Bool, clear: Bool, tint: Color?) -> Glass {
+        var glass: Glass = clear ? .clear : .regular
+        if let tint = tint { glass = glass.tint(tint) }
+        if interactive { glass = glass.interactive() }
+        return glass
+    }
+}

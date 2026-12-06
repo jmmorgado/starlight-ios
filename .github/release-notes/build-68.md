@@ -1,0 +1,16 @@
+Faster artwork, and the same rules and look everywhere.
+
+## Artwork
+
+- Images from the web (Steam artwork for games not on your PC, game page logos, screenshots, trailers' posters, achievement icons and the Edit Artwork thumbnails) are now kept on your device: they show at once the next time, also without a connection, instead of being downloaded again.
+- Up to 300 MB, the oldest first to go; iOS can clear it when space is short, and Reset Starlight erases it.
+- Artwork is prepared before it's drawn, so the Library and the Home carousel scroll more smoothly.
+
+## Stream settings
+
+- Settings and the stream menu now share one set of rules for resolution, frame rate, bitrate, video codec, HDR, audio channels and Controller Layout, so they always offer the same choices.
+- The stream menu also moves a frame rate this screen can't show (120 FPS on a 60 Hz screen) to the fastest it can, as Settings does.
+
+## Look
+
+- Every glass surface (buttons, the PC button, panels, the setup guide, the stream menu and the statistics capsule) uses the same Liquid Glass on iOS 26, and the same material before.

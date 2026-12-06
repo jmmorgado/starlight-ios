@@ -1029,11 +1029,7 @@ private struct OnboardingRow<Trailing: View>: View {
 
 private struct OnboardingCardGlass: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        } else {
-            content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        }
+        content.slGlass(RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 }
 

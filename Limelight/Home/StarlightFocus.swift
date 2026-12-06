@@ -543,10 +543,6 @@ struct PanelGlass: ViewModifier {
     let corner: CGFloat
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-        } else {
-            content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-        }
+        content.slGlass(RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
 }

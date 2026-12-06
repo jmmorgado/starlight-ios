@@ -237,10 +237,6 @@ private struct StreamHUDTransition: ViewModifier {
 /// The same Liquid Glass as the stream menu's ••• (iOS 26); a material before
 private struct StreamHUDGlass: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: Capsule())
-        } else {
-            content.background(.ultraThinMaterial, in: Capsule())
-        }
+        content.slGlass(Capsule())
     }
 }
