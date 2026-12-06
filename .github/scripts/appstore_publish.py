@@ -63,7 +63,13 @@ def call(method, path, body=None):
         detail = error.read().decode(errors="replace")
         try:
             errors = json.loads(detail).get("errors", [])
-            detail = "; ".join(f"{e.get('title')}: {e.get('detail')}" for e in errors) or detail
+            parts = []
+            for e in errors:
+                parts.append(f"{e.get('title')}: {e.get('detail')}")
+                for group in (e.get("meta") or {}).get("associatedErrors", {}).values():
+                    for inner in group:
+                        parts.append(f"    · {inner.get('code')}: {inner.get('detail') or inner.get('title')}")
+            detail = "\n".join(parts) or detail
         except ValueError:
             pass
         raise ApiError(f"{method} {path.split('?')[0]} → {error.code} {detail}")
@@ -267,18 +273,49 @@ if problems:
     for problem in problems:
         print(f"  - {problem}")
 
+if problems:
+    if SUBMIT:
+        sys.exit("Not submitted: fix the steps above first")
+
+# Screenshots must have finished processing
+for _ in range(30):
+    pending = 0
+    for s_ in call("GET", f"/appStoreVersionLocalizations/{LOCALIZATION_ID}/appScreenshotSets?limit=50")["data"]:
+        for shot in call("GET", f"/appScreenshotSets/{s_['id']}/appScreenshots?limit=50")["data"]:
+            state = (shot["attributes"].get("assetDeliveryState") or {}).get("state")
+            if state != "COMPLETE":
+                pending += 1
+    if not pending:
+        break
+    print(f"  waiting for {pending} screenshots to finish processing…")
+    time.sleep(20)
+
+# An open (not yet submitted) review submission is reused. Adding the version to it is App Store Connect's own
+# check that nothing is missing; in a draft run the version is taken out again and nothing is submitted.
+query = urllib.parse.urlencode({"filter[app]": APP_ID, "filter[platform]": "IOS", "filter[state]": "READY_FOR_REVIEW"})
+open_submissions = call("GET", f"/reviewSubmissions?{query}")["data"]
+if open_submissions:
+    submission = open_submissions[0]
+    for item in call("GET", f"/reviewSubmissions/{submission['id']}/items")["data"]:
+        call("DELETE", f"/reviewSubmissionItems/{item['id']}")
+else:
+    submission = call("POST", "/reviewSubmissions", {"data": {"type": "reviewSubmissions",
+                      "attributes": {"platform": "IOS"},
+                      "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})["data"]
+try:
+    item = call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": submission["id"]}},
+                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VERSION_ID}}}}})["data"]
+except ApiError as error:
+    print(f"\n✗ Not ready for review:\n{error}")
+    sys.exit(1)
+print("✓ Ready for review: App Store Connect accepts this version")
+
 if not SUBMIT:
+    call("DELETE", f"/reviewSubmissionItems/{item['id']}")
     print("\nDraft updated. Nothing was sent to App Review.")
     sys.exit(0)
 
-if problems:
-    sys.exit("Not submitted: fix the steps above first")
-submission = call("POST", "/reviewSubmissions", {"data": {"type": "reviewSubmissions",
-                  "attributes": {"platform": "IOS"},
-                  "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})["data"]
-call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
-     "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": submission["id"]}},
-     "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VERSION_ID}}}}})
 call("PATCH", f"/reviewSubmissions/{submission['id']}", {"data": {"type": "reviewSubmissions",
      "id": submission["id"], "attributes": {"submitted": True}}})
 print(f"\n✓ {VERSION} sent to App Review")
