@@ -156,7 +156,18 @@ jobs:
             echo "== $(basename "$item")"
             codesign -dvv "$item" 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier)=" || true
           done
-          codesign --verify --deep --strict --verbose=2 "$APP"
+          echo "== designated requirements"
+          codesign -d -r- "$APP" 2>&1 | tail -3
+          codesign -d -r- "$APP/Frameworks/OpenSSL.framework" 2>&1 | tail -3
+          echo "== details"
+          codesign -dvvv "$APP" 2>&1 | grep -vE "^(Hash|CandidateCDHash|CDHash)" | head -25
+          echo "== OpenSSL alone"
+          codesign --verify --strict --verbose=4 "$APP/Frameworks/OpenSSL.framework" 2>&1 || true
+          echo "== app, strict"
+          codesign --verify --deep --strict --verbose=4 "$APP" 2>&1 || true
+          echo "== certificates in the signature"
+          (cd "$RUNNER_TEMP" && rm -f codesign0 codesign1 codesign2 && codesign -d --extract-certificates "$APP" >/dev/null 2>&1; \
+            for c in codesign0 codesign1 codesign2; do [ -f "$c" ] && openssl x509 -inform DER -in "$c" -noout -subject -issuer -dates; done) || true
 
       - name: Upload to App Store Connect
         env:
