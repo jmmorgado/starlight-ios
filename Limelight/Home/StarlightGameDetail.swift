@@ -363,7 +363,7 @@ struct GameDetailView: View {
                         .accessibilityLabel(game.name)
                 } else if !game.isInstalled, let appid = game.steamAppId, let url = SteamManager.logoURL(appid) {
                     // While the Steam-only game's artwork downloads
-                    AsyncImage(url: url) { phase in
+                    CachedAsyncImage(url: url) { phase in
                         if let image = phase.image {
                             image.resizable().aspectRatio(contentMode: .fit)
                         } else {
@@ -554,7 +554,7 @@ struct GameMediaRow: View {
     private func tile(url: String, isMovie: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack {
-                AsyncImage(url: URL(string: url)) { phase in
+                CachedAsyncImage(url: URL(string: url)) { phase in
                     if let image = phase.image {
                         image.resizable().aspectRatio(contentMode: .fill)
                     } else {
@@ -613,7 +613,7 @@ struct NewsRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if let url = SteamText.imageURLs(inBBCode: item.contents).first {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().aspectRatio(contentMode: .fill)
                     } else {
@@ -783,7 +783,7 @@ struct NewsArticlePage: View {
     var body: some View {
         DetailSubpage(title: item.isPatch ? "Patch Notes" : "News", scope: "detail-article") {
             if let url = SteamText.imageURLs(inBBCode: item.contents).first {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().aspectRatio(contentMode: .fit)
                     } else {
@@ -860,7 +860,7 @@ struct GameMediaOverlay: View {
             case .screenshots(let shots, _):
                 TabView(selection: $index) {
                     ForEach(Array(shots.enumerated()), id: \.offset) { i, shot in
-                        AsyncImage(url: URL(string: shot.full)) { phase in
+                        CachedAsyncImage(url: URL(string: shot.full)) { phase in
                             if let image = phase.image {
                                 image.resizable().aspectRatio(contentMode: .fit)
                             } else {

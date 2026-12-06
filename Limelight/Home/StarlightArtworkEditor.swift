@@ -169,7 +169,7 @@ struct ArtworkEditorView: View {
                         } label: {
                             ZStack {
                                 Color(white: kind == "logo" || kind == "icon" ? 0.18 : 0.12)
-                                AsyncImage(url: URL(string: option.thumb)) { phase in
+                                CachedAsyncImage(url: URL(string: option.thumb)) { phase in
                                     if let image = phase.image {
                                         image.resizable()
                                             .aspectRatio(contentMode: kind == "logo" || kind == "icon" ? .fit : .fill)

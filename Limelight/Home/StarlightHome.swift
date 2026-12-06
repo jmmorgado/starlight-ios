@@ -735,21 +735,13 @@ final class HomeModel: ObservableObject {
 
 // MARK: - Artwork loading
 
+/// Artwork files on the device, through the shared ImageStore (one memory cache for every image)
 final class ArtworkCache {
     static let shared = ArtworkCache()
-    private let cache = NSCache<NSString, UIImage>()
 
-    func image(_ path: String?) -> UIImage? {
-        guard let path = path else { return nil }
-        if let cached = cache.object(forKey: path as NSString) { return cached }
-        guard let image = UIImage(contentsOfFile: path) else { return nil }
-        cache.setObject(image, forKey: path as NSString)
-        return image
-    }
+    func image(_ path: String?) -> UIImage? { ImageStore.shared.image(atPath: path) }
 
-    func remove(_ paths: [String?]) {
-        for case let path? in paths { cache.removeObject(forKey: path as NSString) }
-    }
+    func remove(_ paths: [String?]) { ImageStore.shared.remove(paths: paths) }
 }
 
 /// Artwork of Steam games that aren't on the PC. It's downloaded on demand, as the games appear

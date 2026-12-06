@@ -579,7 +579,7 @@ struct AchievementRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: achievement.achieved ? achievement.icon : achievement.iconGray)) { phase in
+            CachedAsyncImage(url: URL(string: achievement.achieved ? achievement.icon : achievement.iconGray)) { phase in
                 if let image = phase.image {
                     image.resizable()
                 } else {
