@@ -113,6 +113,7 @@ struct TrailerMuteButton: View {
 struct HomeCarousel: View {
     let games: [GameItem]
     @ObservedObject var model: HomeModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let height: CGFloat
     /// Space to keep clear at the bottom (tab bar) when the carousel fills the screen
     let bottomInset: CGFloat
@@ -396,6 +397,8 @@ struct HomeCarousel: View {
 
     private func step() {
         guard active, playback.neighbor == nil, let game = current else { return }
+        // Reduce Motion: no trailer starts by itself and the carousel doesn't move on by itself (swipe to change)
+        if reduceMotion { return }
         if let player = playback.player {
             // Trailer on screen: fade it in once frames are coming
             if !playback.videoVisible, player.timeControlStatus == .playing {
@@ -565,7 +568,7 @@ struct HomeCarousel: View {
                     if let achievements = achievementsLine(game) {
                         Text(achievements)
                             .slFont(compact ? 13 : 14, weight: .medium)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(SL.onArtMuted)
                     }
                     if let controller = controller {
                         ControllerSupportSymbol(support: controller, size: compact ? 13 : 14)
@@ -885,7 +888,7 @@ struct ShelfCard: View {
                 }
                 Text(status)
                     .slFont(13, weight: .semibold)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(SL.onArtSecondary)
                     .lineLimit(1)
                 if let controller = game.steamAppId.flatMap({ store.info[$0]?.controller }) {
                     ControllerSupportSymbol(support: controller, size: 13)
@@ -908,12 +911,12 @@ struct ShelfCard: View {
         }
         .frame(width: width, height: height)
         .opacity(game.hidden ? 0.45 : 1)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SL.radiusCard, style: .continuous))
         // Taps only inside the card: the art is wider than the card and, clipped or not, would catch
         // taps meant for the card on its left
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: SL.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: SL.radiusCard, style: .continuous)
                 .stroke(.white.opacity(selected ? 0.95 : 0.12), lineWidth: selected ? 2.5 : 1)
         )
         .shadow(color: .black.opacity(0.4), radius: selected ? 10 : 5, y: 4)
@@ -971,7 +974,7 @@ struct PosterCard: View {
                     .frame(height: height * 0.3)
                 Text(hours)
                     .slFont(height > 200 ? 13 : 11.5, weight: .semibold)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(SL.onArtSecondary)
                     .lineLimit(1)
                     .padding(.horizontal, 8)
                     .padding(.bottom, 8)
@@ -998,10 +1001,10 @@ struct PosterCard: View {
         }
         .frame(width: width, height: height)
         .opacity(game.hidden ? 0.45 : 1)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SL.radiusPoster, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: SL.radiusPoster, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: SL.radiusPoster, style: .continuous)
                 .stroke(.white.opacity(0.12), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.35), radius: 5, y: 3)

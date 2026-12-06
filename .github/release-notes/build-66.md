@@ -29,6 +29,11 @@ Controller support at a glance, new stream statistics, a simpler PC button, trai
 - Simpler than before: no Picture in Picture, no playback-speed menu, and the tab bar no longer shows under the trailer.
 - With a controller: ✕ play/pause, ← / → back and forward 10 seconds, ○ closes, as before.
 
+## Game page and Home
+
+- The game page's stats line under the logo now matches the Home carousel (same size and weight, in white).
+- With **Reduce Motion** on, the Home carousel no longer moves on or starts trailers by itself; swipe to change game.
+
 ## Look
 
 - **One Starlight gold:** the same gold everywhere, including the setup guide (which used a slightly different shade).

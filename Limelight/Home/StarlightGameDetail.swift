@@ -388,9 +388,10 @@ struct GameDetailView: View {
                         .padding(.vertical, 5)
                         .glassCapsule()
                     }
+                    // Same as the carousel's stats line
                     Text(subtitle)
-                        .slFont(13, weight: .medium)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .slFont(isPhone ? 14 : 15, weight: .semibold)
+                        .foregroundStyle(SL.onArt)
                 }
                 if let controller = game.steamAppId.flatMap({ store.info[$0]?.controller }) {
                     ControllerSupportBadge(support: controller)
@@ -435,88 +436,6 @@ struct RowSnapping: ViewModifier {
         }
     }
 }
-
-struct GameCard: View {
-    let game: GameItem
-    let selected: Bool
-    let portrait: Bool
-    let height: CGFloat
-    var showsReadyBadge = false
-    /// Steam-only games download their artwork as they appear
-    @ObservedObject private var steamArt = SteamOnlyArtwork.shared
-
-    var body: some View {
-        let width = portrait ? height * 2 / 3 : height * 16 / 9
-        ZStack(alignment: .bottomLeading) {
-            // Portrait cards: the portrait cover. Landscape cards: the same background as the Home screen, plus the logo
-            ArtworkImage(path: portrait ? game.artPath("grid") : (game.artPath("hero") ?? game.artPath("grid")), fallbackText: game.name,
-                         remoteURL: game.isInstalled ? nil : game.steamAppId.flatMap { portrait ? SteamManager.coverURL($0) : SteamManager.heroURL($0) })
-                .frame(width: width, height: height)
-                .clipped()
-                .onAppear { steamArt.ensure(game) }
-
-            if showsReadyBadge && game.isInstalled {
-                Text("Ready to Play")
-                    .slFont(10, weight: .bold)
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(SL.statusOnline, in: Capsule())
-                    .padding(8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            }
-
-            if !portrait {
-                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
-                if let logo = ArtworkCache.shared.image(game.logoPath) {
-                    Image(uiImage: logo)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxWidth: width * 0.6, maxHeight: height * 0.4, alignment: .bottomLeading)
-                        .padding(10)
-                } else {
-                    Text(game.name)
-                        .slFont(12.5, weight: .bold)
-                        .lineLimit(1)
-                        .padding(10)
-                }
-            }
-
-            HStack(spacing: 6) {
-                if game.pinned {
-                    Image(systemName: "pin.fill")
-                        .slFont(10, weight: .bold)
-                        .foregroundStyle(SL.accent)
-                        .padding(5)
-                        .background(.black.opacity(0.55), in: Circle())
-                }
-                if game.running {
-                    Circle()
-                        .fill(SL.statusOnline)
-                        .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(.black.opacity(0.4), lineWidth: 2))
-                }
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        }
-        .frame(width: width, height: height)
-        .opacity(game.hidden ? 0.45 : 1)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(.white.opacity(selected ? 0.95 : 0.15), lineWidth: selected ? 2.5 : 1)
-        )
-        .shadow(color: .black.opacity(0.4), radius: selected ? 10 : 5, y: 4)
-        .scaleEffect(selected ? 1.03 : 1)
-        .animation(.easeInOut(duration: 0.2), value: selected)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(game.name + (game.running ? ", running" : "") + (game.pinned ? ", pinned" : ""))
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
 
 // MARK: - Game page: Steam store sections (description, media, patches, news, achievements)
 

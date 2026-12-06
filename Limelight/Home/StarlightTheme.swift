@@ -26,7 +26,10 @@ enum SL {
 
     /// Text and icons over artwork (always on a dark scrim)
     static let onArt = Color.white
-    static let onArtSecondary = Color.white.opacity(0.72)
+    /// Status on cards and posters ("12 hr ago", "310 h played")
+    static let onArtSecondary = Color.white.opacity(0.85)
+    /// Quieter lines over artwork (the carousel's achievements)
+    static let onArtMuted = Color.white.opacity(0.6)
     /// The "off" part of the controller symbols over artwork (not for text)
     static let onArtTertiary = Color.white.opacity(0.38)
 
