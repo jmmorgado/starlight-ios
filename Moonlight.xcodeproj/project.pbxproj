@@ -1328,6 +1328,7 @@
 				MARKETING_VERSION = 0.41.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jmmorgado.starlight;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STARLIGHT_DISPLAY_NAME = Starlight;
 				PROVISIONING_PROFILE = "";
 				SKIP_INSTALL = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "Limelight/Input/Moonlight-Bridging-Header.h";
@@ -1378,6 +1379,7 @@
 				MARKETING_VERSION = 0.41.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jmmorgado.starlight;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STARLIGHT_DISPLAY_NAME = Starlight;
 				PROVISIONING_PROFILE = "";
 				SKIP_INSTALL = NO;
 				SWIFT_COMPILATION_MODE = wholemodule;

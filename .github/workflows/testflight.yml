@@ -1,0 +1,26 @@
+name: TestFlight
+
+# Each push to starlight (a deploy) goes to the "Starlight PC Streaming" app in TestFlight,
+# with the same 0.N.0 as its GitHub release. build-ipa.yml still publishes the unsigned .ipa.
+on:
+  push:
+    branches:
+      - starlight
+    paths-ignore:
+      - '.github/retag-trigger'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  testflight:
+    uses: ./.github/workflows/testflight-build.yml
+    with:
+      variant: release
+    secrets: inherit

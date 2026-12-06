@@ -43,3 +43,9 @@ Controller support at a glance, new stream statistics, a simpler PC button, trai
 
 - Text in Home, Library, Search, game pages, Settings, the setup guide and the stream menu now follows **Settings › Display & Brightness › Text Size** (and Larger Text in Accessibility). At the default size nothing changes; bigger or smaller sizes scale everything the same way the system apps do.
 - Symbols next to text scale with it.
+
+## TestFlight
+
+- Starlight now comes through **TestFlight** too, signed by Apple: each release goes to the Starlight app in TestFlight, with the same version number as here. The unsigned `Starlight.ipa` for Sideloadly stays below.
+- Installed from TestFlight, the app lasts 90 days and updates without Sideloadly.
+- The local network and Bluetooth permission texts now say Starlight instead of Moonlight.
