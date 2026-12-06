@@ -12,12 +12,14 @@ Streaming itself is Moonlight's: same video, audio, input and pairing. Starlight
 - **Home:** the featured game with full-screen artwork, **Play** (or **Resume** and **Quit** when it's already running), then **Continue Playing** and **Ready to Play** rows. Pinned games always come first.
 - **Library:** your whole collection, meaning every Steam game you own plus everything on the PC, merged by Steam appid. Games on the PC carry a **Ready to Play** badge. Filter by All / Ready to Play / Not Installed and sort by Name, Recently Played or Most Played.
 - **Search** across the whole collection.
-- Native iOS 26 tab bar, navigation bar and menus, with the system Liquid Glass animations. The top right capsule holds the PC button (with its online/offline/unpaired status), clock, controller, network and battery.
+- Native iOS 26 tab bar, navigation bar and menus, with the system Liquid Glass animations. The PC button at the top right shows the PC's name with its status dot (online, offline, not paired), and turns into a green check when it connects. Text follows the system **Text Size**, and **Reduce Motion** stops the Home carousel from moving on by itself.
 
 ### Game page
 - Opens with the native zoom transition.
 - **Steam playtime:** total hours, last two weeks and last played date.
 - **Achievements:** progress bar and the full list with icons, unlock dates and rarity. Rare ones (under 10% of players) are highlighted in gold, and hidden ones stay hidden until unlocked.
+- **Controller support** from Steam (full, partial or keyboard only), also on the Home carousel and the cards.
+- **Trailers** in the system full-screen player, with AirPlay.
 
 ### Artwork
 For every game, installed or not, each image (cover, background, logo) comes from the first source that has it:
@@ -41,6 +43,7 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 
 ### Stream menu
 - A small clear-glass **•••** button shows at the top centre for a few seconds when the stream starts (always, with **Always Show Menu Button**), in the same place with or without the on-screen gamepad. Pull it (or swipe from the left edge) and it stretches; past a short distance it morphs into the menu panel, and back into the button when you close it. Holding Start opens it too.
+- **Statistics** show as a small glass capsule at the top centre (latency, frame rate, lost frames, resolution, codec); tap its ✕ to hide it.
 - The panel: back to game, keyboard (the iOS keyboard, also with a 3-finger tap), Controls, Stream Settings (Video and Audio, applied with Apply and Reconnect), stats, disconnect and quit. It's as tall as its options, and the game keeps playing behind it, undimmed.
 - **Quick Suspend** (Rubylight): the button shows only when the game can be suspended; when it can't, a short card says why.
 - **External Display:** with the game on the TV as a second screen, the on-screen gamepad and the keyboard show on your iPhone or iPad over the game's artwork. Mirror shows everything on both screens.
@@ -58,7 +61,11 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 
 ## Install
 
-There's no App Store build. Each push to the `starlight` branch builds an unsigned `.ipa` with GitHub Actions and publishes it as a [release](https://github.com/jmmorgado/starlight-ios/releases).
+### TestFlight
+Each release also goes to **TestFlight**, signed by Apple, with the same version number. Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. **Starlight Beta** (its own app, with a β on the icon) gets every development build.
+
+### Sideloading
+Each push to the `starlight` branch also builds an unsigned `.ipa` with GitHub Actions and publishes it as a [release](https://github.com/jmmorgado/starlight-ios/releases).
 
 1. Download `Starlight.ipa` from the [latest release](https://github.com/jmmorgado/starlight-ios/releases/latest).
 2. Install it with [Sideloadly](https://sideloadly.io) (Windows or macOS) using your Apple ID. Starlight has its own Bundle ID (`com.jmmorgado.starlight`), so it installs alongside the official Moonlight.
@@ -86,6 +93,7 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 - Notes come from `.github/release-notes/build-<N>.md` when that file exists, or from the commit message otherwise.
 - Commits with `[skip ci]` in the message don't build.
 - Pushes to any other branch run [`build-test-ipa.yml`](.github/workflows/build-test-ipa.yml): same `.ipa`, kept as a workflow artifact for 14 days instead of a release.
+- [`testflight.yml`](.github/workflows/testflight.yml) (pushes to `starlight`) and [`testflight-beta.yml`](.github/workflows/testflight-beta.yml) (pushes to `review-fixes`, as Starlight Beta) sign the app and upload it to App Store Connect with the App Store Connect API key in the `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets (Admin role). Each run makes a temporary Apple Distribution certificate and App Store profile, signs with a designated requirement on the team ID, and revokes them at the end.
 
 ### With Xcode
 1. `git clone --recursive -b starlight https://github.com/jmmorgado/starlight-ios.git`
