@@ -10,6 +10,7 @@ on:
       - 'README.md'
       - '.github/release-notes/**'
       - '**.md'
+      - 'appstore/**'
   workflow_dispatch:
 
 concurrency:

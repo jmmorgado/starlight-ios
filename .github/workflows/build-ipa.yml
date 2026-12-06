@@ -10,6 +10,7 @@ on:
     # The retag trigger file only runs the "Retag releases" workflow
     paths-ignore:
       - '.github/retag-trigger'
+      - 'appstore/**'
   workflow_dispatch:
 
 concurrency:

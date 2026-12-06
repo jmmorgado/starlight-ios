@@ -8,6 +8,7 @@ on:
       - starlight
     paths-ignore:
       - '.github/retag-trigger'
+      - 'appstore/**'
   workflow_dispatch:
 
 concurrency:

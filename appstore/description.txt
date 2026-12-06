@@ -1,0 +1,14 @@
+Starlight streams the games on your gaming PC to your iPhone and iPad, in a native design with your library's artwork, playtime and achievements.
+
+• Home and Library: your Steam collection and everything on your PC, with Ready to Play games first
+• Game pages: playtime, achievements with rarity, controller support and trailers
+• Up to 4K, 120 FPS and HDR on supported devices, HEVC and AV1, 5.1 and 7.1 surround
+• Controllers: Xbox, DualSense with adaptive triggers, Nintendo Switch, plus an on-screen gamepad, touch, keyboard and mouse
+• A Liquid Glass stream menu with the keyboard, controls, stream settings and statistics, without leaving the game
+• Play on your TV with your iPhone or iPad as a second screen
+• Shortcuts, Siri, Spotlight, pinned games on the app icon and Wake-on-LAN
+• Extras with Rubylight: Quick Suspend and guests
+
+Requires a PC running Sunshine, Apollo, Vibepollo, Vibeshine or Rubylight on the same network. A Steam account is optional (library and achievements). Starlight includes no games.
+
+Built on Moonlight (GPLv3). Not affiliated with Valve, Microsoft, Sony, Nintendo or the Moonlight Game Streaming Project.
