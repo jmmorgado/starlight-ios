@@ -62,7 +62,7 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 ## Install
 
 ### TestFlight
-Each release also goes to **TestFlight**, signed by Apple, with the same version number. Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. **Starlight Beta** (its own app, with a β on the icon) gets every development build.
+Each release also goes to **TestFlight**, signed by Apple, with the same version number. Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. **Starlight Beta** (its own app, with a β on the icon) gets every development build. The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
 
 ### Sideloading
 Each push to the `starlight` branch also builds an unsigned `.ipa` with GitHub Actions and publishes it as a [release](https://github.com/jmmorgado/starlight-ios/releases).
@@ -93,7 +93,8 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 - Notes come from `.github/release-notes/build-<N>.md` when that file exists, or from the commit message otherwise.
 - Commits with `[skip ci]` in the message don't build.
 - Pushes to any other branch run [`build-test-ipa.yml`](.github/workflows/build-test-ipa.yml): same `.ipa`, kept as a workflow artifact for 14 days instead of a release.
-- [`testflight.yml`](.github/workflows/testflight.yml) (pushes to `starlight`) and [`testflight-beta.yml`](.github/workflows/testflight-beta.yml) (pushes to `review-fixes`, as Starlight Beta) sign the app and upload it to App Store Connect with the App Store Connect API key in the `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets (Admin role). Each run makes a temporary Apple Distribution certificate and App Store profile, signs with a designated requirement on the team ID, and revokes them at the end.
+- [`testflight.yml`](.github/workflows/testflight.yml) (pushes to `starlight`) and [`testflight-beta.yml`](.github/workflows/testflight-beta.yml) (pushes to `review-fixes`, as Starlight Beta) sign the app and upload it to App Store Connect with the App Store Connect API key in the `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets (Admin role). They sign with the fixed Apple Distribution certificate in the `DIST_CERT_P12` and `DIST_CERT_PASSWORD` secrets (made or renewed on Windows with [`tools/new-distribution-cert.ps1`](tools/new-distribution-cert.ps1)), or a temporary one when it's missing, with a designated requirement on the team ID.
+- [`appstore-metadata.yml`](.github/workflows/appstore-metadata.yml) fills in the App Store page from `appstore/` (on pushes to `review-fixes` that change it, or by hand) and submits it for review, from `starlight` only.
 
 ### With Xcode
 1. `git clone --recursive -b starlight https://github.com/jmmorgado/starlight-ios.git`
