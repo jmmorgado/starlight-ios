@@ -131,8 +131,20 @@ def age_rating():
             answers[key] = False
         else:
             answers[key] = "NONE"
-    call("PATCH", f"/ageRatingDeclarations/{declaration['id']}",
-         {"data": {"type": "ageRatingDeclarations", "id": declaration["id"], "attributes": answers}})
+    # New questions appear over time: the API names any answer of the wrong type, so fix those and try again
+    import re
+    for _ in range(4):
+        try:
+            call("PATCH", f"/ageRatingDeclarations/{declaration['id']}",
+                 {"data": {"type": "ageRatingDeclarations", "id": declaration["id"], "attributes": answers}})
+            return
+        except ApiError as error:
+            wrong = re.findall(r"attribute '(\w+)'\. Expected a (BOOLEAN|STRING)", str(error))
+            if not wrong:
+                raise
+            for key, kind in wrong:
+                answers[key] = False if kind == "BOOLEAN" else "NONE"
+    raise ApiError("age rating questions kept changing")
 
 
 def price():
