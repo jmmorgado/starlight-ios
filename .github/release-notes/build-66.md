@@ -14,6 +14,7 @@ Controller support at a glance, new stream statistics, a simpler PC button, trai
 - Tap the **✕** at its right to hide it without opening the menu: it compacts into the ✕ and fades away. Touches anywhere else on it go to the game.
 - While it shows, the ••• and the on-screen gamepad's top rows (triggers, bumpers and the centre row) move down to make room for it; sticks, D-pad and face buttons stay where they are.
 - With the game on a TV, the statistics show on the TV, without the ✕ (hide them from the menu).
+- The on-screen gamepad is now always dark glass, like the ••• and the statistics, also when the iPhone or iPad is in Light Mode.
 
 ## PC button
 

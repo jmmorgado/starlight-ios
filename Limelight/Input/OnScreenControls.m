@@ -119,6 +119,9 @@ static const float STICK_DEAD_ZONE = 0.08f;
     _container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _container.userInteractionEnabled = NO;
     _container.backgroundColor = [UIColor clearColor];
+    // Starlight: always dark, like the system's controls over full-screen video and the stream menu's •••,
+    // whatever the system appearance (the content behind is the game, not the app)
+    _container.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _container.hidden = YES;
     // Starlight: the StreamHUD tells how much room it takes at the top
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(streamHUDInsetChanged:)
@@ -456,7 +459,7 @@ static UIView* OSCMakeGlass(void) {
         view = [[UIVisualEffectView alloc] initWithEffect:[UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular]];
     }
     else {
-        view = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
+        view = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
         view.contentView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
         view.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.3].CGColor;
         view.layer.borderWidth = 1;
