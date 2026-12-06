@@ -111,63 +111,80 @@ jobs:
             STARLIGHT_BUILD_LABEL="$LABEL" \
             archive
 
-      - name: Sign (cloud-managed distribution certificate)
+      - name: Temporary certificate and profile
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>app-store-connect</string>
-            <key>destination</key>
-            <string>export</string>
-            <key>signingStyle</key>
-            <string>automatic</string>
-            <key>teamID</key>
-            <string>$TEAM_ID</string>
-            <key>manageAppVersionAndBuildNumber</key>
-            <false/>
-            <key>uploadSymbols</key>
-            <true/>
-          </dict>
-          </plist>
-          PLIST
-          xcodebuild -exportArchive \
-            -archivePath build/Starlight.xcarchive \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath build/export \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-          ls -lh build/export
+          SIGN_DIR="$RUNNER_TEMP/signing"
+          echo "SIGN_DIR=$SIGN_DIR" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_signing.py create \
+            "$BUNDLE_ID" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_PATH" "$SIGN_DIR" \
+            "Starlight CI ${{ inputs.variant }} ${{ github.run_id }}"
 
-      - name: Check the signatures
+          # A keychain of its own, for this run only
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          curl -fsSL -o "$SIGN_DIR/wwdr-g3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$SIGN_DIR/wwdr-g3.cer" -k "$KEYCHAIN" -T /usr/bin/codesign || true
+          security import "$SIGN_DIR/key.pem" -k "$KEYCHAIN" -T /usr/bin/codesign
+          security import "$SIGN_DIR/cert.der" -k "$KEYCHAIN" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY=$(openssl x509 -inform DER -in "$SIGN_DIR/cert.der" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
+          echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Sign and package
         run: |
-          IPA=$(find build/export -maxdepth 1 -name "*.ipa" | head -n 1)
-          echo "IPA=$IPA" >> "$GITHUB_ENV"
-          rm -rf "$RUNNER_TEMP/check" && mkdir -p "$RUNNER_TEMP/check"
-          unzip -q "$IPA" -d "$RUNNER_TEMP/check"
-          APP=$(find "$RUNNER_TEMP/check/Payload" -maxdepth 1 -name "*.app" | head -n 1)
-          for item in "$APP" "$APP"/Frameworks/*; do
-            echo "== $(basename "$item")"
-            codesign -dvv "$item" 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier)=" || true
+          # The designated requirement names the team (OU), not the certificate's name: Xcode writes the
+          # name's "ã" decomposed, which then doesn't match the certificate, and App Store Connect refuses it
+          requirement() {
+            echo "=designated => anchor apple generic and identifier \"$1\" and certificate leaf[subject.OU] = \"$TEAM_ID\" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */"
+          }
+          PKG="$RUNNER_TEMP/package"
+          rm -rf "$PKG" && mkdir -p "$PKG/Payload"
+          cp -R build/Starlight.xcarchive/Products/Applications/*.app "$PKG/Payload/"
+          APP=$(find "$PKG/Payload" -maxdepth 1 -name "*.app" | head -n 1)
+          cp "$SIGN_DIR/profile.mobileprovision" "$APP/embedded.mobileprovision"
+
+          plutil -create xml1 "$SIGN_DIR/entitlements.plist"
+          plutil -insert application-identifier -string "$TEAM_ID.$BUNDLE_ID" "$SIGN_DIR/entitlements.plist"
+          plutil -insert com.apple.developer.team-identifier -string "$TEAM_ID" "$SIGN_DIR/entitlements.plist"
+          plutil -insert get-task-allow -bool NO "$SIGN_DIR/entitlements.plist"
+          plutil -insert beta-reports-active -bool YES "$SIGN_DIR/entitlements.plist"
+          plutil -insert keychain-access-groups -array "$SIGN_DIR/entitlements.plist"
+          plutil -insert keychain-access-groups.0 -string "$TEAM_ID.$BUNDLE_ID" "$SIGN_DIR/entitlements.plist"
+
+          # Frameworks first, then the app
+          for framework in "$APP"/Frameworks/*.framework; do
+            [ -d "$framework" ] || continue
+            ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$framework/Info.plist")
+            codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp=none \
+              --requirements "$(requirement "$ID")" "$framework"
           done
-          echo "== designated requirements"
-          codesign -d -r- "$APP" 2>&1 | tail -3
-          codesign -d -r- "$APP/Frameworks/OpenSSL.framework" 2>&1 | tail -3
-          echo "== details"
-          codesign -dvvv "$APP" 2>&1 | grep -vE "^(Hash|CandidateCDHash|CDHash)" | head -25
-          echo "== OpenSSL alone"
-          codesign --verify --strict --verbose=4 "$APP/Frameworks/OpenSSL.framework" 2>&1 || true
-          echo "== app, strict"
-          codesign --verify --deep --strict --verbose=4 "$APP" 2>&1 || true
-          echo "== certificates in the signature"
-          (cd "$RUNNER_TEMP" && rm -f codesign0 codesign1 codesign2 && codesign -d --extract-certificates "$APP" >/dev/null 2>&1; \
-            for c in codesign0 codesign1 codesign2; do [ -f "$c" ] && openssl x509 -inform DER -in "$c" -noout -subject -issuer -dates; done) || true
+          for dylib in "$APP"/Frameworks/*.dylib; do
+            [ -f "$dylib" ] || continue
+            codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp=none "$dylib"
+          done
+          codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp=none \
+            --entitlements "$SIGN_DIR/entitlements.plist" --generate-entitlement-der \
+            --requirements "$(requirement "$BUNDLE_ID")" "$APP"
+
+          echo "== check"
+          codesign -d -r- "$APP" 2>&1 | tail -1
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+          if [ -d build/Starlight.xcarchive/SwiftSupport ]; then
+            cp -R build/Starlight.xcarchive/SwiftSupport "$PKG/"
+          fi
+          (cd "$PKG" && zip -qry Starlight.ipa Payload $( [ -d SwiftSupport ] && echo SwiftSupport ))
+          echo "IPA=$PKG/Starlight.ipa" >> "$GITHUB_ENV"
+          ls -lh "$PKG/Starlight.ipa"
 
       - name: Upload to App Store Connect
         env:
@@ -181,6 +198,15 @@ jobs:
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           echo "Uploaded $BUNDLE_ID $VERSION ($BUILD_NUMBER). It shows in TestFlight once App Store Connect has processed it."
 
-      - name: Remove the key
+      - name: Revoke the temporary certificate and remove the key
         if: always()
-        run: rm -rf "$RUNNER_TEMP/asc" ~/.appstoreconnect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          if [ -n "$SIGN_DIR" ] && [ -f "$KEY_PATH" ]; then
+            "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_signing.py cleanup \
+              "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_PATH" "$SIGN_DIR" || true
+          fi
+          [ -n "$KEYCHAIN" ] && security delete-keychain "$KEYCHAIN" || true
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/signing" ~/.appstoreconnect
