@@ -3,8 +3,16 @@ name: App Store page
 # Run by hand (Actions › App Store page › Run workflow). Fills in the App Store page of
 # "Starlight PC Streaming" from appstore/ (texts, screenshots, categories, age rating, price, version and build)
 # with the App Store Connect API key. "Submit for review" sends it to App Review, and only from starlight:
-# from any other branch it only updates the draft.
+# from any other branch it only updates the draft. A push to review-fixes that changes appstore/ also updates
+# the draft by itself (manual runs only appear once this file is on starlight, GitHub's default branch).
 on:
+  push:
+    branches:
+      - review-fixes
+    paths:
+      - 'appstore/**'
+      - '.github/workflows/appstore-metadata.yml'
+      - '.github/scripts/appstore_publish.py'
   workflow_dispatch:
     inputs:
       submit:
