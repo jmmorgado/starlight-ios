@@ -230,6 +230,7 @@ final class ImageStore {
 
     func remove(paths: [String?]) {
         for case let path? in paths { memory.removeObject(forKey: path as NSString) }
+        ArtworkRevision.shared.bump()
     }
 
     // MARK: Images from the web
@@ -302,6 +303,17 @@ final class ImageStore {
     }
 }
 
+/// Moves on whenever artwork on the device is replaced (Edit Artwork, new downloads). Artwork views observe it, so
+/// they draw the new file even though its path is the same (SwiftUI would otherwise keep showing the old image)
+final class ArtworkRevision: ObservableObject {
+    static let shared = ArtworkRevision()
+    @Published private(set) var value = 0
+
+    func bump() {
+        if Thread.isMainThread { value += 1 } else { DispatchQueue.main.async { self.value += 1 } }
+    }
+}
+
 /// AsyncImage with Starlight's memory and disk cache: the same content closure and phases, but an image seen
 /// before shows at once (also offline) instead of being downloaded again.
 struct CachedAsyncImage<Content: View>: View {
@@ -343,6 +355,8 @@ struct ArtworkImage: View {
     let path: String?
     let fallbackText: String
     var remoteURL: URL? = nil
+    /// Redraws when artwork is replaced in place
+    @ObservedObject private var revision = ArtworkRevision.shared
 
     var body: some View {
         if let image = ArtworkCache.shared.image(path) {
@@ -378,6 +392,22 @@ struct ArtworkImage: View {
 }
 
 /// The game options shown in the ••• menu and on long-press
+/// A game card's ••• (and long press): Play first, then the same options as the game page's •••
+struct GameCardMenuItems: View {
+    let game: GameItem
+    @ObservedObject var model: HomeModel
+
+    var body: some View {
+        if game.isInstalled {
+            Button { model.launch(game) } label: {
+                Label("Play", systemImage: "play.fill")
+            }
+            Divider()
+        }
+        GameMenuItems(game: game, model: model)
+    }
+}
+
 struct GameMenuItems: View {
     let game: GameItem
     @ObservedObject var model: HomeModel

@@ -890,9 +890,21 @@ struct ShelfCard: View {
                     ControllerSupportSymbol(support: controller, size: 13)
                 }
                 Spacer(minLength: 4)
+                // Like the Apple TV app's cards: Play and the game's options without opening its page
+                Menu {
+                    GameCardMenuItems(game: game, model: model)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .slFont(15, weight: .semibold)
+                        .foregroundStyle(SL.onArtSecondary)
+                        .frame(width: 36, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Game options")
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 9)
+            .padding(.leading, 12)
+            .padding(.trailing, 4)
+            .padding(.bottom, 5)
 
             HStack(spacing: 6) {
                 if game.running {
@@ -920,6 +932,8 @@ struct ShelfCard: View {
         .animation(.easeInOut(duration: 0.2), value: selected)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(game.name + (game.running ? ", running" : "") + ", " + status)
+        // The ••• is merged into the card for VoiceOver: Play stays one action away
+        .accessibilityAction(named: Text("Play")) { if game.isInstalled { model.launch(game) } }
         .task(id: game.steamAppId) {
             if let appid = game.steamAppId {
                 store.requestInfoSoon(appid)

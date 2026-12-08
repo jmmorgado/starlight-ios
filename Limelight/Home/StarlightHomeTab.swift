@@ -236,7 +236,7 @@ struct GameRow: View {
                                       model: model)
                                 .modifier(ZoomSource(id: prefix + game.id, zoom: zoom))
                                 .onTapGesture { activate(game) }
-                                .contextMenu { GameMenuItems(game: game, model: model) }
+                                .contextMenu { GameCardMenuItems(game: game, model: model) }
                                 .gameFocus(prefix + game.id) { activate(game) }
                         }
                     }

@@ -14,3 +14,11 @@ Faster artwork, and the same rules and look everywhere.
 ## Look
 
 - Every glass surface (buttons, the PC button, panels, the setup guide, the stream menu and the statistics capsule) uses the same Liquid Glass on iOS 26, and the same material before.
+
+## Game cards
+
+- The horizontal game cards on Home have a **•••**, like the Apple TV app's: **Play** and the same options as the game page's ••• (Pin, Copy Shortcut Link, Save Icon to Photos, Edit Artwork, Hide Game…), without opening the game. A long press shows the same menu.
+
+## Fixes
+
+- A new background, cover or logo picked in Edit Artwork now shows right away everywhere, instead of after restarting Starlight.
