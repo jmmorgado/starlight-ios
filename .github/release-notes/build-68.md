@@ -22,3 +22,11 @@ Faster artwork, and the same rules and look everywhere.
 ## Fixes
 
 - A new background, cover or logo picked in Edit Artwork now shows right away everywhere, instead of after restarting Starlight.
+
+## iCloud
+
+- Your **Steam account** and keys, **pinned and hidden games**, **recently played** and the **artwork** you picked follow your Apple ID to your other devices, through iCloud. Nothing goes to a server; it stays in your iCloud.
+- PCs, pairing and the stream, controller and audio settings stay on each device: each device is its own client on your PC, with its own access.
+- On a new device, the setup skips the Steam step when your account is already there.
+- **Reinstalling Starlight** on the same device brings it back as it was: no setup and no new PIN. Reset Starlight starts from scratch.
+- Settings shows whether **iCloud Sync** is on. The Starlight.ipa for Sideloadly works the same, without syncing.

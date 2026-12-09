@@ -1,0 +1,303 @@
+//
+//  StarlightCloud.swift
+//  Starlight
+//
+//  iCloud sync: the library choices follow the Apple ID to every device with Starlight. Nothing goes to a
+//  server of ours; the data lives in the user's iCloud (key-value store, and the iCloud Keychain for the keys).
+//
+
+import Foundation
+import Security
+import UIKit
+
+/// Keeps a few of Starlight's library choices in iCloud's key-value store, the same on every device signed in to
+/// the same Apple ID: pinned games, hidden games, when each game was last played, the Steam account (ID), and the
+/// artwork picked in Edit Artwork (SteamGridDB matches and images). The Steam and SteamGridDB keys sync through the
+/// iCloud Keychain instead (see SyncedKeychain).
+///
+/// Not synced, on purpose: PCs and pairing (each device is its own client on the PC, with its own access) and the
+/// stream, controller and audio settings (each device has its own).
+///
+/// Each value carries the time it was last changed; the newer one wins, and a value that was there before sync
+/// existed counts as the oldest, so a new device takes what iCloud has. Last played is merged game by game.
+/// Without iCloud (signed out, or an app re-signed by someone else, like the unsigned .ipa) everything keeps
+/// working on this device alone.
+@objc final class StarlightCloud: NSObject, ObservableObject {
+    @objc static let shared = StarlightCloud()
+
+    enum Status: Equatable {
+        case on
+        case signedOut
+        case unavailable
+    }
+
+    @Published private(set) var status: Status = .unavailable
+
+    static let pinnedKey = "StarlightPinnedApps"
+    static let hiddenKey = "StarlightHiddenGames"
+    static let lastPlayedKey = "StarlightLastPlayed"
+    static let steamIDKey = "StarlightSteamID"
+    static let matchKey = "StarlightSteamGridDBMatchOverrides"
+    static let artKey = "StarlightSteamGridDBArtOverrides"
+    private static let syncedKeys = [pinnedKey, hiddenKey, lastPlayedKey, steamIDKey, matchKey, artKey]
+    /// When each value last changed on this device (seconds since 1970)
+    private static let stampsKey = "StarlightCloudStamps"
+
+    private let store = NSUbiquitousKeyValueStore.default
+    private let defaults = UserDefaults.standard
+    private var started = false
+    /// What was last sent or received for each key, to spot local changes
+    private var snapshot: [String: Data] = [:]
+    /// Set while values from iCloud are being written, so they aren't sent back
+    private var applying = false
+    /// Hidden games from iCloud waiting for the games to load
+    private var pendingHidden: Set<String>?
+
+    private override init() { super.init() }
+
+    // MARK: Start
+
+    /// Called once the Home has its first state
+    @objc func start() {
+        guard !started else { return }
+        started = true
+        refreshStatus()
+        NotificationCenter.default.addObserver(self, selector: #selector(identityChanged),
+                                               name: .NSUbiquityIdentityDidChange, object: nil)
+        guard status == .on else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(cloudChanged(_:)),
+                                               name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store)
+        NotificationCenter.default.addObserver(self, selector: #selector(localChanged),
+                                               name: UserDefaults.didChangeNotification, object: defaults)
+        merge(keys: Self.syncedKeys, initial: true)
+        store.synchronize()
+    }
+
+    private func refreshStatus() {
+        let signedIn = FileManager.default.ubiquityIdentityToken != nil
+        // synchronize() is false when the app isn't entitled to iCloud (re-signed .ipa)
+        let entitled = store.synchronize()
+        let newStatus: Status = !entitled ? .unavailable : (signedIn ? .on : .signedOut)
+        if status != newStatus { status = newStatus }
+    }
+
+    @objc private func identityChanged() {
+        DispatchQueue.main.async {
+            let wasOn = self.status == .on
+            self.refreshStatus()
+            if !wasOn && self.status == .on {
+                self.started = false
+                self.start()
+            }
+        }
+    }
+
+    // MARK: Stamps
+
+    private func localStamp(_ key: String) -> Double {
+        (defaults.dictionary(forKey: Self.stampsKey)?[key] as? NSNumber)?.doubleValue ?? 0
+    }
+
+    private func setLocalStamp(_ key: String, _ stamp: Double) {
+        var stamps = defaults.dictionary(forKey: Self.stampsKey) ?? [:]
+        stamps[key] = stamp
+        defaults.set(stamps, forKey: Self.stampsKey)
+    }
+
+    private func cloudStamp(_ key: String) -> Double { store.double(forKey: key + ".stamp") }
+
+    private func data(_ value: Any?) -> Data? {
+        guard let value = value else { return nil }
+        return try? PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0)
+    }
+
+    // MARK: Merge
+
+    /// Brings this device and iCloud to the same values for `keys`
+    private func merge(keys: [String], initial: Bool) {
+        var changedHere: [String] = []
+        applying = true
+        for key in keys {
+            let local = defaults.object(forKey: key)
+            let cloud = store.object(forKey: key)
+            if key == Self.lastPlayedKey {
+                // Game by game, the latest time
+                let mine = local as? [String: Any] ?? [:]
+                let theirs = cloud as? [String: Any] ?? [:]
+                var merged = mine
+                for (game, time) in theirs {
+                    let other = (time as? NSNumber)?.doubleValue ?? 0
+                    if other > ((merged[game] as? NSNumber)?.doubleValue ?? 0) { merged[game] = time }
+                }
+                if data(merged) != data(mine), !merged.isEmpty { defaults.set(merged, forKey: key); changedHere.append(key) }
+                if data(merged) != data(theirs), !merged.isEmpty { store.set(merged, forKey: key) }
+                snapshot[key] = data(merged)
+                continue
+            }
+            let mineStamp = localStamp(key)
+            let theirStamp = cloudStamp(key)
+            if cloud != nil && (local == nil || theirStamp > mineStamp) {
+                if data(cloud) != data(local) {
+                    defaults.set(cloud, forKey: key)
+                    changedHere.append(key)
+                }
+                setLocalStamp(key, theirStamp)
+                snapshot[key] = data(cloud)
+            } else if local != nil && (cloud == nil || mineStamp > theirStamp) {
+                store.set(local, forKey: key)
+                store.set(mineStamp, forKey: key + ".stamp")
+                snapshot[key] = data(local)
+            } else {
+                snapshot[key] = data(local)
+            }
+        }
+        applying = false
+        if !changedHere.isEmpty { applied(changedHere, initial: initial) }
+    }
+
+    @objc private func cloudChanged(_ note: Notification) {
+        let keys = (note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String]) ?? []
+        let ours = Set(keys.map { $0.hasSuffix(".stamp") ? String($0.dropLast(6)) : $0 }).intersection(Self.syncedKeys)
+        guard !ours.isEmpty else { return }
+        DispatchQueue.main.async { self.merge(keys: Array(ours), initial: false) }
+    }
+
+    @objc private func localChanged() {
+        guard !applying, status == .on else { return }
+        let now = Date().timeIntervalSince1970
+        for key in Self.syncedKeys {
+            let value = defaults.object(forKey: key)
+            let current = data(value)
+            guard current != snapshot[key] else { continue }
+            snapshot[key] = current
+            if key != Self.lastPlayedKey {
+                applying = true
+                setLocalStamp(key, now)
+                applying = false
+                store.set(now, forKey: key + ".stamp")
+            }
+            if let value = value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
+        }
+    }
+
+    // MARK: Values that arrived from iCloud
+
+    private func applied(_ keys: [String], initial: Bool) {
+        if keys.contains(Self.matchKey) || keys.contains(Self.artKey) {
+            // Download the artwork picked on another device
+            SteamGridDBManager.shared().applySyncedChoices()
+        }
+        if keys.contains(Self.hiddenKey) {
+            pendingHidden = Set(defaults.stringArray(forKey: Self.hiddenKey) ?? [])
+            if let model = model { applyHidden(model) }
+        }
+        if keys.contains(Self.steamIDKey) {
+            SteamManager.shared.reloadAccountFromDefaults()
+        }
+        // Pinned, last played and artwork: the Home refreshes from them
+        NotificationCenter.default.post(name: Notification.Name("StarlightArtworkUpdated"), object: nil)
+    }
+
+    // MARK: Hidden games
+
+    private weak var model: HomeModel?
+
+    /// The games are in: hidden games follow iCloud, and the hidden list starts from this device's if there's none
+    func gamesUpdated(_ model: HomeModel) {
+        self.model = model
+        guard !model.games.isEmpty else { return }
+        if defaults.object(forKey: Self.hiddenKey) == nil {
+            // First time: this device's hidden games, as the oldest value (iCloud's, if any, wins)
+            applying = true
+            defaults.set(model.games.filter(\.hidden).map(\.id).sorted(), forKey: Self.hiddenKey)
+            applying = false
+            if status == .on { merge(keys: [Self.hiddenKey], initial: true) }
+        }
+        applyHidden(model)
+    }
+
+    private func applyHidden(_ model: HomeModel) {
+        guard let wanted = pendingHidden, !model.games.isEmpty else { return }
+        pendingHidden = nil
+        for game in model.games where game.hidden != wanted.contains(game.id) {
+            model.actionWithoutSync("hide", game)
+        }
+    }
+
+    /// The user hid or showed a game here
+    func setHidden(_ id: String, _ hidden: Bool) {
+        var list = Set(defaults.stringArray(forKey: Self.hiddenKey) ?? [])
+        if hidden { list.insert(id) } else { list.remove(id) }
+        defaults.set(list.sorted(), forKey: Self.hiddenKey)
+    }
+
+    // MARK: Settings
+
+    var statusText: String {
+        switch status {
+        case .on: return "On"
+        case .signedOut: return "Sign in to iCloud"
+        case .unavailable: return "Not available"
+        }
+    }
+}
+
+/// Keychain items that sync through the iCloud Keychain (end-to-end encrypted by Apple) when it's available, and
+/// stay on the device otherwise
+enum SyncedKeychain {
+    static func load(service: String, account: String) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
+    }
+
+    static func save(_ data: Data, service: String, account: String) {
+        delete(service: service, account: account)
+        var item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecAttrSynchronizable as String: true,
+            kSecValueData as String: data
+        ]
+        if SecItemAdd(item as CFDictionary, nil) != errSecSuccess {
+            // No iCloud Keychain for this app (re-signed .ipa): on this device only
+            item[kSecAttrSynchronizable as String] = false
+            SecItemAdd(item as CFDictionary, nil)
+        }
+    }
+
+    static func delete(service: String, account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
+    /// An item saved before sync existed (on this device only) moves to the iCloud Keychain
+    static func migrate(service: String, account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: false,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return }
+        save(data, service: service, account: account)
+    }
+}

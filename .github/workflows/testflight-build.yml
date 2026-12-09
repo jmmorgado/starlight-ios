@@ -196,6 +196,8 @@ jobs:
             <array>
               <string>$TEAM_ID.$BUNDLE_ID</string>
             </array>
+            <key>com.apple.developer.ubiquity-kvstore-identifier</key>
+            <string>$TEAM_ID.$BUNDLE_ID</string>
           </dict>
           </plist>
           ENT

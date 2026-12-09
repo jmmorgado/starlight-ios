@@ -13,6 +13,8 @@
 		5A7A1C00000000000000D1A2 /* StarlightFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000D1A1 /* StarlightFocus.swift */; };
 		5A7A1C00000000000000D2A2 /* StarlightComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000D2A1 /* StarlightComponents.swift */; };
 		5A7A1C00000000000000DA52 /* StarlightTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000DA51 /* StarlightTheme.swift */; };
+		5A7A1C00000000000000DB02 /* StarlightCloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000DB01 /* StarlightCloud.swift */; };
+		5A7A1C00000000000000DB04 /* StarlightDeviceBackup.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000DB03 /* StarlightDeviceBackup.m */; };
 		5A7A1C00000000000000DA62 /* StarlightStreamHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000DA61 /* StarlightStreamHUD.swift */; };
 		5A7A1C00000000000000D3A2 /* StarlightHomeTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000D3A1 /* StarlightHomeTab.swift */; };
 		5A7A1C00000000000000D4A2 /* StarlightGameDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C00000000000000D4A1 /* StarlightGameDetail.swift */; };
@@ -194,6 +196,8 @@
 		5A7A1C00000000000000D1A1 /* StarlightFocus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightFocus.swift; sourceTree = "<group>"; };
 		5A7A1C00000000000000D2A1 /* StarlightComponents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightComponents.swift; sourceTree = "<group>"; };
 		5A7A1C00000000000000DA51 /* StarlightTheme.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightTheme.swift; sourceTree = "<group>"; };
+		5A7A1C00000000000000DB01 /* StarlightCloud.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightCloud.swift; sourceTree = "<group>"; };
+		5A7A1C00000000000000DB03 /* StarlightDeviceBackup.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = StarlightDeviceBackup.m; sourceTree = "<group>"; };
 		5A7A1C00000000000000DA61 /* StarlightStreamHUD.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightStreamHUD.swift; sourceTree = "<group>"; };
 		5A7A1C00000000000000D3A1 /* StarlightHomeTab.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightHomeTab.swift; sourceTree = "<group>"; };
 		5A7A1C00000000000000D4A1 /* StarlightGameDetail.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightGameDetail.swift; sourceTree = "<group>"; };
@@ -411,6 +415,8 @@
 				5A7A1C00000000000000D1A1 /* StarlightFocus.swift */,
 				5A7A1C00000000000000D2A1 /* StarlightComponents.swift */,
 				5A7A1C00000000000000DA51 /* StarlightTheme.swift */,
+				5A7A1C00000000000000DB01 /* StarlightCloud.swift */,
+				5A7A1C00000000000000DB03 /* StarlightDeviceBackup.m */,
 				5A7A1C00000000000000DA61 /* StarlightStreamHUD.swift */,
 				5A7A1C00000000000000D3A1 /* StarlightHomeTab.swift */,
 				5A7A1C00000000000000D4A1 /* StarlightGameDetail.swift */,
@@ -963,6 +969,8 @@
 				5A7A1C00000000000000D1A2 /* StarlightFocus.swift in Sources */,
 				5A7A1C00000000000000D2A2 /* StarlightComponents.swift in Sources */,
 				5A7A1C00000000000000DA52 /* StarlightTheme.swift in Sources */,
+				5A7A1C00000000000000DB02 /* StarlightCloud.swift in Sources */,
+				5A7A1C00000000000000DB04 /* StarlightDeviceBackup.m in Sources */,
 				5A7A1C00000000000000DA62 /* StarlightStreamHUD.swift in Sources */,
 				5A7A1C00000000000000D3A2 /* StarlightHomeTab.swift in Sources */,
 				5A7A1C00000000000000D4A2 /* StarlightGameDetail.swift in Sources */,

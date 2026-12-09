@@ -14,6 +14,7 @@ import Security
 struct SettingsTab: View {
     @ObservedObject var model: HomeModel
     @ObservedObject private var steam = SteamManager.shared
+    @ObservedObject private var cloud = StarlightCloud.shared
     /// The screen pushed from the root (also set by ✕ on the controller)
     @State private var route: String?
     /// Read by MainFrameViewController when a pinned game, link or Shortcut launches a game
@@ -200,6 +201,17 @@ struct SettingsTab: View {
                         Text("Library")
                     } footer: {
                         Text("Trailers play muted on the Home carousel; Wi-Fi Only skips them on cellular data.")
+                    }
+
+                    Section {
+                        HStack {
+                            Label("iCloud Sync", systemImage: "icloud")
+                            Spacer()
+                            Text(cloud.statusText).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    } footer: {
+                        Text("Your Steam account, pinned and hidden games, recently played and artwork follow your Apple ID to your other devices. PCs, pairing and stream settings stay on each device.")
                     }
 
                     Section {

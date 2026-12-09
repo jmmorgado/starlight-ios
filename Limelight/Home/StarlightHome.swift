@@ -128,6 +128,7 @@ final class StarlightHomeController: NSObject {
 
     @objc(updateWithHosts:selectedHost:apps:artwork:)
     func update(hosts: [[String: Any]], selectedHost: String?, apps: [[String: Any]], artwork: [String: Any]) {
+        StarlightCloud.shared.start()
         let hostItems = hosts.compactMap(HostItem.init)
         let gameItems = apps.compactMap(GameItem.init)
         if model.hosts != hostItems { model.hosts = hostItems }
@@ -141,6 +142,7 @@ final class StarlightHomeController: NSObject {
             }
             model.games = gameItems
             GameFirstSeen.record(gameItems)
+            StarlightCloud.shared.gamesUpdated(model)
         }
         let configured = artwork["configured"] as? Bool ?? false
         let suffix = artwork["keySuffix"] as? String ?? ""
@@ -728,7 +730,13 @@ final class HomeModel: ObservableObject {
     }
 
     func launch(_ game: GameItem) { onLaunchApp?(game.host, game.app) }
-    func action(_ name: String, _ game: GameItem) { onAppAction?(name, game.host, game.app) }
+    func action(_ name: String, _ game: GameItem) {
+        // Hidden games follow iCloud: remember the choice made here
+        if name == "hide" { StarlightCloud.shared.setHidden(game.id, !game.hidden) }
+        onAppAction?(name, game.host, game.app)
+    }
+    /// An action that came from iCloud: done here, not sent back
+    func actionWithoutSync(_ name: String, _ game: GameItem) { onAppAction?(name, game.host, game.app) }
     func hostAction(_ name: String, _ host: HostItem) { onHostAction?(name, host.id) }
     func command(_ name: String) { onCommand?(name) }
 }

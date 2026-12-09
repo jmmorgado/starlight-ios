@@ -11,44 +11,27 @@ import Security
 
 // MARK: - Steam (account, owned games, recently played, achievements)
 
-/// Stores the Steam Web API key in the iPhone's Keychain (never in UserDefaults or the repo)
+/// Stores the Steam Web API key in the Keychain (never in UserDefaults or the repo). It syncs through the iCloud
+/// Keychain to the user's other devices when that's available (SyncedKeychain).
 enum SteamKeychain {
     private static let service = "Starlight.Steam"
     private static let account = "WebAPIKey"
+    private static var migrated = false
 
     static func load() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        if !migrated {
+            migrated = true
+            SyncedKeychain.migrate(service: service, account: account)
+        }
+        return SyncedKeychain.load(service: service, account: account).flatMap { String(data: $0, encoding: .utf8) }
     }
 
     static func save(_ key: String) {
-        delete()
-        let item: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
-            kSecValueData as String: Data(key.utf8)
-        ]
-        SecItemAdd(item as CFDictionary, nil)
+        SyncedKeychain.save(Data(key.utf8), service: service, account: account)
     }
 
     static func delete() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        SecItemDelete(query as CFDictionary)
+        SyncedKeychain.delete(service: service, account: account)
     }
 }
 
@@ -156,6 +139,14 @@ final class SteamManager: ObservableObject {
         guard isConfigured else { return }
         if let updated = cache?.updated, Date().timeIntervalSince(updated) < Self.staleAfter { return }
         Task { await refreshNow() }
+    }
+
+    /// The Steam account arrived from iCloud (another device): pick it up and load the games
+    @MainActor
+    func reloadAccountFromDefaults() {
+        hasKey = SteamKeychain.load() != nil
+        objectWillChange.send()
+        if isConfigured { Task { await refreshNow() } }
     }
 
     @MainActor

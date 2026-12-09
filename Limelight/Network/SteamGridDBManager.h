@@ -55,6 +55,9 @@ extern NSString* const SteamGridDBKindIcon;   // square icon
 // Removes all artwork and manual choices
 - (void)clearCache;
 
+/// Matches and images picked on another device arrived from iCloud: download the games whose choices changed
+- (void)applySyncedChoices;
+
 #pragma mark - Manual artwork choices (completions run on the main queue)
 
 // The SteamGridDB game this name is matched to: @{ @"id", @"name" }, or nil

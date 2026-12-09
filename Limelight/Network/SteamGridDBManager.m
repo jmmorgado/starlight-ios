@@ -20,6 +20,7 @@ static NSString* const kManifestFile = @"art.json";      // what was fetched, an
 static const NSInteger kManifestVersion = 2;              // 2: Steam artwork first, SteamGridDB as fallback
 static NSString* const kMatchOverridesKey = @"StarlightSteamGridDBMatchOverrides";   // name key -> { id, name }
 static NSString* const kArtOverridesKey = @"StarlightSteamGridDBArtOverrides";       // name key -> { kind: url }
+static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices";   // the choices last downloaded here
 
 @implementation SteamGridDBManager {
     dispatch_queue_t _workQueue;
@@ -49,10 +50,12 @@ static NSString* const kArtOverridesKey = @"StarlightSteamGridDBArtOverrides";  
 
 #pragma mark - API key
 
+// The key syncs through the iCloud Keychain to the user's other devices when that's available
 - (NSDictionary*)keychainQuery {
     return @{ (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
               (__bridge id)kSecAttrService: kKeychainService,
-              (__bridge id)kSecAttrAccount: @"apiKey" };
+              (__bridge id)kSecAttrAccount: @"apiKey",
+              (__bridge id)kSecAttrSynchronizable: (__bridge id)kSecAttrSynchronizableAny };
 }
 
 - (NSString*)keychainKey {
@@ -74,14 +77,30 @@ static NSString* const kArtOverridesKey = @"StarlightSteamGridDBArtOverrides";  
     }
     NSMutableDictionary* item = [[self keychainQuery] mutableCopy];
     item[(__bridge id)kSecValueData] = [key dataUsingEncoding:NSUTF8StringEncoding];
-    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-    SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlock;
+    item[(__bridge id)kSecAttrSynchronizable] = @YES;
+    if (SecItemAdd((__bridge CFDictionaryRef)item, NULL) != errSecSuccess) {
+        // No iCloud Keychain for this app (re-signed .ipa): on this device only
+        item[(__bridge id)kSecAttrSynchronizable] = @NO;
+        SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    }
+}
+
+- (BOOL)keychainKeySyncs {
+    NSMutableDictionary* query = [[self keychainQuery] mutableCopy];
+    query[(__bridge id)kSecAttrSynchronizable] = @YES;
+    return SecItemCopyMatching((__bridge CFDictionaryRef)query, NULL) == errSecSuccess;
 }
 
 - (NSString*)apiKey {
     @synchronized (self) {
-        if (_cachedKey == nil) {
+        // Empty: look again, the key may have arrived from another device (iCloud Keychain)
+        if (_cachedKey.length == 0) {
             NSString* key = [self keychainKey];
+            if (key.length > 0 && ![self keychainKeySyncs]) {
+                // Saved on this device only before sync existed: move it to the iCloud Keychain
+                [self storeKeychainKey:key];
+            }
             if (key.length == 0) {
                 // Earlier builds kept the key in NSUserDefaults: move it to the Keychain
                 NSString* legacy = [[NSUserDefaults standardUserDefaults] stringForKey:kApiKeyDefaultsKey];
@@ -555,6 +574,34 @@ typedef NS_ENUM(NSInteger, ArtworkFetchResult) {
 }
 
 #pragma mark - Public fetch
+
+// Matches and images picked on another device arrived from iCloud (StarlightCloud): fetch the games whose
+// choices changed since they were last applied here
+- (void)applySyncedChoices {
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    NSDictionary* matches = [defaults dictionaryForKey:kMatchOverridesKey] ?: @{};
+    NSDictionary* art = [defaults dictionaryForKey:kArtOverridesKey] ?: @{};
+    NSDictionary* applied = [defaults dictionaryForKey:kAppliedChoicesKey] ?: @{};
+    NSDictionary* appliedMatches = applied[@"match"] ?: @{};
+    NSDictionary* appliedArt = applied[@"art"] ?: @{};
+    NSMutableSet<NSString*>* changed = [NSMutableSet set];
+    for (NSString* key in [[matches allKeys] arrayByAddingObjectsFromArray:[appliedMatches allKeys]]) {
+        if (![matches[key] isEqual:appliedMatches[key]]) [changed addObject:key];
+    }
+    for (NSString* key in [[art allKeys] arrayByAddingObjectsFromArray:[appliedArt allKeys]]) {
+        if (![art[key] isEqual:appliedArt[key]]) [changed addObject:key];
+    }
+    [defaults setObject:@{ @"match": matches, @"art": art } forKey:kAppliedChoicesKey];
+    for (NSString* key in changed) {
+        dispatch_async(_workQueue, ^{
+            // The key is already the folder name (keyForName of a key is the key itself)
+            [self fetchArtworkForName:key steamAppId:[self knownSteamAppIdForName:key] force:YES];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [[NSNotificationCenter defaultCenter] postNotificationName:SteamGridDBArtworkUpdatedNotification object:key];
+            });
+        });
+    }
+}
 
 - (void)ensureArtworkForAppName:(NSString*)name steamAppId:(unsigned long long)steamAppId {
     if (name.length == 0) {

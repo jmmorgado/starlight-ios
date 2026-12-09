@@ -98,8 +98,13 @@ struct OnboardingView: View {
     /// The direction is set first, so the outgoing step also slides the right way
     private func go(to newStep: OnboardingStep, forward isForward: Bool) {
         forward = isForward
+        var target = newStep
+        // The Steam account (and keys) came from iCloud, set up on another device: no need to ask again
+        if target == .steam && steam.isConfigured && steam.errorMessage == nil {
+            target = isForward ? .controller : .games
+        }
         DispatchQueue.main.async {
-            withAnimation(Self.spring) { step = newStep }
+            withAnimation(Self.spring) { step = target }
         }
     }
 
