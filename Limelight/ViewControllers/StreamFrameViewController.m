@@ -793,6 +793,13 @@
 #endif
 }
 
+#if TARGET_OS_TV
+// Apple TV: alerts go over the stream, as in Moonlight (the iOS version also covers the second-screen page)
+- (UIViewController*)alertPresenter {
+    return self;
+}
+#endif
+
 #if !TARGET_OS_TV
 
 // Starlight: shows the StreamHUD with the latest numbers, with the stream (the TV's window in Second Screen,
