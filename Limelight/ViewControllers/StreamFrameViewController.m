@@ -144,7 +144,9 @@
     UITapGestureRecognizer *_playPauseTapGestureRecognizer;
     UITextView *_overlayView;
     // Starlight: the statistics as a Liquid Glass capsule (StreamHUD) instead of the text overlay
+#if !TARGET_OS_TV
     StarlightStreamHUD *_statsHUD;
+#endif
     CGFloat _statsHUDInset;
     UILabel *_stageLabel;
     UILabel *_tipLabel;
@@ -264,7 +266,11 @@
     
     [UIApplication sharedApplication].idleTimerDisabled = YES;
     
+#if TARGET_OS_TV
+    _settings = [[[DataManager alloc] init] getSettings];
+#else
     _settings = [MainFrameViewController settingsForHost:self.streamConfig.hostUUID];
+#endif
     
     _stageLabel = [[UILabel alloc] init];
     [_stageLabel setUserInteractionEnabled:NO];
@@ -626,7 +632,9 @@
         _statsUpdateTimer = nil;
     }
     [self updateOverlayText:nil];
+#if !TARGET_OS_TV
     [self hideStatsHUD];
+#endif
     [self showReconnectOverlayForWidth:width height:height];
     
     StreamManager* oldStream = _streamMan;
@@ -769,13 +777,23 @@
 #endif
 
 - (void)updateStatsOverlay {
+#if TARGET_OS_TV
+    // Apple TV: Moonlight's text overlay
+    NSString* overlayText = [self->_streamMan getStatsOverlayText];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self updateOverlayText:overlayText];
+    });
+#else
     // Starlight: the numbers go to the StreamHUD (the text overlay stays for the connection warnings)
     NSDictionary<NSString*, id>* values = [self->_streamMan getStatsValues];
     
     dispatch_async(dispatch_get_main_queue(), ^{
         [self updateStatsHUD:values];
     });
+#endif
 }
+
+#if !TARGET_OS_TV
 
 // Starlight: shows the StreamHUD with the latest numbers, with the stream (the TV's window in Second Screen,
 // where it has no ✕ since it can't be touched there). On the device, the menu's ••• and the on-screen
@@ -836,6 +854,7 @@
                                                         object:nil
                                                       userInfo:@{ @"inset": @(inset) }];
 }
+#endif
 
 - (void)updateOverlayText:(NSString*)text {
     if (_overlayView == nil) {
@@ -906,8 +925,10 @@
     
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
+#if TARGET_OS_TV
+    [self updateOverlayText:nil];
+#else
     [self hideStatsHUD];
-#if !TARGET_OS_TV
     [self stopGuestsPolling];
     [self stopLauncherWatch];
     [self liftLaunchCurtain:NO];
