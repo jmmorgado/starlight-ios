@@ -1,18 +1,18 @@
 {
-  "images" : [
+  "images": [
     {
-      "idiom" : "tv",
-      "filename" : "Wedges.png",
-      "scale" : "1x"
+      "idiom": "tv",
+      "filename": "middle.png",
+      "scale": "1x"
     },
     {
-      "idiom" : "tv",
-      "filename" : "Wedges@2.png",
-      "scale" : "2x"
+      "idiom": "tv",
+      "filename": "middle@2x.png",
+      "scale": "2x"
     }
   ],
-  "info" : {
-    "version" : 1,
-    "author" : "xcode"
+  "info": {
+    "version": 1,
+    "author": "xcode"
   }
 }

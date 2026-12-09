@@ -34,6 +34,14 @@ jobs:
       variant: release
     secrets: inherit
 
+  testflight-tvos:
+    # The Apple TV app: the same App Store app (universal purchase), built from the Moonlight TV target
+    uses: ./.github/workflows/testflight-build.yml
+    with:
+      variant: release
+      platform: tvos
+    secrets: inherit
+
   page:
     name: App Store page
     needs: testflight

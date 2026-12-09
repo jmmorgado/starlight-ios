@@ -84,7 +84,7 @@ def create(bundle_id, key_id, issuer_id, key_path, out_dir, name):
 
     profile = call(auth, "POST", "/profiles", {"data": {
         "type": "profiles",
-        "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+        "attributes": {"name": name, "profileType": os.environ.get("PROFILE_TYPE", "IOS_APP_STORE")},
         "relationships": {
             "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
             "certificates": {"data": [{"type": "certificates", "id": certificate["id"]}]}}}})["data"]
@@ -104,7 +104,7 @@ def make_profile(auth, bundle_id, certificate_id, out_dir, name, ids):
         sys.exit(f"Bundle ID {bundle_id} isn't registered in this team")
     profile = call(auth, "POST", "/profiles", {"data": {
         "type": "profiles",
-        "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+        "attributes": {"name": name, "profileType": os.environ.get("PROFILE_TYPE", "IOS_APP_STORE")},
         "relationships": {
             "bundleId": {"data": {"type": "bundleIds", "id": bundles[0]["id"]}},
             "certificates": {"data": [{"type": "certificates", "id": certificate_id}]}}}})["data"]

@@ -69,3 +69,47 @@ jobs:
           name: Starlight-test-${{ github.run_number }}
           path: dist/Starlight.ipa
           retention-days: 14
+
+  tvos:
+    name: Build test IPA (Apple TV)
+    # Xcode 27 (tvOS 27 SDK); arm64 runner on macOS 27
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Build (Release, appletvos, unsigned)
+        run: |
+          xcodebuild -project Moonlight.xcodeproj \
+            -scheme "Moonlight TV" \
+            -configuration Release \
+            -sdk appletvos \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-appletvos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app produced" >&2
+            exit 1
+          fi
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          cd dist
+          zip -qry Starlight-tvOS.ipa Payload
+          ls -lh Starlight-tvOS.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: Starlight-tvOS-test-${{ github.run_number }}
+          path: dist/Starlight-tvOS.ipa
+          retention-days: 14
