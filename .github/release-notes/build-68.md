@@ -29,4 +29,4 @@ Faster artwork, and the same rules and look everywhere.
 - PCs, pairing and the stream, controller and audio settings stay on each device: each device is its own client on your PC, with its own access.
 - On a new device, the setup skips the Steam step when your account is already there.
 - **Reinstalling Starlight** on the same device brings it back as it was: no setup and no new PIN. Reset Starlight starts from scratch.
-- Settings shows whether **iCloud Sync** is on. The Starlight.ipa for Sideloadly works the same, without syncing.
+- Settings › Library shows whether **iCloud Sync** is on. The Starlight.ipa for Sideloadly works the same, without syncing.

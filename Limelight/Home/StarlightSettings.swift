@@ -197,21 +197,16 @@ struct SettingsTab: View {
                             }
                         }
                         .settingsFocus("set-hidden", scope: "settings") { route = "hidden" }
-                    } header: {
-                        Text("Library")
-                    } footer: {
-                        Text("Trailers play muted on the Home carousel; Wi-Fi Only skips them on cellular data.")
-                    }
-
-                    Section {
                         HStack {
                             Label("iCloud Sync", systemImage: "icloud")
                             Spacer()
                             Text(cloud.statusText).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
+                    } header: {
+                        Text("Library")
                     } footer: {
-                        Text("Your Steam account, pinned and hidden games, recently played and artwork follow your Apple ID to your other devices. PCs, pairing and stream settings stay on each device.")
+                        Text("Trailers play muted on the Home carousel; Wi-Fi Only skips them on cellular data.")
                     }
 
                     Section {
