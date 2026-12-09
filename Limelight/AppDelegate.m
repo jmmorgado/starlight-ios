@@ -113,10 +113,12 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 }
 
 - (BOOL)handleUserActivity:(NSUserActivity*)userActivity {
+#if !TARGET_OS_TV
     // Handoff from the user's other iPhone or iPad
     if ([[StarlightHandoff shared] handle:userActivity]) {
         return YES;
     }
+#endif
     // CSSearchableItemActionType / CSSearchableItemActivityIdentifier
     if ([userActivity.activityType isEqualToString:@"com.apple.corespotlightitem"]) {
         NSString* identifier = userActivity.userInfo[@"kCSSearchableItemActivityIdentifier"];
