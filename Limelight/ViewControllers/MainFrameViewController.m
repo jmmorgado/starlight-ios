@@ -384,7 +384,9 @@ static NSMutableSet* hostList;
     }
     [_refreshingHosts addObject:host.uuid];
     [_refreshFailedHosts removeObject:host.uuid];
+#if !TARGET_OS_TV
     [self pushHomeState];
+#endif
     // Never spin forever
     NSString* uuid = host.uuid;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -402,7 +404,9 @@ static NSMutableSet* hostList;
     if (failed) {
         [_refreshFailedHosts addObject:uuid];
     }
+#if !TARGET_OS_TV
     [self pushHomeState];
+#endif
 }
 
 - (void)showHostSelectionView {
@@ -740,7 +744,11 @@ static NSMutableSet* hostList;
     _streamConfig.serverCert = app.host.serverCert;
     
     DataManager* dataMan = [[DataManager alloc] init];
+#if TARGET_OS_TV
+    TemporarySettings* streamSettings = [dataMan getSettings];
+#else
     TemporarySettings* streamSettings = [MainFrameViewController settingsForHost:app.host.uuid];
+#endif
     (void)dataMan;
     
 #if TARGET_OS_TV
@@ -1518,7 +1526,9 @@ static NSMutableSet* hostList;
         // A pinned game / link launch handles waking itself
         return;
     }
+#if !TARGET_OS_TV
     [self connectEarlyToHost:[self hostWithUUID:[self homeCurrentHostUUID]]];
+#endif
 }
 
 - (void)sendWakeToHost:(TemporaryHost*)host {
@@ -1692,7 +1702,9 @@ static NSMutableSet* hostList;
         if ([action isEqualToString:@"join"]) {
             Log(LOG_I, @"Joining %@ on %@ beside the device playing it", app.name, host.name);
             _streamConfig.forceResume = YES;
+#if !TARGET_OS_TV
             _streamConfig.joiningDevice = [self nativePlayInfoForApp:app onHost:host][@"runningOn"];
+#endif
             // A guest's stream gets no curtain: the game is already in front
             _streamConfig.launchCurtain = NO;
         }
