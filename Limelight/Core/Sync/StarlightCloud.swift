@@ -264,10 +264,10 @@ import UIKit
 
     // MARK: Hidden games
 
-    private weak var model: HomeModel?
+    private weak var model: LibraryStore?
 
     /// The games are in: hidden games follow iCloud, and the hidden list starts from this device's if there's none
-    func gamesUpdated(_ model: HomeModel) {
+    func gamesUpdated(_ model: LibraryStore) {
         self.model = model
         guard !model.games.isEmpty else { return }
         if defaults.object(forKey: Self.hiddenKey) == nil {
@@ -280,7 +280,7 @@ import UIKit
         applyHidden(model)
     }
 
-    private func applyHidden(_ model: HomeModel) {
+    private func applyHidden(_ model: LibraryStore) {
         guard let wanted = pendingHidden, !model.games.isEmpty else { return }
         pendingHidden = nil
         for game in model.games where game.hidden != wanted.contains(game.id) {

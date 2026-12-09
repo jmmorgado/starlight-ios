@@ -106,18 +106,6 @@ struct ScaledSystemFont: ViewModifier {
 
 // MARK: - Controller support (Steam)
 
-enum SteamControllerSupport: String {
-    case full, partial, none
-
-    var label: String {
-        switch self {
-        case .full: return "Full Controller Support"
-        case .partial: return "Partial Controller Support"
-        case .none: return "Keyboard Only"
-        }
-    }
-}
-
 /// Steam's scheme: white = supported, grey = not. Full: the controller in white. Partial: the same controller,
 /// left half white and right half grey. None: a grey keyboard. Sized like the text beside it.
 struct ControllerSupportSymbol: View {

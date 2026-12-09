@@ -111,7 +111,8 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 ## Repository layout
 | Path | What's there |
 |---|---|
-| `Limelight/Home/` | The Starlight SwiftUI interface: Home, Library, Search, game page, settings |
+| `Limelight/Core/` | Starlight's features without interface, shared by iPhone, iPad and Apple TV: library, game menu, Steam, artwork, stream settings, iCloud (see its [README](Limelight/Core/README.md)) |
+| `Limelight/Home/` | The iPhone and iPad interface: Home, Library, Search, game page, settings |
 | `Limelight/Intents/` | Start Game App Intent for Shortcuts, Siri and Spotlight |
 | `Limelight/Stream/`, `Limelight/Input/`, `Limelight/ViewControllers/` | Moonlight streaming and input, plus the Starlight stream menu and controller shortcuts |
 | `moonlight-common/` | Moonlight's streaming core (submodule) |

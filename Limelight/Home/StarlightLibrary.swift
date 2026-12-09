@@ -19,8 +19,8 @@ struct LibraryTab: View {
     @State private var sort: GameCollection.Sort = .name
 
     var body: some View {
-        let entries = GameCollection.entries(model: model, steam: steam)
-        let shown = GameCollection.apply(entries, filter: filter, sort: sort, steam: steam, model: model)
+        let entries = GameCollection.entries(library: model.library, steam: steam)
+        let shown = GameCollection.apply(entries, filter: filter, sort: sort, steam: steam, library: model.library)
         Group {
             if entries.isEmpty {
                 EmptyStateView(model: model)
@@ -157,8 +157,8 @@ struct SearchTab: View {
     @ObservedObject private var steam = SteamManager.shared
 
     private var results: [GameItem] {
-        let all = GameCollection.apply(GameCollection.entries(model: model, steam: steam),
-                                       filter: .all, sort: .name, steam: steam, model: model)
+        let all = GameCollection.apply(GameCollection.entries(library: model.library, steam: steam),
+                                       filter: .all, sort: .name, steam: steam, library: model.library)
         let trimmed = model.searchQuery.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return all }
         return all.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }

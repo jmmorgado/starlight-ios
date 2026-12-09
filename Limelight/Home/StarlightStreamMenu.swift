@@ -181,8 +181,8 @@ final class StreamMenuState: ObservableObject {
     var resolutions: [Resolution] = []
     /// What this screen and device support (frame rate, codecs, HDR): the same rules as Settings
     var options = StreamOptions()
-    /// Settings this menu doesn't show (Host), passed back unchanged
-    private var others: [String: Any] = [:]
+    /// The settings as last read: the ones this menu doesn't show (Optimize Games, mouse, statistics) are saved back as they were
+    private var others = StreamSettings()
     var onSettings: (([String: Any], Bool) -> Void)?
     @Published var statsVisible: Bool
     @Published var pipAvailable = false
@@ -661,57 +661,45 @@ final class StreamMenuState: ObservableObject {
     }
 
     func loadSettings(_ settings: [String: Any]) {
-        func int(_ key: String, _ fallback: Int) -> Int { (settings[key] as? NSNumber)?.intValue ?? fallback }
-        func bool(_ key: String, _ fallback: Bool) -> Bool { (settings[key] as? NSNumber)?.boolValue ?? fallback }
-        resolutions = (settings["resolutions"] as? [[String: Any]] ?? []).compactMap { dict in
-            guard let label = dict["label"] as? String,
-                  let w = (dict["width"] as? NSNumber)?.intValue,
-                  let h = (dict["height"] as? NSNumber)?.intValue else { return nil }
-            return Resolution(label: label, width: w, height: h)
-        }
+        resolutions = StreamResolution.list(from: settings).map { Resolution(label: $0.label, width: $0.width, height: $0.height) }
         options = StreamOptions(settings)
-        // A codec this device can't decode shows as Automatic, a frame rate it can't show as the fastest it can
-        let savedCodec = options.valid(codec: int("codec", 0))
-        savedVideo = VideoValues(width: int("width", 1920), height: int("height", 1080),
-                                 framerate: options.valid(framerate: int("framerate", 60)), bitrate: int("bitrate", 20000),
-                                 codec: savedCodec,
-                                 hdr: options.valid(hdr: bool("hdr", false), codec: savedCodec),
-                                 framePacing: bool("framePacing", false),
-                                 multiController: bool("multiController", true),
-                                 audioConfig: StreamOptions.valid(audioChannels: int("audioConfig", 2)),
-                                 audioOnPC: bool("audioOnPC", false))
+        // The shared reading of the settings (StreamSettings): this device's rules already applied
+        let saved = StreamSettings(settings, options: options)
+        savedVideo = VideoValues(width: saved.width, height: saved.height,
+                                 framerate: saved.framerate, bitrate: saved.bitrate,
+                                 codec: saved.codec, hdr: saved.hdr,
+                                 framePacing: saved.framePacing,
+                                 multiController: saved.multiController,
+                                 audioConfig: saved.audioConfig,
+                                 audioOnPC: saved.audioOnPC)
         video = savedVideo
-        let layout = int("onscreenControls", 1)
-        controls = ControlValues(onscreenControls: StreamOptions.valid(layout: layout),
-                                 onScreenGamepad: bool("onScreenGamepad", true),
-                                 absoluteTouch: bool("absoluteTouch", false),
-                                 swapABXY: bool("swapABXY", false),
+        controls = ControlValues(onscreenControls: saved.onscreenControls,
+                                 onScreenGamepad: saved.onScreenGamepad,
+                                 absoluteTouch: saved.absoluteTouch,
+                                 swapABXY: saved.swapABXY,
                                  alwaysShowButton: Self.alwaysShowButton)
         settingsLoaded = true
-        others = ["optimizeGames": bool("optimizeGames", true),
-                  "btMouse": bool("btMouse", false), "statsOverlay": bool("statsOverlay", false)]
+        others = saved
     }
 
     private func dictionary(video values: VideoValues) -> [String: Any] {
-        var dict = others
-        dict["width"] = values.width
-        dict["height"] = values.height
-        dict["framerate"] = values.framerate
-        dict["bitrate"] = values.bitrate
-        dict["codec"] = values.codec
-        dict["hdr"] = values.hdr
-        dict["framePacing"] = values.framePacing
-        dict["audioConfig"] = values.audioConfig
-        dict["audioOnPC"] = values.audioOnPC
-        dict["multiController"] = values.multiController
-        dict["onscreenControls"] = controls.onscreenControls
-        if gamepadEdited {
-            // Only when switched here: the stream changes it by itself too (touch mode, devices)
-            dict["onScreenGamepad"] = controls.onScreenGamepad
-        }
-        dict["absoluteTouch"] = controls.absoluteTouch
-        dict["swapABXY"] = controls.swapABXY
-        return dict
+        var settings = others
+        settings.width = values.width
+        settings.height = values.height
+        settings.framerate = values.framerate
+        settings.bitrate = values.bitrate
+        settings.codec = values.codec
+        settings.hdr = values.hdr
+        settings.framePacing = values.framePacing
+        settings.audioConfig = values.audioConfig
+        settings.audioOnPC = values.audioOnPC
+        settings.multiController = values.multiController
+        settings.onscreenControls = controls.onscreenControls
+        settings.onScreenGamepad = controls.onScreenGamepad
+        settings.absoluteTouch = controls.absoluteTouch
+        settings.swapABXY = controls.swapABXY
+        // The on-screen gamepad only when switched here: the stream changes it by itself too (touch mode, devices)
+        return settings.dictionary(includingOnScreenGamepad: gamepadEdited)
     }
 
     /// Changed by the stream itself (already saved and applied): just shown

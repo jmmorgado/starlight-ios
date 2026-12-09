@@ -514,112 +514,6 @@ extension View {
     }
 }
 
-/// Moonlight's recommended bitrate (from Moonlight Qt): a factor per resolution (interpolated between the
-/// table's rows), times the frame rate over 30 (not linear above 60 fps), at most 100 Mbps. In kbps.
-enum StreamBitrate {
-    private static let table: [(pixels: Int, factor: Double)] = [
-        (640 * 360, 1), (854 * 480, 2), (1280 * 720, 5), (1920 * 1080, 10), (2560 * 1440, 20), (3840 * 2160, 40),
-    ]
-
-    static func recommended(width: Int, height: Int, fps: Int) -> Int {
-        let frameRateFactor = (fps <= 60 ? Double(fps) : (Double(fps) / 60).squareRoot() * 60) / 30
-        let pixels = width * height
-        var resolutionFactor = table.last!.factor
-        for (i, row) in table.enumerated() where pixels <= row.pixels {
-            if pixels == row.pixels || i == 0 {
-                resolutionFactor = row.factor
-            } else {
-                let previous = table[i - 1]
-                resolutionFactor = Double(pixels - previous.pixels) / Double(row.pixels - previous.pixels)
-                    * (row.factor - previous.factor) + previous.factor
-            }
-            break
-        }
-        return min(Int((resolutionFactor * frameRateFactor).rounded()) * 1000, 100_000)
-    }
-
-    /// The bitrates to choose from: 5 Mbps, then 10 to 300 in steps of 10, plus the recommended one and any
-    /// other value in use. In kbps.
-    static func options(recommended: Int, keeping others: [Int] = []) -> [Int] {
-        let steps = [5000] + Array(stride(from: 10_000, through: 300_000, by: 10_000))
-        return Array(Set(steps + [recommended] + others.filter { $0 > 0 })).sorted()
-    }
-}
-
-/// The stream options and their rules, in one place for Settings and the stream menu: what can be chosen,
-/// what it's called, and what this device supports.
-struct StreamOptions: Equatable {
-    /// Highest frame rate the screen shows, and what the device decodes in hardware / shows (read from the settings)
-    var maxFramerate = 60
-    var hevcSupported = true
-    var av1Supported = true
-    var hdrSupported = true
-
-    init() {}
-
-    /// Reads the device's capabilities from the settings dictionary (maxFramerate, hevcSupported, av1Supported,
-    /// hdrSupported)
-    init(_ settings: [String: Any]) {
-        maxFramerate = (settings["maxFramerate"] as? NSNumber)?.intValue ?? 60
-        hevcSupported = (settings["hevcSupported"] as? NSNumber)?.boolValue ?? true
-        av1Supported = (settings["av1Supported"] as? NSNumber)?.boolValue ?? true
-        hdrSupported = (settings["hdrSupported"] as? NSNumber)?.boolValue ?? true
-    }
-
-    // MARK: Frame rate
-
-    static let allFramerates = [30, 60, 120]
-    /// 120 FPS only on a screen that goes above 60 Hz
-    var framerates: [Int] { Self.allFramerates.filter { $0 <= max(maxFramerate, 60) } }
-    func supports(framerate: Int) -> Bool { framerates.contains(framerate) }
-    /// A frame rate this screen can't show becomes the fastest it can
-    func valid(framerate: Int) -> Int { supports(framerate: framerate) ? framerate : (framerates.last ?? 60) }
-
-    // MARK: Video codec (0 Automatic, 1 H.264, 2 HEVC, 3 AV1)
-
-    static let allCodecs = [0, 1, 2, 3]
-    static func codecName(_ codec: Int) -> String {
-        ["Automatic", "H.264", "HEVC", "AV1"][min(max(codec, 0), 3)]
-    }
-    /// Automatic and H.264 always; HEVC and AV1 when decoded in hardware
-    var codecs: [Int] { [0, 1] + (hevcSupported ? [2] : []) + (av1Supported ? [3] : []) }
-    func supports(codec: Int) -> Bool { codecs.contains(codec) }
-    /// A codec this device can't decode becomes Automatic
-    func valid(codec: Int) -> Int { supports(codec: codec) ? codec : 0 }
-
-    // MARK: HDR
-
-    /// HDR needs a device that shows it and a codec other than H.264 (it streams in 10-bit HEVC or AV1)
-    func hdrAvailable(codec: Int) -> Bool { hdrSupported && codec != 1 }
-    func valid(hdr: Bool, codec: Int) -> Bool { hdr && hdrAvailable(codec: codec) }
-
-    // MARK: Bitrate (kbps)
-
-    static func recommendedBitrate(width: Int, height: Int, framerate: Int) -> Int {
-        StreamBitrate.recommended(width: width, height: height, fps: framerate)
-    }
-    static func bitrates(recommended: Int, keeping others: [Int] = []) -> [Int] {
-        StreamBitrate.options(recommended: recommended, keeping: others)
-    }
-    static func bitrateLabel(_ kbps: Int) -> String { String(format: "%g Mbps", Double(kbps) / 1000) }
-
-    // MARK: Audio channels
-
-    static let audioChannels = [2, 6, 8]
-    static func audioName(_ channels: Int) -> String {
-        [2: "Stereo", 6: "5.1 Surround", 8: "7.1 Surround"][channels] ?? "Stereo"
-    }
-    static func valid(audioChannels channels: Int) -> Int { audioChannels.contains(channels) ? channels : 2 }
-
-    // MARK: Controller Layout (1 Xbox, 2 DualSense, 3 Nintendo Switch)
-
-    static let layouts = [1, 2, 3]
-    static func layoutName(_ layout: Int) -> String {
-        [1: "Xbox", 2: "DualSense", 3: "Nintendo Switch"][layout] ?? "Xbox"
-    }
-    static func valid(layout: Int) -> Int { layouts.contains(layout) ? layout : 1 }
-}
-
 /// Mirrors Moonlight's stream settings. Keys exchanged with Objective-C:
 /// width, height, framerate, bitrate (kbps), onscreenControls (Controller Layout, 1-3), onScreenGamepad,
 /// codec (0 auto, 1 H.264, 2 HEVC, 3 AV1),
@@ -977,27 +871,25 @@ struct StreamSettingsView: View {
             customHeight = "\(height)"
         }
         options = StreamOptions(settings)
-        framerate = (settings["framerate"] as? NSNumber)?.intValue ?? 60
-        loadedBitrate = (settings["bitrate"] as? NSNumber)?.intValue ?? 20000
+        // The shared reading of the settings (StreamSettings): a codec this device can't decode shows (and is
+        // saved) as Automatic, a frame rate the screen can't show as the fastest it can
+        let saved = StreamSettings(settings, options: options)
+        framerate = saved.framerate
+        loadedBitrate = saved.bitrate
         bitrateMbps = Double(loadedBitrate) / 1000.0
-        let layout = (settings["onscreenControls"] as? NSNumber)?.intValue ?? 1
-        onscreenControls = StreamOptions.valid(layout: layout)
-        onScreenGamepad = (settings["onScreenGamepad"] as? NSNumber)?.boolValue ?? true
-        let savedCodec = (settings["codec"] as? NSNumber)?.intValue ?? 0
-        // A codec this device can't decode shows (and is saved) as Automatic
-        codec = options.valid(codec: savedCodec)
-        framerate = options.valid(framerate: framerate)
-        absoluteTouch = (settings["absoluteTouch"] as? NSNumber)?.boolValue ?? false
-        optimizeGames = (settings["optimizeGames"] as? NSNumber)?.boolValue ?? true
-        multiController = (settings["multiController"] as? NSNumber)?.boolValue ?? true
-        swapABXY = (settings["swapABXY"] as? NSNumber)?.boolValue ?? false
-        audioOnPC = (settings["audioOnPC"] as? NSNumber)?.boolValue ?? false
-        let channels = (settings["audioConfig"] as? NSNumber)?.intValue ?? 2
-        audioConfig = StreamOptions.valid(audioChannels: channels)
-        hdr = options.valid(hdr: (settings["hdr"] as? NSNumber)?.boolValue ?? false, codec: codec)
-        framePacing = (settings["framePacing"] as? NSNumber)?.boolValue ?? false
-        btMouse = (settings["btMouse"] as? NSNumber)?.boolValue ?? false
-        statsOverlay = (settings["statsOverlay"] as? NSNumber)?.boolValue ?? false
+        onscreenControls = saved.onscreenControls
+        onScreenGamepad = saved.onScreenGamepad
+        codec = saved.codec
+        absoluteTouch = saved.absoluteTouch
+        optimizeGames = saved.optimizeGames
+        multiController = saved.multiController
+        swapABXY = saved.swapABXY
+        audioOnPC = saved.audioOnPC
+        audioConfig = saved.audioConfig
+        hdr = saved.hdr
+        framePacing = saved.framePacing
+        btMouse = saved.btMouse
+        statsOverlay = saved.statsOverlay
         // Let the onChange handlers fired by the assignments above pass before saving is allowed
         DispatchQueue.main.async { loaded = true }
     }
@@ -1006,28 +898,27 @@ struct StreamSettingsView: View {
         guard loaded, let size = chosenSize else { return }
         let width = size.width
         let height = size.height
-        var values: [String: Any] = [
-            "width": width,
-            "height": height,
-            "framerate": framerate,
-            "bitrate": Int(bitrateMbps * 1000),
-            "onscreenControls": onscreenControls,
-            "codec": codec,
-            "absoluteTouch": absoluteTouch,
-            "optimizeGames": optimizeGames,
-            "multiController": multiController,
-            "swapABXY": swapABXY,
-            "audioOnPC": audioOnPC,
-            "audioConfig": audioConfig,
-            "hdr": hdr,
-            "framePacing": framePacing,
-            "btMouse": btMouse,
-            "statsOverlay": statsOverlay
-        ]
-        if gamepadEdited {
-            values["onScreenGamepad"] = onScreenGamepad
-            gamepadEdited = false
-        }
+        var settings = StreamSettings()
+        settings.width = width
+        settings.height = height
+        settings.framerate = framerate
+        settings.bitrate = Int(bitrateMbps * 1000)
+        settings.onscreenControls = onscreenControls
+        settings.onScreenGamepad = onScreenGamepad
+        settings.codec = codec
+        settings.absoluteTouch = absoluteTouch
+        settings.optimizeGames = optimizeGames
+        settings.multiController = multiController
+        settings.swapABXY = swapABXY
+        settings.audioOnPC = audioOnPC
+        settings.audioConfig = audioConfig
+        settings.hdr = hdr
+        settings.framePacing = framePacing
+        settings.btMouse = btMouse
+        settings.statsOverlay = statsOverlay
+        // The on-screen gamepad only when switched here (the stream also turns it on and off by itself)
+        let values = settings.dictionary(includingOnScreenGamepad: gamepadEdited)
+        gamepadEdited = false
         if selectedHost.isEmpty {
             model.onSaveSettings?(values)
         } else if hostOwn {
@@ -1038,43 +929,6 @@ struct StreamSettingsView: View {
 
 
 // MARK: - Server extras (Rubylight)
-
-/// An extra a PC's server offers this device, with what it does (Settings › Stream Settings › This PC)
-struct ServerFeature: Identifiable {
-    let id: String
-    let title: String
-    let symbol: String
-    let detail: String
-    /// The PC has it on for this device (otherwise shown greyed, with where to turn it on)
-    let enabled: Bool
-
-    /// Rubylight's extras that Starlight uses, on or off on this PC
-    static func offered(by host: HostItem) -> [ServerFeature] {
-        let has = { (feature: String) in host.features.contains(feature) }
-        return [
-            ServerFeature(id: "continue", title: "Continue Here", symbol: "arrow.down.forward.and.arrow.up.backward",
-                detail: "Moves a game another of your devices is playing to this one. The game gets a screen of its own on the PC, at this device's resolution, and the other device's stream ends. Handoff uses it too: continue a stream on your iPad and the game moves there.\n\nShown as the main button when the other device isn't streaming, and in ••• while it is.",
-                enabled: has("session.continue_here")),
-            ServerFeature(id: "join", title: "Join", symbol: "person.2.fill",
-                detail: "Plays a game another device is streaming, beside it: you see the same picture and play with your own controller, as another player.\n\nThe PC may ask the player first, depending on Play together in Rubylight's settings.",
-                enabled: has("session")),
-            ServerFeature(id: "guests", title: "Guests", symbol: "person.crop.circle.badge.checkmark",
-                detail: "While you play, a device that asks to join brings up Guests in the stream menu: let it in or not. There you also choose what each guest may do (watch only, controller, or controller with keyboard and mouse), and kick or block them."
-                    + (has("session.guests") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Play together → Ask the player."),
-                enabled: has("session.guests")),
-            ServerFeature(id: "curtain", title: "Launch Curtain", symbol: "theatermasks.fill",
-                detail: "While a game starts, its art covers the stream instead of the PC's desktop, store windows and splash screens. It says what the PC is doing and lifts as soon as the game is in front. If Steam or Windows needs you, it says so and shows the PC's screen. It never lasts more than 45 seconds."
-                    + (has("session.launch_curtain") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Launch curtain."),
-                enabled: has("session.launch_curtain")),
-            ServerFeature(id: "suspend", title: "Quick Suspend", symbol: "pause.circle.fill",
-                detail: "Freezes the game on the PC, so it stays cool and quiet, and picks it up later from this device or another. Use Quick Suspend in the stream menu, or turn on Quick Suspend in Settings › While Streaming to suspend whenever the menu opens. Stop Streaming leaves a suspended game suspended until a device resumes it (or the PC's grace period ends, 2 hours by default). The PC refuses games with anti-cheat, guests or co-op.\n\nNever used for Handoff or Continue Here."
-                    + (has("session.quick_suspend") ? "" : "\n\nOff on this PC. Turn it on in Rubylight: Settings → Games → Quick Suspend → When a device asks."),
-                enabled: has("session.quick_suspend")),
-        ]
-    }
-}
-
-// MARK: - Buttons that start a refresh / download
 
 /// A Settings button for work that takes a while (refresh, download), all with system pieces:
 /// on tap the icon bounces with a light haptic; while working a spinner sits on the right and the
@@ -1284,71 +1138,3 @@ struct PCAndControllerSections: View {
 }
 
 // MARK: - Connected controller (Settings › Controller)
-
-/// The controller connected to this device and the extras it has; whether a PC supports each one comes from
-/// Rubylight (which supports them all) or from what the PC did in earlier streams
-struct ConnectedController {
-    struct Feature: Identifiable {
-        let id: String
-        let title: String
-        let symbol: String
-        let detail: String
-    }
-
-    enum Support { case supported, unsupported, unknown }
-
-    let name: String
-    let kindName: String
-    let features: [Feature]
-
-    static func current() -> ConnectedController? {
-        guard let pad = GCController.controllers().first(where: { $0.extendedGamepad != nil }) else { return nil }
-        let names = "\(pad.productCategory) \(pad.vendorName ?? "")".lowercased()
-        let kindName: String
-        if pad.extendedGamepad is GCDualSenseGamepad || names.contains("dualsense") {
-            kindName = "DualSense"
-        } else if pad.extendedGamepad is GCDualShockGamepad || names.contains("dualshock") {
-            kindName = "DualShock 4"
-        } else if pad.extendedGamepad is GCXboxGamepad || names.contains("xbox") {
-            kindName = "Xbox"
-        } else if names.contains("switch") || names.contains("joy-con") || names.contains("nintendo") || names.contains("pro controller") {
-            kindName = "Nintendo Switch"
-        } else {
-            kindName = "Controller"
-        }
-
-        var features: [Feature] = []
-        if pad.extendedGamepad is GCDualSenseGamepad {
-            features.append(Feature(id: "adaptiveTriggers", title: "Adaptive Triggers", symbol: "l2.button.roundedtop.horizontal",
-                detail: "The trigger resistance a game asks for (a bow, an accelerator, a weapon) reaches the controller. The triggers go back to normal when you leave the stream, open the menu or disconnect the controller."))
-        }
-        if pad.physicalInputProfile.dpads[GCInputDualShockTouchpadOne] != nil {
-            features.append(Feature(id: "touchpad", title: "Touchpad", symbol: "hand.point.up.left",
-                detail: "Up to two fingers on the touchpad, and its click, reach the PC as the controller's touchpad, for games that use it and for Steam Input."))
-        }
-        if let motion = pad.motion, motion.hasRotationRate {
-            features.append(Feature(id: "motion", title: "Motion (Gyro)", symbol: "gyroscope",
-                detail: "The controller's gyroscope and accelerometer reach the PC when a game asks for them, for aiming and steering by moving the controller."))
-        }
-        if pad.light != nil {
-            features.append(Feature(id: "lightbar", title: "Light Bar", symbol: "lightbulb.fill",
-                detail: "The light bar takes the colour the game sets (health, team, police lights)."))
-        }
-        if pad.haptics != nil {
-            features.append(Feature(id: "rumble", title: "Vibration", symbol: "waveform",
-                detail: "The game's vibration reaches the controller. HD vibration, the speaker and the microphone stay on the device: iOS doesn't let apps use them."))
-        }
-        return ConnectedController(name: pad.vendorName ?? kindName, kindName: kindName, features: features)
-    }
-
-    static func support(_ feature: String, host: HostItem?) -> Support {
-        guard let host else { return .unknown }
-        if feature == "rumble" || host.server == "Rubylight" { return .supported }
-        let seen = (UserDefaults.standard.dictionary(forKey: "StarlightHostControllerFeatures")?[host.id] as? [String: Any])?[feature] as? Bool
-        switch seen {
-        case true?: return .supported
-        case false?: return .unsupported
-        default: return .unknown
-        }
-    }
-}

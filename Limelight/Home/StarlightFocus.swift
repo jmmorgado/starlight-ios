@@ -471,29 +471,9 @@ struct GameActionPanel: View {
     @ObservedObject var model: HomeModel
     let game: GameItem
 
-    private struct Item: Identifiable {
-        let id: String
-        let title: String
-        let symbol: String
-        var destructive = false
-    }
-
-    private var items: [Item] {
-        guard game.isInstalled else {
-            // Steam games that aren't on the PC: only the artwork can be changed
-            return [Item(id: "editArtwork", title: "Edit Artwork…", symbol: "photo.on.rectangle.angled")]
-        }
-        var list = [
-            Item(id: "pin", title: game.pinned ? "Unpin" : "Pin", symbol: game.pinned ? "pin.slash" : "pin"),
-            Item(id: "copyLink", title: "Copy Shortcut Link", symbol: "link"),
-            Item(id: "saveIcon", title: "Save Icon to Photos", symbol: "photo"),
-            Item(id: "editArtwork", title: "Edit Artwork…", symbol: "photo.on.rectangle.angled"),
-            Item(id: "hide", title: game.hidden ? "Show Game" : "Hide Game", symbol: game.hidden ? "eye" : "eye.slash")
-        ]
-        if game.running {
-            list.append(Item(id: "quit", title: "Quit Game", symbol: "xmark.circle", destructive: true))
-        }
-        return list
+    /// The shared game menu (GameAction), without Play: the controller's play button starts the game
+    private var items: [GameAction] {
+        GameAction.menu(for: game, includePlay: false).flatMap { $0 }
     }
 
     var body: some View {
@@ -509,17 +489,17 @@ struct GameActionPanel: View {
                     .padding(.horizontal, 10)
                     .padding(.bottom, 4)
                 ForEach(items) { item in
-                    Button { run(item.id) } label: {
+                    Button { run(item) } label: {
                         Label(item.title, systemImage: item.symbol)
                             .slFont(15, weight: .medium)
-                            .foregroundStyle(item.destructive ? Color.red : Color.white)
+                            .foregroundStyle(item.isDestructive ? Color.red : Color.white)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 9)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .gameFocus("menu-\(item.id)", scope: "menu", corner: 12) { run(item.id) }
+                    .gameFocus("menu-\(item.id)", scope: "menu", corner: 12) { run(item) }
                 }
             }
             .padding(14)
@@ -529,13 +509,9 @@ struct GameActionPanel: View {
         .transition(.opacity)
     }
 
-    private func run(_ id: String) {
+    private func run(_ action: GameAction) {
         model.closeGameMenu()
-        if id == "editArtwork" {
-            model.editingGame = game
-        } else {
-            model.action(id, game)
-        }
+        model.perform(action, on: game)
     }
 }
 

@@ -10,7 +10,9 @@
 //  Liquid Glass is used on iOS 26 (glassEffect, glass button styles, the system
 //  tab bar); older versions fall back to materials.
 //
-//  This file: the Objective-C bridge, the model, the artwork cache and glass helpers.
+//  This file: the Objective-C bridge, the iPhone/iPad screen state (HomeModel) and glass helpers.
+//  The data and the features behind the screens (library, game menu, Steam, artwork, stream settings,
+//  iCloud) are in Limelight/Core, shared with the Apple TV app.
 //  The screens live next to it:
 //    StarlightRoot           tab view, toolbar, PC button, search screen
 //    StarlightFocus          controller glyphs, focus engine, gamepad input, PC/game panels
@@ -21,11 +23,12 @@
 //    StarlightSettings       Settings, hidden games, PC detail, artwork and stream settings
 //    StarlightArtworkEditor  Edit Artwork (manual SteamGridDB match and images)
 //    StarlightStreamMenu     the menu shown over a running stream
-//    StarlightSteam          Steam account, games, achievements
+//    StarlightSteam          Steam settings and achievement rows (Steam itself: Core/Steam)
 //    StarlightOnboarding     setup guide on first launch (and from Settings › About)
 //
 
 import SwiftUI
+import Combine
 import CoreSpotlight
 import UniformTypeIdentifiers
 import UIKit
@@ -62,6 +65,8 @@ final class StarlightHomeController: NSObject {
             homeModel?.continueBrowsing(info)
         }
         homeModel.advertiseHandoff()
+        // What the iPhone and iPad screens do with each new state from the PC
+        model.library.onApplied = { [weak homeModel] _ in homeModel?.libraryUpdated() }
     }
 
     /// On while the Starlight screens are visible, off during a stream
@@ -128,214 +133,11 @@ final class StarlightHomeController: NSObject {
 
     @objc(updateWithHosts:selectedHost:apps:artwork:)
     func update(hosts: [[String: Any]], selectedHost: String?, apps: [[String: Any]], artwork: [String: Any]) {
-        StarlightCloud.shared.start()
-        let hostItems = hosts.compactMap(HostItem.init)
-        let gameItems = apps.compactMap(GameItem.init)
-        if model.hosts != hostItems { model.hosts = hostItems }
-        model.decideOnboarding()
-        if model.selectedHost != selectedHost { model.selectedHost = selectedHost }
-        if model.games != gameItems {
-            // Only drop the images of games whose artwork changed (artStamp follows the files' dates)
-            let oldStamps = Dictionary(model.games.map { ($0.id, $0.artStamp) }, uniquingKeysWith: { first, _ in first })
-            for game in gameItems where oldStamps[game.id].map({ $0 != game.artStamp }) ?? false {
-                ArtworkCache.shared.remove([game.gridPath, game.heroPath, game.logoPath])
-            }
-            model.games = gameItems
-            GameFirstSeen.record(gameItems)
-            StarlightCloud.shared.gamesUpdated(model)
-        }
-        let configured = artwork["configured"] as? Bool ?? false
-        let suffix = artwork["keySuffix"] as? String ?? ""
-        if model.artworkConfigured != configured { model.artworkConfigured = configured }
-        if model.artworkKeySuffix != suffix { model.artworkKeySuffix = suffix }
-        let artworkBusy = artwork["busy"] as? Bool ?? false
-        let artworkFailed = artwork["failed"] as? Bool ?? false
-        if model.artworkBusy != artworkBusy { model.artworkBusy = artworkBusy }
-        if model.artworkFailed != artworkFailed { model.artworkFailed = artworkFailed }
-        // Spotlight: Ready to Play games, and a result tapped there before the games had loaded
-        StarlightSpotlight.index(model.libraryGames)
-        model.openPendingSpotlightGame()
-        model.openPendingHandoffGame()
-        if let featured = model.featuredId, !gameItems.contains(where: { $0.id == featured }) {
-            model.featuredId = nil
-        }
+        model.library.apply(hosts: hosts, selectedHost: selectedHost, apps: apps, artwork: artwork)
     }
 }
 
 // MARK: - Model
-
-struct HostItem: Identifiable, Equatable {
-    let id: String
-    let name: String
-    let online: Bool
-    let paired: Bool
-    let showHidden: Bool
-    let permissionDenied: Bool
-    let address: String
-    /// Settings → Refresh Games in progress, and whether the last one failed
-    let refreshing: Bool
-    let refreshFailed: Bool
-    /// Connecting: finding out whether the PC is there, waking it, or talking to it (background work)
-    let busy: Bool
-    /// The streaming host software when Starlight knows it ("Rubylight"), and the extras it offers this device
-    let server: String
-    let serverVersion: String
-    let features: [String]
-    /// The PC has stream settings of its own
-    let ownSettings: Bool
-
-    init?(_ dict: [String: Any]) {
-        guard let uuid = dict["uuid"] as? String else { return nil }
-        id = uuid
-        name = dict["name"] as? String ?? "PC"
-        online = dict["online"] as? Bool ?? false
-        paired = dict["paired"] as? Bool ?? false
-        showHidden = dict["showHidden"] as? Bool ?? false
-        permissionDenied = dict["permissionDenied"] as? Bool ?? false
-        address = dict["address"] as? String ?? ""
-        server = dict["server"] as? String ?? ""
-        serverVersion = dict["serverVersion"] as? String ?? ""
-        features = dict["features"] as? [String] ?? []
-        ownSettings = dict["ownSettings"] as? Bool ?? false
-        refreshing = dict["refreshing"] as? Bool ?? false
-        refreshFailed = dict["refreshFailed"] as? Bool ?? false
-        busy = dict["busy"] as? Bool ?? false
-    }
-}
-
-struct GameItem: Identifiable, Equatable {
-    let id: String
-    let host: String
-    let app: String
-    let name: String
-    let hostName: String
-    let running: Bool
-    let pinIndex: Int?
-    let hidden: Bool
-    let gridPath: String?
-    let heroPath: String?
-    let logoPath: String?
-    let lastPlayed: Date?
-    let artStamp: Double
-    /// Steam appid, from the Vibepollo UUID (nil for non-Steam apps)
-    let steamAppId: Int?
-    /// The app's UUID on the PC (Vibepollo), when it sends one
-    let uuid: String?
-    /// Rubylight: the device the running game is on ("this device", "iPhone do João"…), nil elsewhere
-    let runningOn: String?
-    /// Rubylight: the main button for the running game, "resume", "continue" (Continue here) or "join"
-    let playAction: String?
-
-    /// The main button's title
-    var playTitle: String {
-        switch playAction {
-        case "join": return "Join"
-        case "continue": return "Continue Here"
-        default: return running ? "Resume" : "Play"
-        }
-    }
-
-    /// The green badge: on Rubylight the device it runs on, elsewhere the PC
-    var runningBadge: String { "Running on " + (runningOn ?? "PC") }
-
-    /// Rubylight, another device streams it: Join is the main button, Continue here goes in •••
-    var canContinueHere: Bool { playAction == "join" }
-
-    /// Identifies the game on its PC across app-list refreshes: the UUID, else the app id
-    var stableKey: String { uuid ?? app }
-
-    var pinned: Bool { pinIndex != nil }
-
-    /// On a PC (streamable), as opposed to a Steam game you own that isn't installed
-    var isInstalled: Bool { !host.isEmpty }
-
-    static func steamOnly(appid: Int, name: String) -> GameItem {
-        GameItem(["host": "", "app": "steam-\(appid)", "name": name.isEmpty ? "Steam game \(appid)" : name,
-                  "steamAppId": appid])!
-    }
-
-    init?(_ dict: [String: Any]) {
-        guard let host = dict["host"] as? String,
-              let app = dict["app"] as? String,
-              let name = dict["name"] as? String else { return nil }
-        self.host = host
-        self.app = app
-        self.name = name
-        id = "\(host)|\(app)"
-        hostName = dict["hostName"] as? String ?? ""
-        running = dict["running"] as? Bool ?? false
-        hidden = dict["hidden"] as? Bool ?? false
-        if let index = dict["pinIndex"] as? Int, index >= 0 {
-            pinIndex = index
-        } else {
-            pinIndex = nil
-        }
-        gridPath = GameItem.nonEmpty(dict["gridPath"])
-        heroPath = GameItem.nonEmpty(dict["heroPath"])
-        logoPath = GameItem.nonEmpty(dict["logoPath"])
-        artStamp = (dict["artStamp"] as? NSNumber)?.doubleValue ?? 0
-        uuid = GameItem.nonEmpty(dict["uuid"])
-        runningOn = GameItem.nonEmpty(dict["runningOn"])
-        playAction = GameItem.nonEmpty(dict["playAction"])
-        let steamId = (dict["steamAppId"] as? NSNumber)?.intValue ?? 0
-        steamAppId = steamId > 0 ? steamId : nil
-        if let seconds = dict["lastPlayed"] as? Double, seconds > 0 {
-            lastPlayed = Date(timeIntervalSince1970: seconds)
-        } else {
-            lastPlayed = nil
-        }
-    }
-
-    private static func nonEmpty(_ value: Any?) -> String? {
-        guard let string = value as? String, !string.isEmpty else { return nil }
-        return string
-    }
-}
-
-/// When Starlight first saw each game on each PC (by PC and app UUID): Vibepollo doesn't say when an app was added.
-/// The first time a PC's list is seen (including the first run of this version) its games count as already known,
-/// so New on Your PC doesn't start out full.
-enum GameFirstSeen {
-    private static let key = "StarlightFirstSeen"
-    private static var cache: [String: [String: Double]]?
-
-    private static func load() -> [String: [String: Double]] {
-        if let cache = cache { return cache }
-        let stored = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]] ?? [:]
-        cache = stored
-        return stored
-    }
-
-    static func record(_ games: [GameItem]) {
-        let installed = games.filter(\.isInstalled)
-        guard !installed.isEmpty else { return }
-        var all = load()
-        var changed = false
-        let now = Date().timeIntervalSince1970
-        for (host, list) in Dictionary(grouping: installed, by: \.host) {
-            if var seen = all[host] {
-                for game in list where seen[game.stableKey] == nil {
-                    seen[game.stableKey] = now
-                    changed = true
-                }
-                all[host] = seen
-            } else {
-                // 0: known from before, never "new"
-                all[host] = Dictionary(list.map { ($0.stableKey, 0.0) }, uniquingKeysWith: { first, _ in first })
-                changed = true
-            }
-        }
-        if changed {
-            cache = all
-            UserDefaults.standard.set(all, forKey: key)
-        }
-    }
-
-    static func date(_ game: GameItem) -> Date? {
-        guard let seconds = load()[game.host]?[game.stableKey], seconds > 0 else { return nil }
-        return Date(timeIntervalSince1970: seconds)
-    }
-}
 
 struct GameDetailRoute: Equatable {
     let game: GameItem
@@ -344,21 +146,83 @@ struct GameDetailRoute: Equatable {
     var gameId: String { game.id }
 }
 
+/// The iPhone and iPad screens' state: navigation (tab, game page, panels, search), the featured game, the
+/// setup guide and Handoff. The data itself is the shared LibraryStore; the properties below forward to it,
+/// so the screens read `model.games` as before.
 final class HomeModel: ObservableObject {
-    @Published var hosts: [HostItem] = []
-    @Published var selectedHost: String? {
-        didSet { if selectedHost != oldValue { advertiseHandoff() } }
+    let library: LibraryStore
+    private var subscriptions: Set<AnyCancellable> = []
+
+    init(library: LibraryStore = LibraryStore()) {
+        self.library = library
+        library.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &subscriptions)
+        library.$selectedHost
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.advertiseHandoff() }
+            .store(in: &subscriptions)
     }
-    @Published var games: [GameItem] = []
+
+    // MARK: Library (forwarded)
+
+    var hosts: [HostItem] { get { library.hosts } set { library.hosts = newValue } }
+    var selectedHost: String? { get { library.selectedHost } set { library.selectedHost = newValue } }
+    var games: [GameItem] { get { library.games } set { library.games = newValue } }
+    var artworkConfigured: Bool { get { library.artworkConfigured } set { library.artworkConfigured = newValue } }
+    var artworkKeySuffix: String { get { library.artworkKeySuffix } set { library.artworkKeySuffix = newValue } }
+    var artworkBusy: Bool { get { library.artworkBusy } set { library.artworkBusy = newValue } }
+    var artworkFailed: Bool { get { library.artworkFailed } set { library.artworkFailed = newValue } }
+
+    var onSelectHost: ((String) -> Void)? { get { library.onSelectHost } set { library.onSelectHost = newValue } }
+    var onLaunchApp: ((String, String) -> Void)? { get { library.onLaunchApp } set { library.onLaunchApp = newValue } }
+    var onAppAction: ((String, String, String) -> Void)? { get { library.onAppAction } set { library.onAppAction = newValue } }
+    var onHostAction: ((String, String) -> Void)? { get { library.onHostAction } set { library.onHostAction = newValue } }
+    var onCommand: ((String) -> Void)? { get { library.onCommand } set { library.onCommand = newValue } }
+    var onArtworkCommand: ((String, String) -> Void)? { get { library.onArtworkCommand } set { library.onArtworkCommand = newValue } }
+    var settingsProvider: (() -> [String: Any])? { get { library.settingsProvider } set { library.settingsProvider = newValue } }
+    var onSaveSettings: (([String: Any]) -> Void)? { get { library.onSaveSettings } set { library.onSaveSettings = newValue } }
+    var hostSettingsRequest: ((String, String, [String: Any]?) -> [String: Any])? {
+        get { library.hostSettingsRequest } set { library.hostSettingsRequest = newValue }
+    }
+    var artworkRequest: ((String, [String: Any], @escaping ([String: Any]) -> Void) -> Void)? {
+        get { library.artworkRequest } set { library.artworkRequest = newValue }
+    }
+
+    var currentHost: HostItem? { library.currentHost }
+    var pairedHosts: [HostItem] { library.pairedHosts }
+    var networkHosts: [HostItem] { library.networkHosts }
+    var newOnPCGames: [GameItem] { library.newOnPCGames }
+    var playingGames: [GameItem] { library.playingGames }
+    var pinnedGames: [GameItem] { library.pinnedGames }
+    var continueGames: [GameItem] { library.continueGames }
+    var hiddenGames: [GameItem] { library.hiddenGames }
+    var libraryGames: [GameItem] { library.libraryGames }
+    func effectiveLastPlayed(_ game: GameItem) -> Date? { library.effectiveLastPlayed(game) }
+
+    func launch(_ game: GameItem) { library.launch(game) }
+    func action(_ name: String, _ game: GameItem) { library.action(name, game) }
+    func actionWithoutSync(_ name: String, _ game: GameItem) { library.actionWithoutSync(name, game) }
+    func hostAction(_ name: String, _ host: HostItem) { library.hostAction(name, host) }
+    func command(_ name: String) { library.command(name) }
+
+    /// A game menu action (GameAction): Edit Artwork opens the editor here, the rest go to the library
+    func perform(_ action: GameAction, on game: GameItem) {
+        if action == .editArtwork {
+            editingGame = game
+        } else {
+            library.perform(action, on: game)
+        }
+    }
+
+    // MARK: Screens
+
     @Published var featuredId: String?
     /// Which row the featured game was picked from, so only that card is outlined
     @Published var featuredRow = "continue"
     @Published var editingGame: GameItem?
-    @Published var artworkConfigured = false
-    @Published var artworkKeySuffix = ""
-    /// SteamGridDB / Steam artwork download running (Settings → Game Artwork), and its last result
-    @Published var artworkBusy = false
-    @Published var artworkFailed = false
 
     // MARK: Setup guide (first launch)
 
@@ -383,6 +247,18 @@ final class HomeModel: ObservableObject {
         onboardingVisible = true
     }
 
+    /// After each new state from the streaming layer
+    func libraryUpdated() {
+        decideOnboarding()
+        // Spotlight: Ready to Play games, and a result tapped there before the games had loaded
+        StarlightSpotlight.index(libraryGames)
+        openPendingSpotlightGame()
+        openPendingHandoffGame()
+        if let featured = featuredId, !games.contains(where: { $0.id == featured }) {
+            featuredId = nil
+        }
+    }
+
     func showOnboarding() {
         pairingPIN = nil
         pairingError = nil
@@ -393,17 +269,6 @@ final class HomeModel: ObservableObject {
         UserDefaults.standard.set(true, forKey: Self.onboardingDoneKey)
         withAnimation(.easeInOut(duration: 0.35)) { onboardingVisible = false }
     }
-
-    var onSelectHost: ((String) -> Void)?
-    var onLaunchApp: ((String, String) -> Void)?
-    var onAppAction: ((String, String, String) -> Void)?
-    var onHostAction: ((String, String) -> Void)?
-    var onCommand: ((String) -> Void)?
-    var onArtworkCommand: ((String, String) -> Void)?
-    var settingsProvider: (() -> [String: Any])?
-    var onSaveSettings: (([String: Any]) -> Void)?
-    var hostSettingsRequest: ((String, String, [String: Any]?) -> [String: Any])?
-    var artworkRequest: ((String, [String: Any], @escaping ([String: Any]) -> Void) -> Void)?
 
     // Navigation state
     @Published var tab: StarlightTab = .home {
@@ -603,8 +468,6 @@ final class HomeModel: ObservableObject {
     }
 
 
-    var currentHost: HostItem? { hosts.first { $0.id == selectedHost } }
-
     // MARK: Handoff
 
     /// Where you are, for your other devices: the tab, the PC and the game page that's open (no keys or private data)
@@ -653,71 +516,6 @@ final class HomeModel: ObservableObject {
         if tab == .settings || tab == .search { tab = .home }
         openDetail(game, source: "handoff-\(game.id)")
     }
-    var pairedHosts: [HostItem] { hosts.filter { $0.paired } }
-    var networkHosts: [HostItem] { hosts.filter { !$0.paired } }
-
-    /// How far back Continue Playing looks
-    static let continueWindow: TimeInterval = 30 * 24 * 3600
-
-    /// New on Your PC: games that turned up in the PC's list in the last 14 days, newest first
-    static let newOnPCWindow: TimeInterval = 14 * 24 * 60 * 60
-
-    var newOnPCGames: [GameItem] {
-        let cutoff = Date().addingTimeInterval(-Self.newOnPCWindow)
-        return games
-            .compactMap { game -> (GameItem, Date)? in
-                guard !game.hidden, game.isInstalled, let seen = GameFirstSeen.date(game), seen >= cutoff else { return nil }
-                return (game, seen)
-            }
-            .sorted { $0.1 > $1.1 }
-            .map(\.0)
-    }
-
-    /// Playing Now: games running on the PC, started from this device or another one
-    var playingGames: [GameItem] {
-        games.filter { !$0.hidden && $0.running }
-    }
-
-    /// Pinned: the pinned games, in their pinned order
-    var pinnedGames: [GameItem] {
-        games
-            .filter { !$0.hidden && $0.pinned }
-            .sorted { ($0.pinIndex ?? 0) < ($1.pinIndex ?? 0) }
-    }
-
-    var continueGames: [GameItem] {
-        let cutoff = Date().addingTimeInterval(-Self.continueWindow)
-        return games
-            .filter { !$0.hidden && ($0.running || (effectiveLastPlayed($0).map { $0 >= cutoff } ?? false)) }
-            .sorted { a, b in
-                if a.running != b.running { return a.running }
-                return (effectiveLastPlayed(a) ?? .distantPast) > (effectiveLastPlayed(b) ?? .distantPast)
-            }
-    }
-
-    /// Games hidden on the current PC (managed in Settings → Hidden Games)
-    var hiddenGames: [GameItem] {
-        games.filter(\.hidden).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    /// Most recent of: played through Starlight, or played on the PC according to Steam
-    func effectiveLastPlayed(_ game: GameItem) -> Date? {
-        let steamDate = game.steamAppId.flatMap { SteamManager.shared.owned($0)?.lastPlayed }
-        switch (game.lastPlayed, steamDate) {
-        case let (x?, y?): return max(x, y)
-        case let (x?, nil): return x
-        case let (nil, y?): return y
-        default: return nil
-        }
-    }
-
-    /// Pinned games first, then alphabetical; hidden games live in Settings → Hidden Games
-    /// Ready to Play: by name (pinned games have their own row on Home, so they're not put first)
-    var libraryGames: [GameItem] {
-        games.filter { !$0.hidden }.sorted { a, b in
-            a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-        }
-    }
 
     /// The game the user tapped, else the running game, else the first of Continue Playing
     var featured: GameItem? {
@@ -725,85 +523,9 @@ final class HomeModel: ObservableObject {
         return games.first(where: { $0.running }) ?? continueGames.first ?? libraryGames.first
     }
 
-    func launch(_ game: GameItem) { onLaunchApp?(game.host, game.app) }
-    func action(_ name: String, _ game: GameItem) {
-        // Hidden games follow iCloud: remember the choice made here
-        if name == "hide" { StarlightCloud.shared.setHidden(game.id, !game.hidden) }
-        onAppAction?(name, game.host, game.app)
-    }
-    /// An action that came from iCloud: done here, not sent back
-    func actionWithoutSync(_ name: String, _ game: GameItem) { onAppAction?(name, game.host, game.app) }
-    func hostAction(_ name: String, _ host: HostItem) { onHostAction?(name, host.id) }
-    func command(_ name: String) { onCommand?(name) }
 }
 
 // MARK: - Artwork loading
-
-/// Artwork files on the device, through the shared ImageStore (one memory cache for every image)
-final class ArtworkCache {
-    static let shared = ArtworkCache()
-
-    func image(_ path: String?) -> UIImage? { ImageStore.shared.image(atPath: path) }
-
-    func remove(_ paths: [String?]) { ImageStore.shared.remove(paths: paths) }
-}
-
-/// Artwork of Steam games that aren't on the PC. It's downloaded on demand, as the games appear
-/// on screen, into the same cache as PC games and with the same order (Edit Artwork choice,
-/// Steam, SteamGridDB). Views observe `revision` to pick up new files.
-final class SteamOnlyArtwork: ObservableObject {
-    static let shared = SteamOnlyArtwork()
-    @Published private(set) var revision = 0
-    private var requested: Set<String> = []
-    private var pendingBump = false
-
-    private init() {
-        // SteamGridDBArtworkUpdatedNotification (object: the game's name)
-        NotificationCenter.default.addObserver(forName: Notification.Name("StarlightArtworkUpdated"), object: nil, queue: .main) { [weak self] note in
-            if let name = note.object as? String {
-                // The file may have been replaced in place (Edit Artwork)
-                ArtworkCache.shared.remove(["grid", "hero", "logo"].map { SteamGridDBManager.shared().cachedPath(appName: name, kind: $0) })
-            }
-            self?.scheduleBump()
-        }
-    }
-
-    /// Coalesces bursts of downloads into one refresh
-    private func scheduleBump() {
-        guard !pendingBump else { return }
-        pendingBump = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.pendingBump = false
-            self?.revision += 1
-        }
-    }
-
-    func ensure(_ game: GameItem) {
-        guard !game.isInstalled, let appid = game.steamAppId, requested.insert(game.name).inserted else { return }
-        SteamGridDBManager.shared().ensureArtwork(appName: game.name, steamAppId: UInt64(appid))
-    }
-
-    /// After the artwork cache is cleared
-    func reset() { requested.removeAll() }
-}
-
-extension GameItem {
-    /// Cover ("grid"), background ("hero") or logo file. Games on the PC carry their paths;
-    /// Steam-only games read the on-demand cache.
-    func artPath(_ kind: String) -> String? {
-        if isInstalled {
-            switch kind {
-            case "grid": return gridPath
-            case "hero": return heroPath
-            case "logo": return logoPath
-            default: return nil
-            }
-        }
-        return SteamGridDBManager.shared().cachedPath(appName: name, kind: kind)
-    }
-}
-
-// MARK: - Glass helpers (Liquid Glass on iOS 26, materials before)
 
 extension View {
     func glassCapsule() -> some View {
