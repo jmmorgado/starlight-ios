@@ -1,0 +1,6 @@
+• iCloud Sync: your Steam account, pinned and hidden games, recently played and artwork choices follow you to your other devices. PCs and pairing stay on each device.
+• Reinstalling Starlight brings it back as it was, with no setup and no new PIN.
+• Artwork is kept on your device, so it shows at once, also offline, and scrolling is smoother.
+• The horizontal game cards on Home have a ••• menu with Play and the game's options.
+• Settings and the stream menu offer the same stream choices, with the same Liquid Glass everywhere.
+• Fixed: new artwork picked in Edit Artwork now shows right away.

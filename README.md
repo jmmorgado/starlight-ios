@@ -12,7 +12,12 @@ Streaming itself is Moonlight's: same video, audio, input and pairing. Starlight
 - **Home:** the featured game with full-screen artwork, **Play** (or **Resume** and **Quit** when it's already running), then **Continue Playing** and **Ready to Play** rows. Pinned games always come first.
 - **Library:** your whole collection, meaning every Steam game you own plus everything on the PC, merged by Steam appid. Games on the PC carry a **Ready to Play** badge. Filter by All / Ready to Play / Not Installed and sort by Name, Recently Played or Most Played.
 - **Search** across the whole collection.
+- The horizontal game cards on Home have a **•••** with **Play** and the game page's options, like the Apple TV app's.
 - Native iOS 26 tab bar, navigation bar and menus, with the system Liquid Glass animations. The PC button at the top right shows the PC's name with its status dot (online, offline, not paired), and turns into a green check when it connects. Text follows the system **Text Size**, and **Reduce Motion** stops the Home carousel from moving on by itself.
+
+### iCloud
+- Your Steam account and keys, pinned and hidden games, recently played and artwork choices follow your Apple ID to your other devices through iCloud (no server). PCs, pairing and stream, controller and audio settings stay on each device, so each device is its own client on the PC.
+- On a new device the setup skips the Steam step; reinstalling on the same device brings Starlight back as it was, with no setup and no new PIN. The unsigned `.ipa` works the same, without syncing.
 
 ### Game page
 - Opens with the native zoom transition.
@@ -27,7 +32,7 @@ For every game, installed or not, each image (cover, background, logo) comes fro
 2. Steam's official artwork, for games with a Steam appid
 3. [SteamGridDB](https://www.steamgriddb.com): by Steam appid, or by name for games that aren't on Steam (emulated games, for example)
 
-Icons skip Steam (its icons are too small). **Edit Artwork** works on every game: pick the right SteamGridDB game or a specific background, cover and logo. Your choices survive re-downloads. Steam artwork needs no key; SteamGridDB needs a free API key.
+Icons skip Steam (its icons are too small). **Edit Artwork** works on every game: pick the right SteamGridDB game or a specific background, cover and logo. Your choices survive re-downloads. Steam artwork needs no key; SteamGridDB needs a free API key. Images from the web are kept on the device (up to 300 MB), so they show at once, also offline.
 
 ### Straight into a game
 - **Pin** up to 4 games to the app icon's long-press menu. They launch straight into the stream with a loading screen showing the game's art.
@@ -62,7 +67,7 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 ## Install
 
 ### TestFlight
-Each release also goes to **TestFlight**, signed by Apple, with the same version number. Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. **Starlight Beta** (its own app, with a β on the icon) gets every development build. The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
+Starlight goes to **TestFlight**, signed by Apple: each release with the same version number, and every development build in between as the next version (Settings › About shows "Build N"). Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. Each release also fills in the App Store page, ready to send for review. The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
 
 ### Sideloading
 Each push to the `starlight` branch also builds an unsigned `.ipa` with GitHub Actions and publishes it as a [release](https://github.com/jmmorgado/starlight-ios/releases).
@@ -74,14 +79,14 @@ Each push to the `starlight` branch also builds an unsigned `.ipa` with GitHub A
 With a free Apple ID the app expires after 7 days. Reinstall the same `.ipa` over it (your data stays) or use Sideloadly's auto refresh. To update, install a newer `.ipa` with the same Bundle ID.
 
 ## Setup
-On first launch, a **setup guide** walks through all of this (PC software, finding and pairing the PC, the games list, Steam, getting around with a controller and the shortcuts in a stream). It works in portrait and landscape on iPhone and iPad, and opens again from **Settings › About › Setup Guide**. New installs start with the stream filling the screen at 60 FPS and 50 Mbps and, with a TV connected, on the TV as a second screen at the TV's resolution (the guide's last step shows this). **Settings › Reset Starlight** erases everything the app keeps on the device (PCs and pairing, settings, keys, artwork) and closes it.
+On first launch, a **setup guide** walks through all of this (PC software, finding and pairing the PC, the games list, Steam, getting around with a controller and the shortcuts in a stream). It works in portrait and landscape on iPhone and iPad, and opens again from **Settings › About › Setup Guide**. New installs start with the stream filling the screen at 60 FPS and 50 Mbps and, with a TV connected, on the TV as a second screen at the TV's resolution (the guide's last step shows this). **Settings › Reset Starlight** erases this device only, or this device and what syncs through iCloud, and closes the app.
 
 1. **Pair your PC:** open Starlight, pick the PC and enter the PIN in the Vibepollo / Sunshine web UI.
 2. **Let Starlight see your games:** in the Vibepollo web UI, go to **Client Management**, open this iPhone and enable **List applications**, **View streams**, **Launch applications**, **Controller input** and **Touch input**. Without them, Starlight can't show your games, start them or send your input.
 3. **Artwork (optional):** Steam games get Steam's artwork without any setup. For games that aren't on Steam, missing images and Edit Artwork, sign in on steamgriddb.com, generate a key under **Preferences › API** and paste it in **Settings › Game Artwork**.
 4. **Steam:** create a key at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) and paste it in **Settings › Steam** with your SteamID64 or profile URL. Your profile's **Game details** must be public for playtime and achievements.
 
-Both API keys are stored only in the device's Keychain.
+Both API keys are stored in the Keychain, synced through iCloud Keychain to your other devices.
 
 A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHORTCUTS.md](SHORTCUTS.md).
 
@@ -93,8 +98,8 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 - Notes come from `.github/release-notes/build-<N>.md` when that file exists, or from the commit message otherwise.
 - Commits with `[skip ci]` in the message don't build.
 - Pushes to any other branch run [`build-test-ipa.yml`](.github/workflows/build-test-ipa.yml): same `.ipa`, kept as a workflow artifact for 14 days instead of a release.
-- [`testflight.yml`](.github/workflows/testflight.yml) (pushes to `starlight`) and [`testflight-beta.yml`](.github/workflows/testflight-beta.yml) (pushes to `review-fixes`, as Starlight Beta) sign the app and upload it to App Store Connect with the App Store Connect API key in the `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets (Admin role). They sign with the fixed Apple Distribution certificate in the `DIST_CERT_P12` and `DIST_CERT_PASSWORD` secrets (made or renewed on Windows with [`tools/new-distribution-cert.ps1`](tools/new-distribution-cert.ps1)), or a temporary one when it's missing, with a designated requirement on the team ID.
-- [`appstore-metadata.yml`](.github/workflows/appstore-metadata.yml) fills in the App Store page from `appstore/` (on pushes to `review-fixes` that change it, or by hand) and submits it for review, from `starlight` only.
+- [`testflight.yml`](.github/workflows/testflight.yml) (pushes to `starlight` and `review-fixes`, one workflow so build numbers never repeat) signs the app and uploads it to App Store Connect with the App Store Connect API key in the `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` secrets (Admin role). It signs with the fixed Apple Distribution certificate in the `DIST_CERT_P12` and `DIST_CERT_PASSWORD` secrets (made or renewed on Windows with [`tools/new-distribution-cert.ps1`](tools/new-distribution-cert.ps1)), or a temporary one when it's missing, with a designated requirement on the team ID.
+- [`appstore-metadata.yml`](.github/workflows/appstore-metadata.yml) fills in the App Store page from `appstore/` (texts, What's New, screenshots, version and build). It runs by itself after each release's TestFlight upload, with that build, without submitting; by hand it updates the page again or, from `starlight` only, sends it for review.
 
 ### With Xcode
 1. `git clone --recursive -b starlight https://github.com/jmmorgado/starlight-ios.git`

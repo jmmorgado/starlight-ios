@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Fills in the App Store page of Starlight from appstore/ through the App Store Connect API.
 
-  appstore_publish.py <key id> <issuer id> <.p8> <version> <submit: true|false>
+  appstore_publish.py <key id> <issuer id> <.p8> <version> <submit: true|false> [build number]
+
+With a build number (a deploy), waits up to 30 minutes for that build to finish processing and attaches it;
+without one, attaches the newest processed build of the version. What's New (appstore/whats-new.txt) is only
+sent once a version is live on the App Store: Apple refuses it on an app's first version.
 
 Draft (submit false): texts, categories, age rating, price, screenshots, the version number and its build.
 Submit (true): the same, then sends the version to App Review. The workflow only allows that from starlight.
@@ -21,6 +25,7 @@ import jwt
 
 API = "https://api.appstoreconnect.apple.com/v1"
 KEY_ID, ISSUER_ID, KEY_PATH, VERSION, SUBMIT = sys.argv[1:6]
+BUILD = sys.argv[6].strip() if len(sys.argv) > 6 else ""
 SUBMIT = SUBMIT == "true"
 ROOT = os.getcwd()
 META = json.load(open(os.path.join(ROOT, "appstore/metadata.json")))
@@ -195,6 +200,10 @@ else:
                    "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})["data"]
 VERSION_ID = version["id"]
 print(f"✓ App Store version {VERSION}")
+LIVE_STATES = ("READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE",
+               "DEVELOPER_REMOVED_FROM_SALE", "PENDING_DEVELOPER_RELEASE", "PROCESSING_FOR_DISTRIBUTION")
+HAS_LIVE = any((v["attributes"].get("appStoreState") or v["attributes"].get("appVersionState")) in LIVE_STATES
+               for v in versions if v["id"] != VERSION_ID)
 
 
 def copyright_():
@@ -209,6 +218,10 @@ mine = [l for l in localizations if l["attributes"]["locale"] == META["locale"]]
 attributes = {"description": text("description.txt"), "keywords": META["keywords"],
               "promotionalText": text("promotional-text.txt"), "supportUrl": META["supportUrl"],
               "marketingUrl": META["marketingUrl"]}
+if HAS_LIVE and os.path.exists(os.path.join(ROOT, "appstore", "whats-new.txt")):
+    attributes["whatsNew"] = text("whats-new.txt")
+else:
+    print("  What's New skipped: no version is live on the App Store yet")
 if mine:
     LOCALIZATION_ID = mine[0]["id"]
     step("Description, keywords, promotional text, URLs", lambda: call(
@@ -258,13 +271,31 @@ def upload_screenshots(display_type, folder):
 for display_type, folder in META["screenshots"].items():
     step(f"Screenshots {display_type}", lambda d=display_type, f=folder: upload_screenshots(d, f))
 
-# The build: the newest processed build of this version in TestFlight
-query = urllib.parse.urlencode({"filter[app]": APP_ID, "filter[preReleaseVersion.version]": VERSION,
-                                "filter[processingState]": "VALID", "sort": "-uploadedDate", "limit": "1"})
-builds = call("GET", f"/builds?{query}")["data"]
-if not builds:
-    sys.exit(f"No processed build {VERSION} in TestFlight yet: deploy it to starlight (or wait for processing) and run again")
-build = builds[0]
+# The build: with a build number, that build (waiting for processing); otherwise the newest processed one
+def find_build():
+    filters = {"filter[app]": APP_ID, "filter[preReleaseVersion.version]": VERSION,
+               "sort": "-uploadedDate", "limit": "1"}
+    if BUILD:
+        filters["filter[version]"] = BUILD
+    else:
+        filters["filter[processingState]"] = "VALID"
+    found = call("GET", f"/builds?{urllib.parse.urlencode(filters)}")["data"]
+    return found[0] if found else None
+
+
+build = find_build()
+for _ in range(60 if BUILD else 0):
+    state = build["attributes"].get("processingState") if build else None
+    if state == "VALID":
+        break
+    if state in ("FAILED", "INVALID"):
+        sys.exit(f"Build {VERSION} ({BUILD}) failed processing in App Store Connect")
+    print(f"  waiting for build {VERSION} ({BUILD}) to finish processing ({state or 'not there yet'})…")
+    time.sleep(30)
+    build = find_build()
+if not build or build["attributes"].get("processingState") != "VALID":
+    sys.exit(f"No processed build {VERSION}{f' ({BUILD})' if BUILD else ''} in TestFlight yet: "
+             "deploy it to starlight (or wait for processing) and run again")
 call("PATCH", f"/appStoreVersions/{VERSION_ID}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
 print(f"✓ Build {VERSION} ({build['attributes']['version']})")
 

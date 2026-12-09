@@ -1,19 +1,27 @@
 name: TestFlight
 
-# Each push to starlight (a deploy) goes to the "Starlight PC Streaming" app in TestFlight,
-# with the same 0.N.0 as its GitHub release. build-ipa.yml still publishes the unsigned .ipa.
+# One workflow for both branches, so build numbers (the run number) always go up and never repeat:
+# - a push to review-fixes uploads the next 0.N.0 to the "Starlight PC Streaming" app in TestFlight, with
+#   "Build <run> (<commit>)" in Settings; only the latest push is built and the App Store page isn't touched;
+# - a deploy to starlight uploads the release 0.N.0 (the same as its GitHub release) and, once App Store
+#   Connect has processed it, fills in the App Store page with that exact build. Sending it to App Review
+#   stays a separate step (App Store page › Run workflow with "Submit", or Add for Review in App Store Connect).
+# build-ipa.yml and build-test-ipa.yml still publish the unsigned .ipa.
 on:
   push:
     branches:
       - starlight
+      - review-fixes
     paths-ignore:
       - '.github/retag-trigger'
+      - '.github/release-notes/**'
+      - '**.md'
       - 'appstore/**'
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref_name != 'starlight' }}
 
 permissions:
   contents: read
@@ -24,4 +32,15 @@ jobs:
     uses: ./.github/workflows/testflight-build.yml
     with:
       variant: release
+    secrets: inherit
+
+  page:
+    name: App Store page
+    needs: testflight
+    if: ${{ github.ref_name == 'starlight' }}
+    uses: ./.github/workflows/appstore-metadata.yml
+    with:
+      version: ${{ needs.testflight.outputs.version }}
+      build: ${{ needs.testflight.outputs.build }}
+      submit: false
     secrets: inherit

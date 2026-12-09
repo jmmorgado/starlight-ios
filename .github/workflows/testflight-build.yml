@@ -1,6 +1,8 @@
 name: TestFlight build
 
-# Shared by testflight.yml (starlight → Starlight) and testflight-beta.yml (review-fixes → Starlight Beta).
+# Called by testflight.yml for both branches: a deploy to starlight uploads the release 0.N.0, a push to
+# review-fixes uploads the next 0.N.0 with "Build <run> (<commit>)" in Settings. The beta variant
+# (com.jmmorgado.starlight.beta) is no longer used but kept.
 # Archives the app signed with automatic signing through the App Store Connect API key (secrets ASC_KEY_ID,
 # ASC_ISSUER_ID, ASC_KEY_P8) and uploads it to App Store Connect, where it shows up in TestFlight.
 on:
@@ -10,6 +12,13 @@ on:
         description: "release (com.jmmorgado.starlight) or beta (com.jmmorgado.starlight.beta)"
         required: true
         type: string
+    outputs:
+      version:
+        description: "The 0.N.0 that was uploaded"
+        value: ${{ jobs.testflight.outputs.version }}
+      build:
+        description: "Its build number"
+        value: ${{ jobs.testflight.outputs.build }}
 
 permissions:
   contents: read
@@ -19,6 +28,9 @@ jobs:
   testflight:
     name: Archive and upload (${{ inputs.variant }})
     runs-on: macos-26-intel
+    outputs:
+      version: ${{ steps.variant.outputs.version }}
+      build: ${{ steps.variant.outputs.build }}
 
     steps:
       - name: Checkout
@@ -30,6 +42,7 @@ jobs:
         run: xcodebuild -version
 
       - name: Variant
+        id: variant
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -37,15 +50,13 @@ jobs:
             BUNDLE_ID="com.jmmorgado.starlight.beta"
             DISPLAY_NAME="Starlight Beta"
             APP_ICON="AppIcon-Beta"
-            # The next release: one after the latest GitHub release
-            LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name | sed -E 's/^v0\.([0-9]+)\.0$/\1/')
-            VERSION="0.$((LATEST + 1)).0"
-            LABEL="Beta ${{ github.run_number }} (${GITHUB_SHA::7})"
           else
             BUNDLE_ID="com.jmmorgado.starlight"
             DISPLAY_NAME="Starlight"
             APP_ICON="AppIcon"
-            # The same 0.N.0 as the GitHub release: N is the "Build unsigned IPA" run for this commit
+          fi
+          if [ "$GITHUB_REF_NAME" = "starlight" ]; then
+            # A deploy: the same 0.N.0 as the GitHub release, N being the "Build unsigned IPA" run for this commit
             N=""
             for attempt in $(seq 1 20); do
               N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-ipa.yml/runs?head_sha=$GITHUB_SHA&per_page=1" \
@@ -59,6 +70,11 @@ jobs:
             fi
             VERSION="0.$N.0"
             LABEL=""
+          else
+            # Development (review-fixes): the next release, one after the latest GitHub release
+            LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name | sed -E 's/^v0\.([0-9]+)\.0$/\1/')
+            VERSION="0.$((LATEST + 1)).0"
+            LABEL="Build ${{ github.run_number }} (${GITHUB_SHA::7})"
           fi
           {
             echo "BUNDLE_ID=$BUNDLE_ID"
@@ -68,6 +84,10 @@ jobs:
             echo "BUILD_NUMBER=${{ github.run_number }}"
             echo "LABEL=$LABEL"
           } >> "$GITHUB_ENV"
+          {
+            echo "version=$VERSION"
+            echo "build=${{ github.run_number }}"
+          } >> "$GITHUB_OUTPUT"
           echo "$BUNDLE_ID $VERSION (${{ github.run_number }})"
 
       - name: App Store Connect key

@@ -7,6 +7,7 @@ Starlight streams the games on your gaming PC to your iPhone and iPad, in a nati
 • A Liquid Glass stream menu with the keyboard, controls, stream settings and statistics, without leaving the game
 • Play on your TV with your iPhone or iPad as a second screen
 • Shortcuts, Siri, Spotlight, pinned games on the app icon and Wake-on-LAN
+• iCloud keeps your Steam account, pinned and hidden games and artwork choices on all your devices
 • Extras with Rubylight: Quick Suspend and guests
 
 Requires a PC running Sunshine, Apollo, Vibepollo, Vibeshine or Rubylight on the same network. A Steam account is optional (library and achievements). Starlight includes no games.

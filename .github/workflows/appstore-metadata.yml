@@ -1,18 +1,23 @@
 name: App Store page
 
-# Run by hand (Actions › App Store page › Run workflow). Fills in the App Store page of
-# "Starlight PC Streaming" from appstore/ (texts, screenshots, categories, age rating, price, version and build)
-# with the App Store Connect API key. "Submit for review" sends it to App Review, and only from starlight:
-# from any other branch it only updates the draft. A push to review-fixes that changes appstore/ also updates
-# the draft by itself (manual runs only appear once this file is on starlight, GitHub's default branch).
+# Fills in the App Store page of "Starlight PC Streaming" from appstore/ (texts, What's New, screenshots,
+# categories, age rating, price, version and build) with the App Store Connect API key.
+# - Each deploy to starlight runs it by itself after the TestFlight upload (testflight.yml), with that exact
+#   build and without submitting: the page is ready, and sending it to App Review is up to you.
+# - By hand (Actions › App Store page › Run workflow): updates the page again, or with "Submit for review"
+#   sends it to App Review, which only runs from starlight.
 on:
-  push:
-    branches:
-      - review-fixes
-    paths:
-      - 'appstore/**'
-      - '.github/workflows/appstore-metadata.yml'
-      - '.github/scripts/appstore_publish.py'
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      build:
+        type: string
+        default: ""
+      submit:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       submit:
@@ -23,16 +28,19 @@ on:
         description: "App Store version, e.g. 0.66.0 (empty: the latest GitHub release)"
         type: string
         default: ""
+      build:
+        description: "Build number (empty: the newest processed build of that version)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
   page:
+    concurrency:
+      group: appstore-page
+      cancel-in-progress: false
     name: ${{ inputs.submit && 'Update and submit' || 'Update draft' }}
     runs-on: ubuntu-latest
     steps:
@@ -49,12 +57,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD: ${{ inputs.build }}
         run: |
           VERSION="$INPUT_VERSION"
           if [ -z "$VERSION" ]; then
             VERSION=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name | sed 's/^v//')
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD=$INPUT_BUILD" >> "$GITHUB_ENV"
           echo "Version $VERSION"
 
       - name: App Store page
@@ -69,7 +79,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
           "$RUNNER_TEMP/venv/bin/python" .github/scripts/appstore_publish.py \
-            "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_PATH" "$VERSION" "${{ inputs.submit }}"
+            "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_PATH" "$VERSION" "${{ inputs.submit }}" "$BUILD"
 
       - name: Remove the key
         if: always()
