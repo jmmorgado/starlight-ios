@@ -192,7 +192,7 @@ import UIKit
             if let model = model { applyHidden(model) }
         }
         if keys.contains(Self.steamIDKey) {
-            SteamManager.shared.reloadAccountFromDefaults()
+            Task { @MainActor in SteamManager.shared.reloadAccountFromDefaults() }
         }
         // Pinned, last played and artwork: the Home refreshes from them
         NotificationCenter.default.post(name: Notification.Name("StarlightArtworkUpdated"), object: nil)
