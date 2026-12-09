@@ -455,11 +455,16 @@ static const float STICK_DEAD_ZONE = 0.08f;
 
 static UIView* OSCMakeGlass(void) {
     UIVisualEffectView* view;
-    if (@available(iOS 26.0, *)) {
+    if (@available(iOS 26.0, tvOS 26.0, *)) {
         view = [[UIVisualEffectView alloc] initWithEffect:[UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular]];
     }
     else {
+#if TARGET_OS_TV
+        // tvOS has no "system" materials; the Apple TV app doesn't show the on-screen gamepad anyway
+        view = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+#else
         view = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+#endif
         view.contentView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
         view.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.3].CGColor;
         view.layer.borderWidth = 1;
