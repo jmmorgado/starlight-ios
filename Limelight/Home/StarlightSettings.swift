@@ -233,7 +233,7 @@ struct SettingsTab: View {
                         }
                         .settingsFocus("set-reset", scope: "settings") { confirmReset = true }
                     } footer: {
-                        Text("Erases everything Starlight keeps on this device: PCs and pairing, settings, pinned games, Steam and SteamGridDB keys and artwork. The games on your PC aren't touched. Starlight closes afterwards; open it again to set it up.")
+                        Text("Erases everything Starlight keeps on this device: PCs and pairing, settings and downloaded artwork. The games on your PC and what syncs with iCloud aren't touched: your Steam account and keys, pinned and hidden games, recently played and artwork choices come back from iCloud. Starlight closes afterwards; open it again to set it up.")
                     }
                     .confirmationDialog("Reset Starlight?", isPresented: $confirmReset, titleVisibility: .visible) {
                         Button("Erase and Reset", role: .destructive) { model.command("resetApp") }
