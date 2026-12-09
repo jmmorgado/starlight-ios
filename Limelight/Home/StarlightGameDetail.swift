@@ -79,30 +79,25 @@ struct GameDetailDestination: ViewModifier {
     let zoom: Namespace.ID
 
     func body(content: Content) -> some View {
-        if #available(iOS 16.0, *) {
-            content.navigationDestination(isPresented: Binding(
-                get: { model.detail?.tab == tab },
-                set: { presented in
-                    // The iPad switching between the tab bar and the sidebar rebuilds the stack and reports
-                    // the page as dismissed: the page stays open then
-                    if !presented, let route = model.detail, route.tab == tab,
-                       !SidebarLayoutSwitch.shared.isLayoutDismissal(route, model: model) {
-                        model.detail = nil
-                    }
-                }
-            )) {
-                if let route = model.detail, let game = model.games.first(where: { $0.id == route.gameId }) ?? Optional(route.game) {
-                    GameDetailView(model: model, game: game)
-                        .modifier(ZoomDestination(id: route.source, zoom: zoom))
+        content.navigationDestination(isPresented: Binding(
+            get: { model.detail?.tab == tab },
+            set: { presented in
+                // The iPad switching between the tab bar and the sidebar rebuilds the stack and reports
+                // the page as dismissed: the page stays open then
+                if !presented, let route = model.detail, route.tab == tab,
+                   !SidebarLayoutSwitch.shared.isLayoutDismissal(route, model: model) {
+                    model.detail = nil
                 }
             }
-        } else {
-            content
+        )) {
+            if let route = model.detail, let game = model.games.first(where: { $0.id == route.gameId }) ?? Optional(route.game) {
+                GameDetailView(model: model, game: game)
+                    .modifier(ZoomDestination(id: route.source, zoom: zoom))
+            }
         }
     }
 }
 
-@available(iOS 16.0, *)
 struct GameDetailView: View {
     @ObservedObject var model: HomeModel
     @ObservedObject private var device = DeviceStatus.shared
@@ -210,7 +205,7 @@ struct GameDetailView: View {
             .ignoresSafeArea(.container, edges: [.top, .horizontal])
             .modifier(TrackPull(pull: $pull))
             .modifier(FollowSidebarInset(leading: geo.safeAreaInsets.leading))
-            .onChange(of: focus.focusedID) { focused in
+            .onChange(of: focus.focusedID) { _, focused in
                 guard let focused = focused else { return }
                 withAnimation(.easeInOut(duration: 0.2)) {
                     if focused == "detail-play" || focused == "detail-quit" {
@@ -402,24 +397,20 @@ struct GameDetailView: View {
     }
 }
 
-/// iOS 17+: rows settle on a card edge, like the App Store
+/// Rows settle on a card edge, like the App Store
 struct RowScrollTargetLayout: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.scrollTargetLayout()
-        } else {
-            content
-        }
+        content.scrollTargetLayout()
     }
 }
 
-/// iOS 17+: reports the card at the leading edge once a swipe settles
+/// Reports the card at the leading edge once a swipe settles
 struct LeadingCardTracker: ViewModifier {
     let enabled: Bool
     @Binding var position: String?
 
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *), enabled {
+        if enabled {
             content.scrollPosition(id: $position, anchor: .leading)
         } else {
             content
@@ -429,11 +420,7 @@ struct LeadingCardTracker: ViewModifier {
 
 struct RowSnapping: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.scrollTargetBehavior(.viewAligned)
-        } else {
-            content
-        }
+        content.scrollTargetBehavior(.viewAligned)
     }
 }
 
@@ -757,7 +744,6 @@ struct GameAboutPage: View {
     }
 }
 
-@available(iOS 16.0, *)
 struct GameNewsListPage: View {
     let title: String
     let items: [SteamNewsItem]
@@ -982,7 +968,7 @@ final class TrailerHostController: UIViewController {
         controller.player = player
         controller.allowsPictureInPicturePlayback = false
         controller.canStartPictureInPictureAutomaticallyFromInline = false
-        if #available(iOS 16.0, *) { controller.speeds = [] }
+        controller.speeds = []
         // Over full screen, not .fullScreen: the page underneath stays alive, so neither it nor this host
         // gets a "disappear" (which would stop the trailer and take the player down as it opens)
         controller.modalPresentationStyle = .overFullScreen

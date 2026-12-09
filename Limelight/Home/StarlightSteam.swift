@@ -463,9 +463,9 @@ struct SteamSettingsView: View {
         .modifier(FocusScrollFollower(proxy: proxy))
         }
         .navigationTitle("Steam")
-        .onChange(of: field) { focus.textEditing = $0 != nil }
+        .onChange(of: field) { _, new in focus.textEditing = new != nil }
         .settingsScreen(scope, dismiss: dismiss)
-        .onChange(of: focus.focusedID) { id in
+        .onChange(of: focus.focusedID) { _, id in
             if id != "steam-remove" { removeArmed = false }
         }
         .confirmationDialog("Disconnect Steam? The API key and the downloaded data are removed from this iPhone.",

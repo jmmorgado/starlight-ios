@@ -262,7 +262,7 @@ struct FocusScrollFollower: ViewModifier {
     @ObservedObject private var focus = GameFocus.shared
 
     func body(content: Content) -> some View {
-        content.onChange(of: focus.focusedID) { id in
+        content.onChange(of: focus.focusedID) { _, id in
             guard let id = id else { return }
             withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
         }

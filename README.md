@@ -60,7 +60,7 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 - **Audio:** Stereo, 5.1 Surround or 7.1 Surround (surround needs an output with that many channels, like a TV or receiver over HDMI), and Play Audio on PC.
 
 ## Requirements
-- iPhone or iPad on **iOS 26** for the full Liquid Glass design. Earlier versions fall back to materials.
+- iPhone or iPad on **iOS 17** or later; **iOS 26** for the full Liquid Glass design (iOS 17 and 18 fall back to materials).
 - A PC running **Vibepollo** (recommended) or **Sunshine**.
 - Optional: a SteamGridDB API key for artwork, and a Steam Web API key for playtime, achievements and the full library.
 
@@ -93,7 +93,7 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 ## Building
 
 ### Without a Mac (GitHub Actions)
-[`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml) builds the app on a macOS 26 runner on every push to `starlight` (or manually from **Actions › Build unsigned IPA › Run workflow**) and publishes a release:
+[`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml) builds the app with Xcode 27 (iOS 27 SDK) on the `xcode-27` runner on every push to `starlight` (or manually from **Actions › Build unsigned IPA › Run workflow**) and publishes a release:
 - Tag `v0.<N>.0` and title **Starlight build N**, where N is the workflow run number.
 - Notes come from `.github/release-notes/build-<N>.md` when that file exists, or from the commit message otherwise.
 - Commits with `[skip ci]` in the message don't build.

@@ -62,7 +62,7 @@ struct ArtworkEditorView: View {
     ]
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
                 if !configured {
                     Section {
@@ -145,7 +145,6 @@ struct ArtworkEditorView: View {
                 }
             }
         }
-        .navigationViewStyle(.stack)
         .onAppear(perform: load)
     }
 

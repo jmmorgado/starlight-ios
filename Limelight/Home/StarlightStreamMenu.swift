@@ -941,7 +941,7 @@ struct StreamMenuView: View {
                     }
                     .padding(.vertical, 2)
                 }
-                .onChange(of: focusedID) { id in
+                .onChange(of: focusedID) { _, id in
                     guard let id, id != "apply" else { return }
                     withAnimation(.easeInOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
                 }
@@ -1217,7 +1217,7 @@ struct StreamMenuView: View {
                     .padding(.vertical, 4)
                     .padding(.horizontal, 2)
                 }
-                .onChange(of: focusedID) { id in
+                .onChange(of: focusedID) { _, id in
                     guard let id else { return }
                     withAnimation(.easeInOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
                 }

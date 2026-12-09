@@ -219,21 +219,21 @@ struct HomeCarousel: View {
         }
         .frame(height: height)
         .onReceive(HomeTrailerState.ticker) { _ in step() }
-        .onChange(of: playback.index) { _ in
+        .onChange(of: playback.index) {
             // The pager re-reporting the same page (it does on resize) isn't a new slide
             if let id = current?.id, id == playback.playingGameId { return }
             stopVideo()
             playback.elapsed = 0
             if let game = current { model.featuredId = game.id }
         }
-        .onChange(of: active) { isActive in
+        .onChange(of: active) { _, isActive in
             if isActive { playback.player?.play() } else { playback.player?.pause() }
         }
-        .onChange(of: trailer.muted) { muted in
+        .onChange(of: trailer.muted) { _, muted in
             trailer.applyAudioSession()
             playback.player?.isMuted = muted
         }
-        .onChange(of: games.map(\.id)) { ids in
+        .onChange(of: games.map(\.id)) { _, ids in
             if playback.index >= ids.count { playback.index = 0 }
             if playback.infoIndex >= ids.count { playback.infoIndex = playback.index }
         }

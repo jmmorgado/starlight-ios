@@ -44,17 +44,13 @@ struct LibraryTab: View {
                 gameCount(count)
             }
         }
-        if #available(iOS 16.0, *) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    filterPicker.frame(width: 360)
-                    sortMenu
-                    Spacer(minLength: 0)
-                    gameCount(count)
-                }
-                stacked
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                filterPicker.frame(width: 360)
+                sortMenu
+                Spacer(minLength: 0)
+                gameCount(count)
             }
-        } else {
             stacked
         }
     }
@@ -135,7 +131,7 @@ struct GameGrid<Header: View>: View {
                 }
                 .modifier(TabBarAutoHideScroll())
                 .modifier(TopEdgeEffect())
-                .onChange(of: focus.focusedID) { focused in
+                .onChange(of: focus.focusedID) { _, focused in
                     guard let focused = focused, focused.hasPrefix("\(prefix)-") else { return }
                     withAnimation(.easeInOut(duration: 0.2)) {
                         proxy.scrollTo(focused, anchor: .center)

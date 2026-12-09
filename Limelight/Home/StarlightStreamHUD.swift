@@ -183,7 +183,7 @@ struct StreamHUDView: View {
                     GeometryReader { geo in
                         Color.clear
                             .onAppear { model.closeFrame = geo.frame(in: .global) }
-                            .onChange(of: geo.frame(in: .global)) { model.closeFrame = $0 }
+                            .onChange(of: geo.frame(in: .global)) { _, new in model.closeFrame = new }
                     }
                 )
             }

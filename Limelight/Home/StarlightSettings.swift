@@ -16,7 +16,7 @@ struct SettingsTab: View {
     @ObservedObject private var steam = SteamManager.shared
     @ObservedObject private var cloud = StarlightCloud.shared
     /// The screen pushed from the root (also set by ✕ on the controller)
-    @State private var route: String?
+    @State private var path: [String] = []
     /// Read by MainFrameViewController when a pinned game, link or Shortcut launches a game
     @AppStorage("StarlightAutoWake") private var autoWake = true
     @State private var confirmReset = false
@@ -62,26 +62,22 @@ struct SettingsTab: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 List {
                     PCAndControllerSections(model: model, featureInfo: $featureInfo,
                                             controllerFeatureInfo: $controllerFeatureInfo, controller: controller)
 
                     Section("Streaming") {
-                        NavigationLink(tag: "stream", selection: $route) {
-                            StreamSettingsView(model: model)
-                        } label: {
+                        NavigationLink(value: "stream") {
                             Label("Stream Settings", systemImage: "slider.horizontal.3")
                         }
-                        .settingsFocus("set-stream", scope: "settings") { route = "stream" }
+                        .settingsFocus("set-stream", scope: "settings") { path = ["stream"] }
                     }
 
                     Section("PCs") {
                         ForEach(model.hosts) { host in
-                            NavigationLink(tag: "pc-\(host.id)", selection: $route) {
-                                HostDetailView(model: model, hostId: host.id)
-                            } label: {
+                            NavigationLink(value: "pc-\(host.id)") {
                                 HStack {
                                     Label(host.name, systemImage: "desktopcomputer")
                                     Spacer()
@@ -89,7 +85,7 @@ struct SettingsTab: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            .settingsFocus("set-pc-\(host.id)", scope: "settings") { route = "pc-\(host.id)" }
+                            .settingsFocus("set-pc-\(host.id)", scope: "settings") { path = ["pc-\(host.id)"] }
                         }
                         Button { model.command("addHost") } label: {
                             Label("Add PC by Address…", systemImage: "plus")
@@ -154,15 +150,11 @@ struct SettingsTab: View {
                     }
 
                     Section {
-                        NavigationLink(tag: "steam", selection: $route) {
-                            SteamSettingsView()
-                        } label: {
+                        NavigationLink(value: "steam") {
                             SteamSettingsRow()
                         }
-                        .settingsFocus("set-steam", scope: "settings") { route = "steam" }
-                        NavigationLink(tag: "artwork", selection: $route) {
-                            ArtworkSettingsView(model: model)
-                        } label: {
+                        .settingsFocus("set-steam", scope: "settings") { path = ["steam"] }
+                        NavigationLink(value: "artwork") {
                             HStack {
                                 Label("Game Artwork", systemImage: "photo.on.rectangle.angled")
                                 Spacer()
@@ -170,7 +162,7 @@ struct SettingsTab: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .settingsFocus("set-artwork", scope: "settings") { route = "artwork" }
+                        .settingsFocus("set-artwork", scope: "settings") { path = ["artwork"] }
                         Picker(selection: $trailerAutoplay) {
                             Text("Always").tag("always")
                             Text("Wi-Fi Only").tag("wifi")
@@ -187,16 +179,14 @@ struct SettingsTab: View {
                             let i = options.firstIndex(of: trailerAutoplay) ?? 1
                             trailerAutoplay = options[(i + 1) % options.count]
                         }
-                        NavigationLink(tag: "hidden", selection: $route) {
-                            HiddenGamesView(model: model)
-                        } label: {
+                        NavigationLink(value: "hidden") {
                             HStack {
                                 Label("Hidden Games", systemImage: "eye.slash")
                                 Spacer()
                                 Text("\(model.hiddenGames.count)").foregroundStyle(.secondary)
                             }
                         }
-                        .settingsFocus("set-hidden", scope: "settings") { route = "hidden" }
+                        .settingsFocus("set-hidden", scope: "settings") { path = ["hidden"] }
                         HStack {
                             Label("iCloud Sync", systemImage: "icloud")
                             Spacer()
@@ -270,8 +260,24 @@ struct SettingsTab: View {
             )
             .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in controller = ConnectedController.current() }
             .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in controller = ConnectedController.current() }
+            .navigationDestination(for: String.self) { screen in
+                destination(screen)
+            }
         }
-        .navigationViewStyle(.stack)
+    }
+
+    /// The screens pushed from the root, by the value of their NavigationLink
+    @ViewBuilder private func destination(_ screen: String) -> some View {
+        switch screen {
+        case "stream": StreamSettingsView(model: model)
+        case "steam": SteamSettingsView()
+        case "artwork": ArtworkSettingsView(model: model)
+        case "hidden": HiddenGamesView(model: model)
+        default:
+            if screen.hasPrefix("pc-") {
+                HostDetailView(model: model, hostId: String(screen.dropFirst(3)))
+            }
+        }
     }
 }
 
@@ -400,7 +406,7 @@ struct HostDetailView: View {
         }
         .navigationTitle(host?.name ?? "PC")
         .settingsScreen(scope, dismiss: dismiss)
-        .onChange(of: focus.focusedID) { id in
+        .onChange(of: focus.focusedID) { _, id in
             if id != "pc-remove" { removeArmed = false }
         }
         .confirmationDialog("Remove \(host?.name ?? "this PC")?", isPresented: $confirmRemove, titleVisibility: .visible) {
@@ -485,9 +491,9 @@ struct ArtworkSettingsView: View {
             .modifier(FocusScrollFollower(proxy: proxy))
         }
         .navigationTitle("Game Artwork")
-        .onChange(of: keyFocused) { focus.textEditing = $0 }
+        .onChange(of: keyFocused) { _, new in focus.textEditing = new }
         .settingsScreen(scope, dismiss: dismiss)
-        .onChange(of: focus.focusedID) { id in
+        .onChange(of: focus.focusedID) { _, id in
             if id != "art-remove" { removeArmed = false }
         }
         .confirmationDialog("Remove the SteamGridDB key and downloaded artwork?", isPresented: $confirmRemove, titleVisibility: .visible) {
@@ -502,13 +508,9 @@ struct ArtworkSettingsView: View {
 // MARK: - Stream settings
 
 extension View {
-    /// A choice this device can't use: shown greyed out where iOS can (iOS 17), never picked
-    @ViewBuilder func unavailable(_ flag: Bool) -> some View {
-        if #available(iOS 17.0, *) {
-            selectionDisabled(flag)
-        } else {
-            self
-        }
+    /// A choice this device can't use: shown greyed out, never picked
+    func unavailable(_ flag: Bool) -> some View {
+        selectionDisabled(flag)
     }
 }
 
@@ -883,27 +885,27 @@ struct StreamSettingsView: View {
         .modifier(FocusScrollFollower(proxy: proxy))
         }
         .navigationTitle("Stream Settings")
-        .onChange(of: customField) { GameFocus.shared.textEditing = $0 != nil }
+        .onChange(of: customField) { _, new in GameFocus.shared.textEditing = new != nil }
         .settingsScreen(scope, dismiss: dismiss)
         .onAppear { load() }
-        .onChange(of: selectedHost) { _ in
+        .onChange(of: selectedHost) {
             loaded = false
             load(force: true)
         }
-        .onChange(of: hostOwn) { own in
+        .onChange(of: hostOwn) { _, own in
             guard loaded, !selectedHost.isEmpty else { return }
             loaded = false
             _ = model.hostSettingsRequest?(own ? "own" : "shared", selectedHost, nil)
             load(force: true)
         }
         .onDisappear(perform: save)
-        .onChange(of: resolutionIndex) { _ in
+        .onChange(of: resolutionIndex) {
             applyRecommendedBitrate()
             save()
         }
-        .onChange(of: customWidth) { _ in applyRecommendedBitrate() }
-        .onChange(of: customHeight) { _ in applyRecommendedBitrate() }
-        .onChange(of: framerate) { fps in
+        .onChange(of: customWidth) { applyRecommendedBitrate() }
+        .onChange(of: customHeight) { applyRecommendedBitrate() }
+        .onChange(of: framerate) { _, fps in
             if !options.supports(framerate: fps) {
                 // Greyed out (picked where iOS can't grey a choice): back to the fastest this screen shows
                 framerate = options.valid(framerate: fps)
@@ -912,7 +914,7 @@ struct StreamSettingsView: View {
             applyRecommendedBitrate()
             save()
         }
-        .onChange(of: codec) { newCodec in
+        .onChange(of: codec) { _, newCodec in
             if !options.supports(codec: newCodec) {
                 codec = options.valid(codec: newCodec)
                 return
@@ -920,21 +922,21 @@ struct StreamSettingsView: View {
             if !hdrAvailable { hdr = false }
             save()
         }
-        .onChange(of: hdr) { _ in save() }
-        .onChange(of: framePacing) { _ in save() }
-        .onChange(of: absoluteTouch) { touchscreen in
+        .onChange(of: hdr) { save() }
+        .onChange(of: framePacing) { save() }
+        .onChange(of: absoluteTouch) { _, touchscreen in
             // On-Screen Gamepad follows the touch mode, as it does when something connects
             onScreenGamepad = !touchscreen && Self.noControllerKeyboardOrMouse
             save()
         }
-        .onChange(of: onscreenControls) { _ in save() }
-        .onChange(of: multiController) { _ in save() }
-        .onChange(of: swapABXY) { _ in save() }
-        .onChange(of: btMouse) { _ in save() }
-        .onChange(of: optimizeGames) { _ in save() }
-        .onChange(of: audioOnPC) { _ in save() }
-        .onChange(of: audioConfig) { _ in save() }
-        .onChange(of: statsOverlay) { _ in save() }
+        .onChange(of: onscreenControls) { save() }
+        .onChange(of: multiController) { save() }
+        .onChange(of: swapABXY) { save() }
+        .onChange(of: btMouse) { save() }
+        .onChange(of: optimizeGames) { save() }
+        .onChange(of: audioOnPC) { save() }
+        .onChange(of: audioConfig) { save() }
+        .onChange(of: statsOverlay) { save() }
     }
 
     /// Nothing that turns the on-screen gamepad off is connected (a controller, keyboard or mouse)
@@ -1147,7 +1149,7 @@ struct ProgressActionButton: View {
         }
         .disabled(!enabled || working)
         .settingsFocus(focusID, scope: scope) { trigger() }
-        .onChange(of: busy) { isBusy in
+        .onChange(of: busy) { _, isBusy in
             if isBusy {
                 sawBusy = true
             } else if sawBusy || pending {
@@ -1157,27 +1159,23 @@ struct ProgressActionButton: View {
     }
 }
 
-/// iOS 17+: the symbol bounces on tap and swaps with the system animation; haptics follow the result
+/// The symbol bounces on tap and swaps with the system animation; haptics follow the result
 private struct ActionSymbolEffects: ViewModifier {
     let taps: Int
     let outcome: ProgressActionButton.Outcome?
 
     func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.bounce, value: taps)
-                .sensoryFeedback(.impact(weight: .light), trigger: taps)
-                .sensoryFeedback(trigger: outcome) { _, new in
-                    switch new {
-                    case .success: return .success
-                    case .failure: return .error
-                    case nil: return nil
-                    }
+        content
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.bounce, value: taps)
+            .sensoryFeedback(.impact(weight: .light), trigger: taps)
+            .sensoryFeedback(trigger: outcome) { _, new in
+                switch new {
+                case .success: return .success
+                case .failure: return .error
+                case nil: return nil
                 }
-        } else {
-            content
-        }
+            }
     }
 }
 

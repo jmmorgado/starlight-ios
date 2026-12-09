@@ -78,7 +78,7 @@ struct OnboardingView: View {
         }
         .preferredColorScheme(.dark)
         .tint(SL.accent)
-        .onChange(of: model.hosts) { hosts in
+        .onChange(of: model.hosts) { _, hosts in
             // Pairing done on the PC: move on by itself
             if step == .pair, let id = chosenHostID, hosts.first(where: { $0.id == id })?.paired == true {
                 go(to: .games, forward: true)
@@ -399,25 +399,13 @@ struct OnboardingView: View {
         }
     }
 
-    @ViewBuilder
     private var shareLink: some View {
-        if #available(iOS 16.0, *) {
-            ShareLink(item: streamingApp.url) {
-                Label("Share \(streamingApp.name) Link", systemImage: "square.and.arrow.up")
-                    .slFont(15, weight: .semibold)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(OnboardingSecondaryButtonStyle())
-        } else {
-            Button {
-                UIPasteboard.general.url = streamingApp.url
-            } label: {
-                Label("Copy \(streamingApp.name) Link", systemImage: "doc.on.doc")
-                    .slFont(15, weight: .semibold)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(OnboardingSecondaryButtonStyle())
+        ShareLink(item: streamingApp.url) {
+            Label("Share \(streamingApp.name) Link", systemImage: "square.and.arrow.up")
+                .slFont(15, weight: .semibold)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
+        .buttonStyle(OnboardingSecondaryButtonStyle())
     }
 
     private var chosenHost: HostItem? {

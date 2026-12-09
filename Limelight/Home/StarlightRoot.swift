@@ -209,7 +209,7 @@ struct TabBarAutoHideVisibility: ViewModifier {
 
     func body(content: Content) -> some View {
         SidebarAware { sidebar in
-            if #available(iOS 16.0, *), !sidebar {
+            if !sidebar {
                 content.toolbar(state.hidden ? .hidden : .visible, for: .tabBar)
             } else {
                 content
@@ -304,17 +304,12 @@ struct PadTabTitle: View {
     }
 }
 
-/// NavigationStack where available (needed for the iOS 26 toolbar and search behaviour)
+/// The navigation stack of each tab (needed for the iOS 26 toolbar and search behaviour)
 struct StarlightStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if #available(iOS 16.0, *) {
-            NavigationStack { content() }
-        } else {
-            NavigationView { content() }
-                .navigationViewStyle(.stack)
-        }
+        NavigationStack { content() }
     }
 }
 
@@ -557,7 +552,7 @@ private struct SidebarReader<Content: View>: View {
     var body: some View {
         content(placement == .sidebar)
             .onAppear { SidebarLayoutSwitch.shared.observe(sidebar: placement == .sidebar) }
-            .onChange(of: placement == .sidebar) { SidebarLayoutSwitch.shared.observe(sidebar: $0) }
+            .onChange(of: placement == .sidebar) { _, new in SidebarLayoutSwitch.shared.observe(sidebar: new) }
     }
 }
 
@@ -750,7 +745,7 @@ struct PCPillIcon: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: celebrating)
         .animation(.easeInOut(duration: 0.25), value: busy)
         .onAppear { wasBusy = busy }
-        .onChange(of: busy) { nowBusy in
+        .onChange(of: busy) { _, nowBusy in
             if wasBusy && !nowBusy && online { celebrate() }
             wasBusy = nowBusy
         }
@@ -799,12 +794,10 @@ private struct PCSymbolEffects: ViewModifier {
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .symbolEffect(.rotate, options: .repeating, isActive: busy && !reduceMotion)
                 .symbolEffect(.bounce, value: bounces)
-        } else if #available(iOS 17.0, *) {
+        } else {
             content
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .symbolEffect(.bounce, value: bounces)
-        } else {
-            content
         }
     }
 }

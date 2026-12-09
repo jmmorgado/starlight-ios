@@ -42,7 +42,6 @@ private struct CatalogEntry {
     }
 }
 
-@available(iOS 16.0, *)
 struct GameEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Game"
     static var defaultQuery = GameEntityQuery()
@@ -74,7 +73,6 @@ struct GameEntity: AppEntity {
     }
 }
 
-@available(iOS 16.0, *)
 struct GameEntityQuery: EntityStringQuery {
     func entities(for identifiers: [String]) async throws -> [GameEntity] {
         let wanted = Set(identifiers)
@@ -92,7 +90,6 @@ struct GameEntityQuery: EntityStringQuery {
     }
 }
 
-@available(iOS 16.0, *)
 struct StartGameIntent: AppIntent {
     static var title: LocalizedStringResource = "Start Game"
     static var description = IntentDescription("Starts streaming a game from your PC in Starlight, straight into the stream.")
@@ -114,7 +111,6 @@ struct StartGameIntent: AppIntent {
     }
 }
 
-@available(iOS 16.0, *)
 struct StarlightShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: StartGameIntent(),
@@ -122,7 +118,9 @@ struct StarlightShortcuts: AppShortcutsProvider {
                         "Start \(\.$game) in \(.applicationName)",
                         "Play \(\.$game) in \(.applicationName)",
                         "Start a game in \(.applicationName)"
-                    ])
+                    ],
+                    shortTitle: "Start Game",
+                    systemImageName: "gamecontroller")
     }
 }
 
@@ -131,8 +129,6 @@ struct StarlightShortcuts: AppShortcutsProvider {
 @objc(StarlightIntentsBridge)
 final class StarlightIntentsBridge: NSObject {
     @objc static func catalogDidChange() {
-        if #available(iOS 16.0, *) {
-            StarlightShortcuts.updateAppShortcutParameters()
-        }
+        StarlightShortcuts.updateAppShortcutParameters()
     }
 }

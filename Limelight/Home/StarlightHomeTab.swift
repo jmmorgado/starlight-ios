@@ -88,7 +88,7 @@ struct HomeTab: View {
                         .modifier(TrackPull(pull: $pull))
                         .modifier(TabBarAutoHideScroll())
                         .modifier(TopEdgeEffect(hidden: titleProgress < 0.5))
-                        .onChange(of: focus.focusedID) { id in
+                        .onChange(of: focus.focusedID) { _, id in
                             scroll(to: id, proxy: proxy)
                         }
                     }
@@ -247,7 +247,7 @@ struct GameRow: View {
                 }
                 .modifier(RowSnapping())
                 .modifier(LeadingCardTracker(enabled: selectsOnSwipe, position: $scrolledID))
-                .onChange(of: scrolledID) { cardID in
+                .onChange(of: scrolledID) { _, cardID in
                     // Swiping Continue Playing selects the card that ends up first on the left
                     guard selectsOnSwipe, let cardID = cardID, cardID.hasPrefix(prefix),
                           Date().timeIntervalSince(model.lastControllerInput) > 1 else { return }
@@ -256,7 +256,7 @@ struct GameRow: View {
                         model.feature(game, row: id)
                     }
                 }
-                .onChange(of: focus.focusedID) { focused in
+                .onChange(of: focus.focusedID) { _, focused in
                     guard let focused = focused, focused.hasPrefix(prefix) else { return }
                     let gameId = String(focused.dropFirst(prefix.count))
                     withAnimation(.easeInOut(duration: 0.2)) {
