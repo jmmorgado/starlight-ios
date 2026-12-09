@@ -54,6 +54,8 @@ extern NSString* const SteamGridDBKindIcon;   // square icon
 
 // Removes all artwork and manual choices
 - (void)clearCache;
+// Reads the key from the Keychain again next time (it was removed or changed through iCloud)
+- (void)reloadApiKey;
 
 /// Matches and images picked on another device arrived from iCloud: download the games whose choices changed
 - (void)applySyncedChoices;

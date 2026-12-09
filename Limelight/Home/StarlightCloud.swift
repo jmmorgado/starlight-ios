@@ -42,6 +42,9 @@ import UIKit
     private static let syncedKeys = [pinnedKey, hiddenKey, lastPlayedKey, steamIDKey, matchKey, artKey]
     /// When each value last changed on this device (seconds since 1970)
     private static let stampsKey = "StarlightCloudStamps"
+    /// In iCloud: when Reset Starlight erased iCloud too. Anything changed before it is dropped on every device
+    /// instead of being sent back, so the reset reaches devices that were off or offline at the time
+    private static let resetKey = "StarlightCloudResetAt"
 
     private let store = NSUbiquitousKeyValueStore.default
     private let defaults = UserDefaults.standard
@@ -106,6 +109,8 @@ import UIKit
 
     private func cloudStamp(_ key: String) -> Double { store.double(forKey: key + ".stamp") }
 
+    private var resetAt: Double { store.double(forKey: Self.resetKey) }
+
     private func data(_ value: Any?) -> Data? {
         guard let value = value else { return nil }
         return try? PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0)
@@ -116,23 +121,51 @@ import UIKit
     /// Brings this device and iCloud to the same values for `keys`
     private func merge(keys: [String], initial: Bool) {
         var changedHere: [String] = []
+        let reset = resetAt
         applying = true
         for key in keys {
-            let local = defaults.object(forKey: key)
-            let cloud = store.object(forKey: key)
+            var local = defaults.object(forKey: key)
+            var cloud = store.object(forKey: key)
             if key == Self.lastPlayedKey {
-                // Game by game, the latest time
-                let mine = local as? [String: Any] ?? [:]
-                let theirs = cloud as? [String: Any] ?? [:]
+                // Game by game, the latest time; plays from before an iCloud reset are dropped
+                let original = local as? [String: Any] ?? [:]
+                let afterReset: ([String: Any]) -> [String: Any] = { list in
+                    reset > 0 ? list.filter { (($0.value as? NSNumber)?.doubleValue ?? 0) > reset } : list
+                }
+                let mine = afterReset(original)
+                let theirs = afterReset(cloud as? [String: Any] ?? [:])
                 var merged = mine
                 for (game, time) in theirs {
                     let other = (time as? NSNumber)?.doubleValue ?? 0
                     if other > ((merged[game] as? NSNumber)?.doubleValue ?? 0) { merged[game] = time }
                 }
-                if data(merged) != data(mine), !merged.isEmpty { defaults.set(merged, forKey: key); changedHere.append(key) }
-                if data(merged) != data(theirs), !merged.isEmpty { store.set(merged, forKey: key) }
-                snapshot[key] = data(merged)
+                if data(merged) != data(original) {
+                    if merged.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(merged, forKey: key) }
+                    changedHere.append(key)
+                }
+                if data(merged) != data(cloud as? [String: Any] ?? [:]) {
+                    if merged.isEmpty { store.removeObject(forKey: key) } else { store.set(merged, forKey: key) }
+                }
+                snapshot[key] = merged.isEmpty ? nil : data(merged)
                 continue
+            }
+            if reset > 0 {
+                // Changed before the iCloud reset (or never stamped): drop it here and in iCloud
+                if local != nil && localStamp(key) <= reset {
+                    defaults.removeObject(forKey: key)
+                    setLocalStamp(key, 0)
+                    local = nil
+                    changedHere.append(key)
+                }
+                if cloud != nil && cloudStamp(key) <= reset {
+                    store.removeObject(forKey: key)
+                    store.removeObject(forKey: key + ".stamp")
+                    cloud = nil
+                }
+                if local == nil && cloud == nil {
+                    snapshot[key] = nil
+                    continue
+                }
             }
             let mineStamp = localStamp(key)
             let theirStamp = cloudStamp(key)
@@ -157,6 +190,14 @@ import UIKit
 
     @objc private func cloudChanged(_ note: Notification) {
         let keys = (note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String]) ?? []
+        if keys.contains(Self.resetKey) {
+            // Another device erased iCloud too: drop everything from before it, keys included
+            DispatchQueue.main.async {
+                SteamGridDBManager.shared().reloadApiKey()
+                self.merge(keys: Self.syncedKeys, initial: false)
+            }
+            return
+        }
         let ours = Set(keys.map { $0.hasSuffix(".stamp") ? String($0.dropLast(6)) : $0 }).intersection(Self.syncedKeys)
         guard !ours.isEmpty else { return }
         DispatchQueue.main.async { self.merge(keys: Array(ours), initial: false) }
@@ -178,6 +219,29 @@ import UIKit
             }
             if let value = value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
         }
+    }
+
+    // MARK: Reset
+
+    /// Reset Starlight › This Device and iCloud: erases the Steam key from the iCloud Keychain and the library
+    /// choices from iCloud, and marks the time, so every device drops what it had from before (the SteamGridDB key
+    /// is erased by its manager). This device's own data is erased by the reset that follows.
+    @objc func eraseEverywhere() {
+        SteamKeychain.delete()
+        guard status == .on else { return }
+        store.set(Date().timeIntervalSince1970, forKey: Self.resetKey)
+        for key in Self.syncedKeys {
+            store.removeObject(forKey: key)
+            store.removeObject(forKey: key + ".stamp")
+        }
+        store.synchronize()
+    }
+
+    /// Reset Starlight: stop sending and receiving before this device's data is erased, so emptying it here
+    /// isn't taken for a change and sent to iCloud
+    @objc func stopForReset() {
+        NotificationCenter.default.removeObserver(self)
+        applying = true
     }
 
     // MARK: Values that arrived from iCloud

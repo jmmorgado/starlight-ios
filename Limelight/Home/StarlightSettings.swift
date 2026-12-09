@@ -233,13 +233,22 @@ struct SettingsTab: View {
                         }
                         .settingsFocus("set-reset", scope: "settings") { confirmReset = true }
                     } footer: {
-                        Text("Erases everything Starlight keeps on this device: PCs and pairing, settings and downloaded artwork. The games on your PC and what syncs with iCloud aren't touched: your Steam account and keys, pinned and hidden games, recently played and artwork choices come back from iCloud. Starlight closes afterwards; open it again to set it up.")
+                        Text(cloud.status == .on
+                             ? "Erases what Starlight keeps on this device: PCs and pairing, settings and downloaded artwork. What syncs with iCloud (Steam account and keys, pinned and hidden games, recently played and artwork choices) comes back, unless you also erase it from iCloud, which resets it on all your devices. The games on your PC aren't touched. Starlight closes afterwards; open it again to set it up."
+                             : "Erases everything Starlight keeps on this device: PCs and pairing, settings, Steam and SteamGridDB keys and artwork. The games on your PC aren't touched. Starlight closes afterwards; open it again to set it up.")
                     }
                     .confirmationDialog("Reset Starlight?", isPresented: $confirmReset, titleVisibility: .visible) {
-                        Button("Erase and Reset", role: .destructive) { model.command("resetApp") }
+                        Button(cloud.status == .on ? "Reset This Device" : "Erase and Reset", role: .destructive) {
+                            model.command("resetApp")
+                        }
+                        if cloud.status == .on {
+                            Button("Reset This Device and iCloud", role: .destructive) { model.command("resetAppAndCloud") }
+                        }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("You'll need to pair your PC again and paste your keys again.")
+                        Text(cloud.status == .on
+                             ? "This device: you'll need to pair your PC again; the rest comes back from iCloud.\nThis Device and iCloud: also erases your Steam account and keys, pinned and hidden games, recently played and artwork choices on all your devices."
+                             : "You'll need to pair your PC again and paste your keys again.")
                     }
                 }
                 .modifier(FocusScrollFollower(proxy: proxy))

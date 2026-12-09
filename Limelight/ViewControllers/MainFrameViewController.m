@@ -2718,6 +2718,13 @@ static const NSUInteger kMaxQuickActions = 4;
     else if ([command isEqualToString:@"resetApp"]) {
         [self resetStarlight];
     }
+    else if ([command isEqualToString:@"resetAppAndCloud"]) {
+        // Also what syncs through iCloud, on every device with the same Apple ID: the keys in the
+        // iCloud Keychain, then the library choices (the other devices drop theirs when the reset arrives)
+        [[SteamGridDBManager sharedManager] setApiKey:nil];
+        [[StarlightCloud shared] eraseEverywhere];
+        [self resetStarlight];
+    }
     else if ([command isEqualToString:@"cancelPairing"]) {
         // Setup guide: stop waiting (the PC stops accepting the PIN after a while)
         if (_onboardingPairing) {
@@ -2769,6 +2776,8 @@ static const NSUInteger kMaxQuickActions = 4;
     [_homeRefreshTimer invalidate];
     _homeRefreshTimer = nil;
     [_discMan stopDiscovery];
+    // Erasing this device's choices mustn't reach iCloud
+    [[StarlightCloud shared] stopForReset];
     
     // PCs and their games
     DataManager* dataMan = [[DataManager alloc] init];
@@ -2779,12 +2788,12 @@ static const NSUInteger kMaxQuickActions = 4;
         [hostList removeAllObjects];
     }
     
-    // Artwork, manual artwork choices and the SteamGridDB key
+    // Artwork and manual artwork choices on this device
     SteamGridDBManager* sgdb = [SteamGridDBManager sharedManager];
     [sgdb clearCache];
-    [sgdb setApiKey:nil];
     
-    // Every Keychain item of the app (Steam and SteamGridDB keys)
+    // Every Keychain item of the app kept on this device only (keys without iCloud Keychain, this device's
+    // identity). Keys in the iCloud Keychain stay: they belong to every device and only go with "and iCloud"
     for (id itemClass in @[(__bridge id)kSecClassGenericPassword, (__bridge id)kSecClassInternetPassword,
                            (__bridge id)kSecClassKey, (__bridge id)kSecClassCertificate, (__bridge id)kSecClassIdentity]) {
         SecItemDelete((__bridge CFDictionaryRef)@{ (__bridge id)kSecClass: itemClass });

@@ -125,6 +125,12 @@ static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices
     }
 }
 
+- (void)reloadApiKey {
+    @synchronized (self) {
+        _cachedKey = nil;
+    }
+}
+
 - (BOOL)isConfigured {
     return self.apiKey.length > 0;
 }
