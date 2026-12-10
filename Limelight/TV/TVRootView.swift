@@ -20,16 +20,23 @@ struct TVRootView: View {
 
     var body: some View {
         TabView(selection: $model.tab) {
-            Tab("Search", systemImage: "magnifyingglass", value: TVTab.search, role: .search) {
-                TVSearchView(model: model)
-            }
+            // Who's using it, at the top as a heading (not selectable): Starlight runs as the current Apple TV
+            // user (switch users in Control Center, by holding the TV button), and each user's Steam account
+            // comes from their own iCloud
+            TabSection {
+                Tab("Search", systemImage: "magnifyingglass", value: TVTab.search, role: .search) {
+                    TVSearchView(model: model)
+                }
 
-            Tab("Home", systemImage: "house", value: TVTab.home) {
-                TVHomeView(model: model)
-            }
+                Tab("Home", systemImage: "house", value: TVTab.home) {
+                    TVHomeView(model: model)
+                }
 
-            Tab("Library", systemImage: "square.grid.2x2", value: TVTab.library) {
-                TVLibraryView(model: model)
+                Tab("Library", systemImage: "square.grid.2x2", value: TVTab.library) {
+                    TVLibraryView(model: model)
+                }
+            } header: {
+                Label(profileName, systemImage: "person.crop.circle.fill")
             }
 
             TabSection("PCs") {
@@ -53,14 +60,6 @@ struct TVRootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tabViewSidebarHeader {
-            // Who's using it: Starlight runs as the current Apple TV user (switch users in Control Center, by
-            // holding the TV button), and each user's Steam account comes from their own iCloud
-            Label(profileName, systemImage: "person.crop.circle.fill")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
         .tint(TV.accent)
         .onChange(of: model.tab) { previous, tab in
             switch tab {
