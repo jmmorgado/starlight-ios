@@ -13,6 +13,8 @@ Starlight's own interface on Apple TV.
 - **Settings** open Starlight in the Apple TV's Settings app, like other Apple TV apps: stream and controller options, trailers, download artwork again, reset, and the version. Add PC is under PCs in the sidebar.
 - **Home**: the carousel buttons look like the Apple TV app's (dark glass, white when selected), the page dots are centred, and the carousel moves up above the first row when you go down to it (and comes back when you go up).
 - **Game page**: opens over the screen as a card, like the Apple TV app; move left and right to the games beside it. Play, the game menu and the trailer are back in view.
+- **Stream settings on Apple TV** follow the same rules as on iPhone and iPad: 120 FPS and AV1 are offered, and a choice this Apple TV can't use (a codec it can't decode, a frame rate its screen can't show, HDR without an HDR screen) is replaced with one it can.
+- Under the hood: the bridge to the streaming layer, the trailer rules, the carousel timing and the stream menu items are now shared by iPhone, iPad and Apple TV.
 
 ### Fixed
 - Trailers didn't start on the Home carousel.

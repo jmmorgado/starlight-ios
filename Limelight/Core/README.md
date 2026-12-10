@@ -6,10 +6,10 @@ no SwiftUI views, no UIKit screens, nothing that only exists on one platform wit
 
 | Folder | What's there |
 |---|---|
-| `Library/` | `HostItem`, `GameItem` and `LibraryStore` (the PCs, the games, the rows of Home, the actions sent to the streaming layer); `GameActions` (the game menu as data: which options, in what order) |
-| `Steam/` | Steam account, owned and recent games, achievements, store pages, news; `GameCollection` (Library entries, filters and sorting) |
+| `Library/` | `StarlightBridge` (the one bridge to Moonlight, `StarlightHomeController`; each platform supplies its screens through `StarlightPlatform.makeScreens`); `HostItem`, `GameItem` and `LibraryStore` (the PCs, the games, the rows of Home and the carousel, the actions sent to the streaming layer); `GameActions` (the game menu as data: which options, in what order) |
+| `Steam/` | Steam account, owned and recent games, achievements, store pages, news; `GameCollection` (Library entries, filters, sorting and search); `Trailers` (Autoplay Trailers setting and Wi-Fi rule, the main trailer, the carousel clock, the game info line) |
 | `Artwork/` | `ImageStore` (memory and disk cache), artwork files, on-demand artwork for Steam games not on the PC |
-| `Stream/` | `StreamOptions` (what this device can choose), `StreamSettings` (the stream and controller settings as one value, read and written the same way by Settings and the stream menu), server extras and controller features |
+| `Stream/` | `StreamOptions` (what this device can choose), `StreamSettings` (the stream and controller settings as one value, read and written the same way by Settings and the stream menu), server extras and controller features; `StreamMenu` (the stream menu's items and when each shows); `StreamRules` (the same rules for Moonlight's Objective-C settings, used on Apple TV) |
 | `Sync/` | iCloud: what follows the Apple ID between devices (`StarlightCloud`, `SyncedKeychain`) |
 
 ## How the layers fit
@@ -22,8 +22,8 @@ Core (this folder): LibraryStore, Steam, artwork, settings, sync
         │  observed by
         ▼
 Interface, one per platform:
-  Limelight/Home/   iPhone and iPad (HomeModel keeps the navigation state)
-  (Apple TV)        to come, on the same Core
+  Limelight/Home/   iPhone and iPad (PhoneScreens; HomeModel keeps the navigation state)
+  Limelight/TV/     Apple TV (TVScreens; TVModel keeps the navigation state)
 ```
 
 Rules for new work:
