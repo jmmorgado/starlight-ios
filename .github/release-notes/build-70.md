@@ -13,6 +13,7 @@ Starlight comes to Apple TV.
 ## Fixes
 
 - Pulling the game page down to close it closes it again, instead of bouncing back and flickering.
+- Trailers play in the Home carousel again on Wi-Fi with Autoplay Trailers set to Wi-Fi Only: the iPhone could report its Wi-Fi as a costly network (with Wi-Fi Assist, for example), so they were skipped. They're still skipped on cellular data and in Low Data Mode.
 
 ## Under the hood
 

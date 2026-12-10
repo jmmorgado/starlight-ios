@@ -65,8 +65,9 @@ final class SidebarLayoutSwitch {
         dismissed = nil
     }
 
-    /// Whether this dismissal is the layout switch's doing (then it's ignored)
+    /// Whether this dismissal is the layout switch's doing (then it's ignored). iPad only: the iPhone has no sidebar.
     func isLayoutDismissal(_ route: GameDetailRoute, model: HomeModel) -> Bool {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return false }
         if Date().timeIntervalSince(lastChange) < Self.window { return true }
         dismissed = (route, model, Date())
         return false
@@ -222,7 +223,8 @@ struct GameDetailView: View {
             }
         }
         .toolbar(media == nil ? .automatic : .hidden, for: .navigationBar)
-        .toolbar(media == nil ? .automatic : .hidden, for: .tabBar)
+        // The tab bar as on the page underneath (the same request), so closing the page doesn't change it mid-gesture
+        .modifier(DetailTabBarVisibility(mediaOpen: media != nil))
         .background(Color.black.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: Binding(get: { page != nil }, set: { if !$0 { page = nil } })) {
@@ -396,6 +398,26 @@ struct GameDetailView: View {
             }
             .padding(.horizontal, isPhone ? 24 : 48)
             .padding(.bottom, 16)
+    }
+}
+
+/// The game page asks for the tab bar what the tab's first page asks for (TabBarAutoHideVisibility), so closing
+/// the page doesn't change it mid-gesture; hidden while a trailer or screenshot is open. One request, never a
+/// branch, so opening a trailer doesn't rebuild the page.
+struct DetailTabBarVisibility: ViewModifier {
+    let mediaOpen: Bool
+    @ObservedObject private var autoHide = TabBarAutoHide.shared
+    @ObservedObject private var sidebar = SidebarInset.shared
+
+    private var visibility: Visibility {
+        if mediaOpen { return .hidden }
+        // iPad with the sidebar: the first page leaves the tab bar alone
+        if UIDevice.current.userInterfaceIdiom == .pad, sidebar.value > 0.5 { return .automatic }
+        return autoHide.hidden ? .hidden : .visible
+    }
+
+    func body(content: Content) -> some View {
+        content.toolbar(visibility, for: .tabBar)
     }
 }
 

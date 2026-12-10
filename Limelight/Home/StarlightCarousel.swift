@@ -24,6 +24,7 @@ final class HomeTrailerState: ObservableObject {
     @Published var screenActive = true
     /// The app is in the foreground (scenePhase isn't reliable under UIKit's life cycle)
     @Published private(set) var appActive = true
+    /// On cellular data only (no Wi-Fi or wired network), or in Low Data Mode: "Wi-Fi Only" skips trailers then
     @Published private(set) var expensiveNetwork = false
     private let monitor = NWPathMonitor()
 
@@ -32,7 +33,12 @@ final class HomeTrailerState: ObservableObject {
 
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in
-            DispatchQueue.main.async { self?.expensiveNetwork = path.isExpensive }
+            // Not path.isExpensive: it can be on while the iPhone is on Wi-Fi (Wi-Fi Assist, a hotspot or the
+            // cellular interface kept alongside), which stopped every trailer on Wi-Fi
+            let onLocalNetwork = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
+            let cellularOnly = path.usesInterfaceType(.cellular) && !onLocalNetwork
+            let expensive = cellularOnly || path.isConstrained
+            DispatchQueue.main.async { self?.expensiveNetwork = expensive }
         }
         monitor.start(queue: DispatchQueue.global(qos: .utility))
         let center = NotificationCenter.default

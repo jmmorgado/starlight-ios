@@ -536,7 +536,11 @@ struct SidebarAware<Content: View>: View {
     @ViewBuilder let content: (Bool) -> Content
 
     var body: some View {
-        if #available(iOS 18.0, *) {
+        // Only the iPad has the sidebar: on iPhone nothing is read or switched (a placement reported mid-transition
+        // must not rebuild the tab's stack or bring a closed game page back)
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            content(false)
+        } else if #available(iOS 18.0, *) {
             SidebarReader(content: content)
         } else {
             content(false)
