@@ -141,7 +141,7 @@ struct TVGameDetailView: View {
         .contentMargins(.horizontal, Self.sideInset, for: .scrollContent)
         .scrollClipDisabled()
         .frame(width: TV.screen.width, height: TV.screen.height, alignment: .top)
-        .defaultFocus($focusedCard, game.id)
+        .defaultFocus($focusedCard, current.id)
         .onChange(of: focusedCard) { _, id in
             guard let id, id != centred else { return }
             guard settled else {
@@ -349,6 +349,10 @@ struct TVGamePage: View {
                     .focusable()
                     .focusEffectDisabled()
                     .focused($focus, equals: .video)
+                    // Down leaves the full screen too, like Back
+                    .onMoveCommand { direction in
+                        if direction == .down { onBack() }
+                    }
             }
         }
         .frame(width: size.width, height: size.height)
