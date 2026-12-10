@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000D00C0009 /* TVSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0009 /* TVSettings.swift */; };
 		5A7A1C0000000000D00C0008 /* TVStreamMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */; };
 		5A7A1C0000000000E0040002 /* SettingsSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E0040001 /* SettingsSchema.swift */; };
 		5A7A1C0000000000E0040003 /* SettingsSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E0040001 /* SettingsSchema.swift */; };
@@ -227,6 +228,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		5A7A1C0000000000D00B0009 /* TVSettings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVSettings.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVStreamMenu.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E0040001 /* SettingsSchema.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SettingsSchema.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E0040004 /* StreamSettings.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = StreamSettings.json; sourceTree = "<group>"; };
@@ -482,6 +484,7 @@
 				5A7A1C0000000000D00B0004 /* TVGameDetail.swift */,
 				5A7A1C0000000000D00B0005 /* TVRootView.swift */,
 				5A7A1C0000000000D00B0006 /* TVLibrary.swift */,
+				5A7A1C0000000000D00B0009 /* TVSettings.swift */,
 				5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */,
 			);
 			path = TV;
@@ -1056,6 +1059,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5A7A1C0000000000D00C0006 /* TVLibrary.swift in Sources */,
+				5A7A1C0000000000D00C0009 /* TVSettings.swift in Sources */,
 				5A7A1C0000000000D00C0008 /* TVStreamMenu.swift in Sources */,
 				5A7A1C0000000000D00C0005 /* TVRootView.swift in Sources */,
 				5A7A1C0000000000D00C0004 /* TVGameDetail.swift in Sources */,

@@ -62,9 +62,9 @@ struct TVGameGrid: View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 56) {
             ForEach(games) { game in
                 VStack(alignment: .leading, spacing: 10) {
-                    TVGameCard(game: game, model: model, width: 380, row: games)
+                    TVGameCard(game: game, model: model, width: 380, row: games, paged: false)
                     Text(game.name)
-                        .font(.callout)
+                        .font(TV.cardTitleFont)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .frame(width: 380, alignment: .leading)

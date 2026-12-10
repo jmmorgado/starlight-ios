@@ -12,6 +12,8 @@ import UIKit
 
 struct TVRootView: View {
     @ObservedObject var model: TVModel
+    /// A PC chosen in the sidebar: its options open over the screen
+    @State private var hostMenu: HostItem?
 
     private var library: LibraryStore { model.library }
 
@@ -37,8 +39,9 @@ struct TVRootView: View {
 
             TabSection("PCs") {
                 ForEach(library.hosts) { host in
+                    // Choosing a PC shows its options over the screen (no page of its own)
                     Tab(value: TVTab.pc(host.id)) {
-                        TVPCView(hostId: host.id, model: model)
+                        Color.clear
                     } label: {
                         Label(host.name, systemImage: hostSymbol(host))
                     }
@@ -49,20 +52,18 @@ struct TVRootView: View {
                 }
             }
 
-            // Opens Starlight in the Apple TV's Settings app, like other Apple TV apps (and Moonlight)
+            // As on iPhone and iPad; Stream Settings and Controls open in the Apple TV's Settings app
             Tab("Settings", systemImage: "gearshape", value: TVTab.settings) {
-                Color.clear
+                TVSettingsView(model: model)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tint(TV.accent)
         .onChange(of: model.tab) { previous, tab in
             switch tab {
-            case .settings:
+            case .pc(let id):
                 model.tab = previous
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
+                hostMenu = library.hosts.first { $0.id == id }
             case .addPC:
                 model.tab = previous
                 model.library.command("addHost")
@@ -74,6 +75,7 @@ struct TVRootView: View {
             TVGameDetailView(game: game, model: model)
                 .presentationBackground(.clear)
         }
+        .modifier(TVHostOptions(host: $hostMenu, model: model))
         .sheet(item: pairingBinding) { pairing in
             TVPairingSheet(pairing: pairing, model: model)
         }
@@ -179,87 +181,57 @@ struct TVProfileView: View {
 }
 
 /// A PC from the sidebar: its state, and what can be done with it (use, wake, refresh, pair)
-struct TVPCView: View {
-    let hostId: String
+/// A PC's options, over the screen: the same as on iPhone and iPad (Pair or Use This PC, Refresh Games,
+/// Wake PC, Test Network, Remove PC)
+struct TVHostOptions: ViewModifier {
+    @Binding var host: HostItem?
     @ObservedObject var model: TVModel
+    @State private var removing: HostItem?
 
-    private var host: HostItem? { model.library.hosts.first { $0.id == hostId } }
+    private var library: LibraryStore { model.library }
 
-    var body: some View {
-        if let host {
-            VStack(alignment: .leading, spacing: 36) {
-                HStack(spacing: 28) {
-                    Image(systemName: "desktopcomputer")
-                        .font(.system(size: 90))
-                        .foregroundStyle(TV.accent)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(host.name)
-                            .font(.title2.weight(.bold))
-                        HStack(spacing: 10) {
-                            Circle()
-                                .fill(!host.paired ? TV.warn : (host.online ? TV.online : TV.offline))
-                                .frame(width: 14, height: 14)
-                            Text(state(host))
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(host?.name ?? "", isPresented: present($host), titleVisibility: .visible,
+                                presenting: host) { host in
+                if !host.paired {
+                    Button("Pair") { library.onSelectHost?(host.id) }
+                } else {
+                    if host.id != library.selectedHost {
+                        Button("Use This PC") {
+                            library.onSelectHost?(host.id)
+                            model.tab = .home
                         }
                     }
+                    Button("Refresh Games") { library.hostAction("refresh", host) }
                 }
-                HStack(spacing: 30) {
-                    if !host.paired {
-                        Button {
-                            model.library.onSelectHost?(host.id)
-                        } label: {
-                            Label("Pair", systemImage: "link")
-                        }
-                    } else {
-                        if host.id != model.library.selectedHost {
-                            Button {
-                                model.library.onSelectHost?(host.id)
-                                model.tab = .home
-                            } label: {
-                                Label("Use This PC", systemImage: "checkmark.circle")
-                            }
-                        }
-                        if !host.online {
-                            Button {
-                                model.library.hostAction("wake", host)
-                            } label: {
-                                Label("Wake", systemImage: "power")
-                            }
-                            .disabled(host.busy)
-                        } else {
-                            Button {
-                                model.library.hostAction("refresh", host)
-                            } label: {
-                                Label("Refresh Games", systemImage: "arrow.clockwise")
-                            }
-                            .disabled(host.refreshing)
-                        }
-                    }
+                if !host.online {
+                    Button("Wake PC") { library.hostAction("wake", host) }
                 }
-                if !host.address.isEmpty {
-                    Text(host.address)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+                Button("Test Network") { library.hostAction("testNetwork", host) }
+                Button("Remove PC", role: .destructive) { removing = host }
+                Button("Cancel", role: .cancel) {}
+            } message: { host in
+                Text(state(host) + (host.address.isEmpty ? "" : "\n" + host.address))
             }
-            .padding(.horizontal, TV.margin)
-            .padding(.top, 120)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            Text("This PC is no longer on the network.")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+            .confirmationDialog("Remove \(removing?.name ?? "this PC")?", isPresented: present($removing),
+                                titleVisibility: .visible, presenting: removing) { host in
+                Button("Remove PC", role: .destructive) { library.hostAction("remove", host) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("You'll need to pair again to stream from it.")
+            }
+    }
+
+    private func present(_ item: Binding<HostItem?>) -> Binding<Bool> {
+        Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 
     private func state(_ host: HostItem) -> String {
         if !host.paired { return "Not paired" }
         if host.busy { return "Connecting…" }
         var text = host.online ? "Online" : "Offline"
-        if host.id == model.library.selectedHost { text += " · In use" }
+        if host.id == library.selectedHost { text += " · In use" }
         return text
     }
 }

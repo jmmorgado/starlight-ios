@@ -53,21 +53,5 @@
     "btMouse":      { "title": "Bluetooth Mouse Support", "type": "toggle", "reconnect": true, "default": false,
                       "tv": { "key": "btMouseSupport" } },
     "alwaysShowMenuButton": { "title": "Always Show Menu Button", "type": "toggle", "reconnect": false, "default": false, "needs": "touch" }
-  },
-  "tvExtras": [
-    { "title": "Library", "footer": "Trailers play with sound on the Home carousel. Starlight downloads the artwork again the next time it opens.",
-      "items": [
-        { "type": "choice", "title": "Autoplay Trailers", "key": "StarlightTrailerAutoplay", "default": "always", "choices": [["always", "On"], ["off", "Off"]] },
-        { "type": "toggle", "title": "Download Artwork Again", "key": "StarlightRedownloadArtwork", "default": false }
-      ] },
-    { "title": "Reset", "footer": "The next time Starlight opens, it erases what it keeps on this Apple TV: PCs and pairing, settings and downloaded artwork. With iCloud data also on, it erases what follows your Apple ID too, on all your devices.",
-      "items": [
-        { "type": "toggle", "title": "Reset Starlight", "key": "StarlightResetApp", "default": false },
-        { "type": "toggle", "title": "Also Erase iCloud Data", "key": "StarlightResetCloud", "default": false }
-      ] },
-    { "title": "About", "footer": "Starlight is based on Moonlight by the Moonlight Game Streaming Project, licensed under the GNU GPL v3.",
-      "items": [
-        { "type": "value", "title": "Version", "key": "StarlightVersion", "default": "" }
-      ] }
-  ]
+  }
 }

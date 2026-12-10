@@ -306,7 +306,7 @@ private struct TVStreamMenuBar: View {
                         } label: {
                             Label(item.title, systemImage: item.symbol)
                         }
-                        .buttonStyle(TVGlassButtonStyle())
+                        .tvButton()
                         .disabled(item.disabled)
                         .focused($focused, equals: item.id)
                     }
@@ -371,7 +371,7 @@ private struct TVStreamSettingsPanel: View {
                 } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .buttonStyle(TVGlassButtonStyle())
+                .tvButton()
                 .padding(.horizontal, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }

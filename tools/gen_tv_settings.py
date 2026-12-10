@@ -71,7 +71,7 @@ def build():
             group["FooterText"] = section["footer"]
         specs.append(group)
         specs += [specifier(i, schema["items"][i]) for i in items]
-    for section in schema["tvExtras"]:
+    for section in schema.get("tvExtras", []):
         group = {"Type": "PSGroupSpecifier", "Title": section["title"]}
         if section.get("footer"):
             group["FooterText"] = section["footer"]

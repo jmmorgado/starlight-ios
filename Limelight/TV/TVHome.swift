@@ -13,7 +13,7 @@ import Combine
 
 struct TVHomeView: View {
     @ObservedObject var model: TVModel
-    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var app = TVAppState.shared
     /// Focus is on the rows: the carousel moves up and ends just above the first row, as on the Apple TV app
     @State private var inRows = false
 
@@ -34,7 +34,7 @@ struct TVHomeView: View {
                         VStack(alignment: .leading, spacing: 56) {
                             TVCarousel(games: carouselGames, model: model,
                                        active: model.screenActive && model.detail == nil && model.tab == .home
-                                           && scenePhase == .active,
+                                           && app.active,
                                        onFocusInside: { inside in
                                            withAnimation(.smooth(duration: 0.45)) {
                                                inRows = !inside
@@ -106,7 +106,7 @@ final class TVTrailerPlayer: ObservableObject {
 }
 
 /// The trailer's video layer
-private struct TVPlayerLayer: UIViewRepresentable {
+struct TVPlayerLayer: UIViewRepresentable {
     let player: AVPlayer
 
     final class PlayerView: UIView {
@@ -208,22 +208,22 @@ struct TVCarousel: View {
         VStack(alignment: .leading, spacing: 22) {
             if let logo = game.artPath("logo"), ArtworkCache.shared.image(logo) != nil {
                 TVArtwork(path: logo, contentMode: .fit)
-                    .frame(maxWidth: 620, maxHeight: 220, alignment: .bottomLeading)
+                    .frame(maxWidth: 520, maxHeight: 180, alignment: .bottomLeading)
             } else {
                 Text(game.name)
-                    .font(.system(size: 76, weight: .bold))
+                    .font(TV.titleFont)
                     .lineLimit(2)
                     .frame(maxWidth: 900, alignment: .leading)
             }
             Text(subtitle)
-                .font(.callout.weight(.medium))
+                .font(TV.metaFont)
                 .foregroundStyle(.white.opacity(0.85))
             if let blurb = blurb {
                 Text(blurb)
-                    .font(.callout)
+                    .font(TV.bodyFont)
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(2)
-                    .frame(maxWidth: 760, alignment: .leading)
+                    .frame(maxWidth: 700, alignment: .leading)
             }
             HStack(spacing: 22) {
                 Button {
@@ -231,7 +231,7 @@ struct TVCarousel: View {
                 } label: {
                     Label(game.playTitle, systemImage: "play.fill")
                 }
-                .buttonStyle(TVGlassButtonStyle())
+                .tvButton()
                 .focused($focused, equals: .play)
 
                 Menu {
@@ -241,7 +241,7 @@ struct TVCarousel: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(TVGlassButtonStyle(circle: true))
+                .tvButton(circle: true)
                 .focused($focused, equals: .menu)
                 .accessibilityLabel("More")
 
@@ -250,7 +250,7 @@ struct TVCarousel: View {
                 } label: {
                     Image(systemName: "info")
                 }
-                .buttonStyle(TVGlassButtonStyle(circle: true))
+                .tvButton(circle: true)
                 .focused($focused, equals: .info)
                 .accessibilityLabel("Game Details")
 
@@ -260,7 +260,7 @@ struct TVCarousel: View {
                     } label: {
                         Image(systemName: "chevron.right")
                     }
-                    .buttonStyle(TVGlassButtonStyle(circle: true))
+                    .tvButton(circle: true)
                     .focused($focused, equals: .next)
                     .accessibilityLabel("Next Game")
                 }

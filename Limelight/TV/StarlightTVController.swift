@@ -21,25 +21,11 @@ final class TVScreens: StarlightScreens {
         controller.view.backgroundColor = .black
         return controller
     }()
-    private var activeObserver: Any?
-    private var isConnected = false
 
     var viewController: UIViewController { hosting }
 
     init(library: LibraryStore) {
         model = TVModel(library: library)
-        // Back from Settings › Starlight: carry out what was switched on there
-        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
-                                                                object: nil, queue: .main) { [weak self] _ in
-            self?.applySettingsRequests()
-        }
-        let info = Bundle.main.infoDictionary
-        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
-        UserDefaults.standard.set(version, forKey: "StarlightVersion")
-    }
-
-    deinit {
-        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
     }
 
     /// The Starlight screens are in front (no stream): trailers may play
@@ -59,28 +45,20 @@ final class TVScreens: StarlightScreens {
             model.pairing = nil
         }
     }
+}
 
-    func connected() {
-        isConnected = true
-        applySettingsRequests()
-    }
+/// The app is in front (scenePhase stays inactive under UIKit's life cycle, which kept trailers from starting)
+final class TVAppState: ObservableObject {
+    static let shared = TVAppState()
+    @Published private(set) var active = true
 
-    /// The switches in Settings › Starlight that ask for something to be done (they turn themselves off).
-    /// Waits for Moonlight to be connected (the first library update).
-    private func applySettingsRequests() {
-        guard isConnected else { return }
-        let defaults = UserDefaults.standard
-        if defaults.bool(forKey: "StarlightResetApp") {
-            let cloud = defaults.bool(forKey: "StarlightResetCloud")
-            defaults.set(false, forKey: "StarlightResetApp")
-            defaults.set(false, forKey: "StarlightResetCloud")
-            model.library.command(cloud ? "resetAppAndCloud" : "resetApp")
-            return
+    private init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.active = true
         }
-        defaults.set(false, forKey: "StarlightResetCloud")
-        if defaults.bool(forKey: "StarlightRedownloadArtwork") {
-            defaults.set(false, forKey: "StarlightRedownloadArtwork")
-            model.library.onArtworkCommand?("redownload", "")
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.active = false
         }
     }
 }
@@ -117,9 +95,12 @@ final class TVModel: ObservableObject {
         forward = library.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
-    /// Opens the game page, able to move to the games beside it
-    func showDetail(_ game: GameItem, in games: [GameItem]) {
+    /// The game page opens as cards that move to the games beside it (Home), or full screen on its own (Library)
+    var detailPaged = true
+
+    func showDetail(_ game: GameItem, in games: [GameItem], paged: Bool = true) {
         detailGames = games.contains(where: { $0.id == game.id }) ? games : [game]
+        detailPaged = paged && detailGames.count > 1
         detail = game
     }
 

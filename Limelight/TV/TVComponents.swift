@@ -21,122 +21,23 @@ enum TV {
     static var screen: CGSize { UIScreen.main.bounds.size }
 }
 
-/// The buttons over artwork, as in the Apple TV app: dark Liquid Glass at rest, white with dark content when
-/// focused (lifted a little). Capsule for an action with a title, circle for an icon. Also for menus.
-struct TVGlassButtonStyle: ButtonStyle {
-    var circle = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        GlassButton(configuration: configuration, circle: circle)
-    }
-
-    private struct GlassButton: View {
-        let configuration: ButtonStyleConfiguration
-        let circle: Bool
-        @Environment(\.isFocused) private var focused
-
-        private var shape: AnyShape { circle ? AnyShape(Circle()) : AnyShape(Capsule()) }
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 29, weight: .semibold))
-                .labelStyle(.titleAndIcon)
-                .foregroundStyle(focused ? Color.black : Color.white)
-                .padding(.horizontal, circle ? 0 : 40)
-                .frame(minWidth: 76, minHeight: 76)
-                .frame(width: circle ? 76 : nil)
-                .background { background }
-                .contentShape(shape)
-                .scaleEffect(focused ? 1.1 : (configuration.isPressed ? 0.95 : 1))
-                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 10)
-                .animation(.easeOut(duration: 0.2), value: focused)
-        }
-
-        @ViewBuilder private var background: some View {
-            if focused {
-                shape.fill(.white)
-            } else if #available(tvOS 26.0, *) {
-                shape.fill(.black.opacity(0.2)).glassEffect(.regular, in: shape)
-            } else {
-                shape.fill(.black.opacity(0.3)).background(.ultraThinMaterial, in: shape)
-            }
-        }
-    }
+/// Text sizes of the Apple TV app's Home and title pages (the system's text styles read too big over artwork)
+extension TV {
+    static let titleFont = Font.system(size: 58, weight: .bold)
+    static let metaFont = Font.system(size: 25, weight: .semibold)
+    static let bodyFont = Font.system(size: 25)
+    static let rowTitleFont = Font.system(size: 31, weight: .semibold)
+    static let cardTitleFont = Font.system(size: 23, weight: .medium)
 }
 
-/// A game's artwork file (cover, background or logo), from the cache; a quiet placeholder while there's none
-struct TVArtwork: View {
-    let path: String?
-    var fallback: String = ""
-    var contentMode: ContentMode = .fill
-    @ObservedObject private var revision = ArtworkRevision.shared
-
-    var body: some View {
-        if let image = ArtworkCache.shared.image(path) {
-            Image(uiImage: image)
-                .resizable()
-                .aspectRatio(contentMode: contentMode)
-        } else {
-            ZStack {
-                LinearGradient(colors: [Color(white: 0.22), Color(white: 0.08)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                if !fallback.isEmpty {
-                    Text(fallback)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .padding(16)
-                }
-            }
-        }
-    }
-}
-
-/// An image from the web (Steam screenshots, trailer posters), cached on the device
-struct TVRemoteImage: View {
-    let url: URL?
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            Color(white: 0.12)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            }
-        }
-        .task(id: url) {
-            guard let url else { return }
-            if let cached = ImageStore.shared.cachedImage(for: url) {
-                image = cached
-                return
-            }
-            image = await withCheckedContinuation { continuation in
-                ImageStore.shared.load(url) { continuation.resume(returning: $0) }
-            }
-        }
-    }
-}
-
-/// The game menu (GameAction, the same as on iPhone and iPad) as context menu items
-struct TVGameMenuItems: View {
-    let game: GameItem
-    @ObservedObject var model: TVModel
-    var includePlay = true
-
-    var body: some View {
-        let groups = GameAction.menu(for: game, includePlay: includePlay)
-        ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-            if index > 0 { Divider() }
-            ForEach(group) { action in
-                Button(role: action.isDestructive ? .destructive : nil) {
-                    model.perform(action, on: game)
-                } label: {
-                    Label(action.title, systemImage: action.symbol)
-                }
-            }
-        }
+extension View {
+    /// The system's own buttons (Liquid Glass on tvOS 26, white when focused): a capsule for an action with
+    /// a title, a circle for an icon. Also for menus shown as buttons.
+    func tvButton(circle: Bool = false) -> some View {
+        self
+            .buttonStyle(.bordered)
+            .buttonBorderShape(circle ? .circle : .capsule)
+            .font(.system(size: 26, weight: .semibold))
     }
 }
 
@@ -148,10 +49,13 @@ struct TVGameCard: View {
     var width: CGFloat = 400
     /// The games beside it (its row or grid): the game page moves through them left and right
     var row: [GameItem] = []
+    /// Home rows open the game page as cards that move to the games beside it; the Library and Search open
+    /// it full screen, on its own
+    var paged = true
 
     var body: some View {
         Button {
-            model.showDetail(game, in: row)
+            model.showDetail(game, in: row, paged: paged)
         } label: {
             ZStack(alignment: .bottomLeading) {
                 TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"), fallback: game.name)
@@ -191,7 +95,7 @@ struct TVGameRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(TV.rowTitleFont)
                 .foregroundStyle(.secondary)
                 .padding(.leading, TV.margin)
             ScrollView(.horizontal) {
@@ -200,7 +104,7 @@ struct TVGameRow: View {
                         VStack(alignment: .leading, spacing: 10) {
                             TVGameCard(game: game, model: model, row: games)
                             Text(game.name)
-                                .font(.callout)
+                                .font(TV.cardTitleFont)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .frame(width: 400, alignment: .leading)

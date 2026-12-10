@@ -17,6 +17,10 @@ Starlight's own interface on Apple TV.
 - Under the hood: the bridge to the streaming layer, the trailer rules, the carousel timing and the stream menu items are now shared by iPhone, iPad and Apple TV.
 - **Stream menu on Apple TV**: Back or Play/Pause on the Siri Remote (or holding Start on a controller) opens a glass menu over the game, like the video player's: Back to Game, Keyboard, Stream Settings, Controls, Statistics, Stop Streaming and Quit Game. Changes that need it reconnect the stream, as on iPhone. Leaving the stream is now done from the menu (Play/Pause and a double Back no longer end it).
 - **The same settings everywhere**: Settings and the stream menu on iPhone, iPad and Apple TV, and Settings › Starlight on Apple TV, now have the same options, names, groups and order (Video, Audio, Host, Controls). Each device keeps its own values; options that need a touch screen only show on iPhone and iPad.
+- **Apple TV, closer to the Apple TV app**: smaller text on Home and game pages; the system's own buttons; the game page's trailer starts by itself, with sound (no trailer button). From Home the page opens as cards you move through left and right; going down expands it to the full page, and Back shrinks it again. From the Library or Search it opens straight as the full page.
+- **Apple TV Settings** are in the app again, as on iPhone: PCs, Streaming (Stream Settings and Controls open in the Apple TV's Settings app), Library (Steam, Game Artwork, Autoplay Trailers, Hidden Games, iCloud), About and Reset.
+- **PCs on Apple TV**: choosing one in the sidebar shows its options (Pair or Use This PC, Refresh Games, Wake PC, Test Network, Remove PC) instead of a page.
 
 ### Fixed
+- Trailers didn't start on Apple TV (the app was never seen as active).
 - Trailers didn't start on the Home carousel.
