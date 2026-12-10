@@ -24,8 +24,9 @@ permissions:
 jobs:
   ipa:
     name: Build test IPA
-    # Xcode 27 (iOS 27 SDK), needed for App Store uploads from April 2027; arm64 runner on macOS 27
-    runs-on: xcode-27
+    # Xcode 26 (the runner's default, 26.6): the iOS 27 SDK changes the tab bar and transitions (see the
+    # Roadmap); App Store uploads need Xcode 27 from April 2027
+    runs-on: macos-26-intel
 
     steps:
       - name: Checkout
@@ -47,6 +48,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            TVOS_DEPLOYMENT_TARGET=17.0 \
             STARLIGHT_BUILD_LABEL="Test build ${{ github.run_number }} (${{ github.ref_name }})" \
             clean build
 
@@ -72,8 +75,8 @@ jobs:
 
   tvos:
     name: Build test IPA (Apple TV)
-    # Xcode 27 (tvOS 27 SDK); arm64 runner on macOS 27
-    runs-on: xcode-27
+    # Xcode 26, like the iOS builds
+    runs-on: macos-26-intel
 
     steps:
       - name: Checkout
@@ -92,6 +95,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            TVOS_DEPLOYMENT_TARGET=17.0 \
             clean build
 
       - name: Package IPA

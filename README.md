@@ -93,7 +93,7 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 ## Building
 
 ### Without a Mac (GitHub Actions)
-[`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml) builds the app with Xcode 27 (iOS 27 SDK) on the `xcode-27` runner on every push to `starlight` (or manually from **Actions › Build unsigned IPA › Run workflow**) and publishes a release:
+[`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml) builds the app with Xcode 26 (iOS 17 minimum) on a macOS 26 runner on every push to `starlight` (or manually from **Actions › Build unsigned IPA › Run workflow**) and publishes a release:
 - Tag `v0.<N>.0` and title **Starlight build N**, where N is the workflow run number.
 - Notes come from `.github/release-notes/build-<N>.md` when that file exists, or from the commit message otherwise.
 - Commits with `[skip ci]` in the message don't build.

@@ -31,8 +31,9 @@ permissions:
 jobs:
   testflight:
     name: Archive and upload (${{ inputs.platform }}, ${{ inputs.variant }})
-    # Xcode 27 (iOS 27 SDK), needed for App Store uploads from April 2027; arm64 runner on macOS 27
-    runs-on: xcode-27
+    # Xcode 26 (the runner's default, 26.6): the iOS 27 SDK changes the tab bar and transitions (see the
+    # Roadmap); App Store uploads need Xcode 27 from April 2027
+    runs-on: macos-26-intel
     outputs:
       version: ${{ steps.variant.outputs.version }}
       build: ${{ steps.variant.outputs.build }}
@@ -129,6 +130,8 @@ jobs:
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
+              IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+              TVOS_DEPLOYMENT_TARGET=17.0 \
               DEVELOPMENT_TEAM="$TEAM_ID" \
               PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
               MARKETING_VERSION="$VERSION" \
@@ -144,6 +147,8 @@ jobs:
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
+              IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+              TVOS_DEPLOYMENT_TARGET=17.0 \
               DEVELOPMENT_TEAM="$TEAM_ID" \
               PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
               STARLIGHT_DISPLAY_NAME="$DISPLAY_NAME" \

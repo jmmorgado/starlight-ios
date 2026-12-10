@@ -17,4 +17,6 @@ Starlight comes to Apple TV.
 
 ## Under the hood
 
+- Built with Xcode 26 again: the iOS 27 SDK changed the tab bar (Search joined the other tabs), the animation between tabs and closing the game page. Starlight still needs iOS 17. The move to the iOS 27 SDK comes back once those are adapted.
+
 - Starlight's features (the library, the game menu, Steam, artwork, stream and controller settings, iCloud) now live apart from the iPhone and iPad screens, shared with the Apple TV app. Nothing changes on iPhone and iPad, except that the game menu now also offers **Continue Here** when you open it with a controller.
