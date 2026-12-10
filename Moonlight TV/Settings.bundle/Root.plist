@@ -2,32 +2,21 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>StringsTable</key>
-	<string>Root</string>
 	<key>PreferenceSpecifiers</key>
 	<array>
 		<dict>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
 			<key>Title</key>
 			<string>Basic Configuration</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSMultiValueSpecifier</string>
-			<key>Title</key>
-			<string>Stream Resolution</string>
-			<key>Key</key>
-			<string>streamResolution</string>
 			<key>DefaultValue</key>
 			<string>1</string>
-			<key>Values</key>
-			<array>
-				<string>0</string>
-				<string>1</string>
-				<string>3</string>
-				<string>2</string>
-			</array>
+			<key>Key</key>
+			<string>streamResolution</string>
+			<key>Title</key>
+			<string>Stream Resolution</string>
 			<key>Titles</key>
 			<array>
 				<string>720p</string>
@@ -35,36 +24,43 @@
 				<string>1440p</string>
 				<string>4K</string>
 			</array>
-		</dict>
-		<dict>
 			<key>Type</key>
 			<string>PSMultiValueSpecifier</string>
-			<key>Title</key>
-			<string>Frame Rate</string>
-			<key>Key</key>
-			<string>framerate</string>
-			<key>DefaultValue</key>
-			<string>60</string>
 			<key>Values</key>
 			<array>
-				<string>30</string>
-				<string>60</string>
+				<string>0</string>
+				<string>1</string>
+				<string>3</string>
+				<string>2</string>
 			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>60</string>
+			<key>Key</key>
+			<string>framerate</string>
+			<key>Title</key>
+			<string>Frame Rate</string>
 			<key>Titles</key>
 			<array>
 				<string>30 FPS</string>
 				<string>60 FPS</string>
 			</array>
-		</dict>
-		<dict>
 			<key>Type</key>
 			<string>PSMultiValueSpecifier</string>
-			<key>Title</key>
-			<string>Bitrate</string>
-			<key>Key</key>
-			<string>bitrate</string>
+			<key>Values</key>
+			<array>
+				<string>30</string>
+				<string>60</string>
+			</array>
+		</dict>
+		<dict>
 			<key>DefaultValue</key>
 			<string>20000</string>
+			<key>Key</key>
+			<string>bitrate</string>
+			<key>Title</key>
+			<string>Bitrate</string>
 			<key>Titles</key>
 			<array>
 				<string>0.5 Mbps</string>
@@ -80,6 +76,8 @@
 				<string>100 Mbps</string>
 				<string>150 Mbps</string>
 			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
 			<key>Values</key>
 			<array>
 				<string>500</string>
@@ -97,20 +95,20 @@
 			</array>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSMultiValueSpecifier</string>
-			<key>Title</key>
-			<string>Audio Configuration</string>
-			<key>Key</key>
-			<string>audioConfig</string>
 			<key>DefaultValue</key>
 			<string>2</string>
+			<key>Key</key>
+			<string>audioConfig</string>
+			<key>Title</key>
+			<string>Audio Configuration</string>
 			<key>Titles</key>
 			<array>
 				<string>Stereo</string>
 				<string>LPCM 5.1</string>
 				<string>LPCM 7.1</string>
 			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
 			<key>Values</key>
 			<array>
 				<string>2</string>
@@ -119,141 +117,227 @@
 			</array>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
 			<key>Title</key>
 			<string>Host Options</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
 			<key>DefaultValue</key>
 			<false/>
-			<key>Title</key>
-			<string>Play Audio on Host PC</string>
 			<key>Key</key>
 			<string>audioOnPC</string>
-		</dict>
-		<dict>
+			<key>Title</key>
+			<string>Play Audio on Host PC</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
-			<key>Title</key>
-			<string>Optimize Game Settings</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
 			<key>Key</key>
 			<string>optimizeGames</string>
-			<key>DefaultValue</key>
-			<true/>
+			<key>Title</key>
+			<string>Optimize Game Settings</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
 			<key>Title</key>
 			<string>Input Options</string>
-		</dict>
-		<dict>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-			<key>Title</key>
-			<string>Automatic Game Controller Detection</string>
-			<key>Key</key>
-			<string>multipleControllers</string>
-			<key>DefaultValue</key>
-			<true/>
-		</dict>
-		<dict>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-			<key>Title</key>
-			<string>Swap A/B and X/Y Buttons</string>
-			<key>Key</key>
-			<string>swapABXYButtons</string>
-			<key>DefaultValue</key>
-			<false/>
-		</dict>
-		<dict>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-			<key>Title</key>
-			<string>Citrix X1 Mouse Support</string>
-			<key>Key</key>
-			<string>btMouseSupport</string>
-			<key>DefaultValue</key>
-			<false/>
-		</dict>
-		<dict>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
-			<key>Title</key>
-			<string>Video Options</string>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSMultiValueSpecifier</string>
-			<key>Title</key>
-			<string>Preferred Codec</string>
+			<key>DefaultValue</key>
+			<true/>
 			<key>Key</key>
-			<string>preferredCodec</string>
+			<string>multipleControllers</string>
+			<key>Title</key>
+			<string>Automatic Game Controller Detection</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>swapABXYButtons</string>
+			<key>Title</key>
+			<string>Swap A/B and X/Y Buttons</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>btMouseSupport</string>
+			<key>Title</key>
+			<string>Citrix X1 Mouse Support</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Video Options</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
 			<key>DefaultValue</key>
 			<string>0</string>
-			<key>Values</key>
-			<array>
-				<string>0</string>
-				<string>1</string>
-				<string>2</string>
-			</array>
+			<key>Key</key>
+			<string>preferredCodec</string>
+			<key>Title</key>
+			<string>Preferred Codec</string>
 			<key>Titles</key>
 			<array>
 				<string>Auto</string>
 				<string>H.264</string>
 				<string>HEVC</string>
 			</array>
-		</dict>
-		<dict>
 			<key>Type</key>
 			<string>PSMultiValueSpecifier</string>
-			<key>Title</key>
-			<string>Frame Pacing Preference</string>
-			<key>Key</key>
-			<string>useFramePacing</string>
-			<key>DefaultValue</key>
-			<string>0</string>
 			<key>Values</key>
 			<array>
 				<string>0</string>
 				<string>1</string>
+				<string>2</string>
 			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>0</string>
+			<key>Key</key>
+			<string>useFramePacing</string>
+			<key>Title</key>
+			<string>Frame Pacing Preference</string>
 			<key>Titles</key>
 			<array>
 				<string>Lowest Latency</string>
 				<string>Smoothest Video</string>
 			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>1</string>
+			</array>
 		</dict>
 		<dict>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-			<key>Title</key>
-			<string>Request HDR Video</string>
+			<key>DefaultValue</key>
+			<false/>
 			<key>Key</key>
 			<string>enableHdr</string>
-			<key>DefaultValue</key>
-			<false/>
-		</dict>
-		<dict>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
 			<key>Title</key>
-			<string>Troubleshooting</string>
-		</dict>
-		<dict>
+			<string>Request HDR Video</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
 			<key>Title</key>
-			<string>Statistics Overlay</string>
-			<key>Key</key>
-			<string>statsOverlay</string>
+			<string>Troubleshooting</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
 			<key>DefaultValue</key>
 			<false/>
+			<key>Key</key>
+			<string>statsOverlay</string>
+			<key>Title</key>
+			<string>Statistics Overlay</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Trailers play with sound on the Home carousel. Starlight downloads the artwork again the next time it opens.</string>
+			<key>Title</key>
+			<string>Library</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>always</string>
+			<key>Key</key>
+			<string>StarlightTrailerAutoplay</string>
+			<key>Title</key>
+			<string>Autoplay Trailers</string>
+			<key>Titles</key>
+			<array>
+				<string>On</string>
+				<string>Off</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>always</string>
+				<string>off</string>
+			</array>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>StarlightRedownloadArtwork</string>
+			<key>Title</key>
+			<string>Download Artwork Again</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>The next time Starlight opens, it erases what it keeps on this Apple TV: PCs and pairing, settings and downloaded artwork. With iCloud data also on, it erases what follows your Apple ID too, on all your devices.</string>
+			<key>Title</key>
+			<string>Reset</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>StarlightResetApp</string>
+			<key>Title</key>
+			<string>Reset Starlight</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>StarlightResetCloud</string>
+			<key>Title</key>
+			<string>Also Erase iCloud Data</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Starlight is based on Moonlight by the Moonlight Game Streaming Project, licensed under the GNU GPL v3.</string>
+			<key>Title</key>
+			<string>About</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string></string>
+			<key>Key</key>
+			<string>StarlightVersion</string>
+			<key>Title</key>
+			<string>Version</string>
+			<key>Type</key>
+			<string>PSTitleValueSpecifier</string>
 		</dict>
 	</array>
+	<key>StringsTable</key>
+	<string>Root</string>
 </dict>
 </plist>

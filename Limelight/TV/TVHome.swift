@@ -14,6 +14,8 @@ import Combine
 struct TVHomeView: View {
     @ObservedObject var model: TVModel
     @Environment(\.scenePhase) private var scenePhase
+    /// Focus is on the rows: the carousel moves up and ends just above the first row, as on the Apple TV app
+    @State private var inRows = false
 
     private var library: LibraryStore { model.library }
 
@@ -24,30 +26,41 @@ struct TVHomeView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
+        Group {
             if library.currentHost == nil {
                 TVEmptyState(model: model)
             } else if carouselGames.isEmpty {
                 TVEmptyGames(model: model)
             } else {
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 56) {
-                        TVCarousel(games: carouselGames, model: model,
-                                   height: geo.size.height,
-                                   active: model.screenActive && model.detail == nil && model.tab == .home
-                                       && scenePhase == .active)
-                            // The first row comes up over the bottom of the picture
-                            .padding(.bottom, -330)
-                        rows
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 56) {
+                            TVCarousel(games: carouselGames, model: model,
+                                       active: model.screenActive && model.detail == nil && model.tab == .home
+                                           && scenePhase == .active,
+                                       onFocusInside: { inside in
+                                           withAnimation(.smooth(duration: 0.45)) {
+                                               inRows = !inside
+                                               if inside { proxy.scrollTo(Self.top, anchor: .top) }
+                                           }
+                                       })
+                                .id(Self.top)
+                                // On the carousel, the first row comes up over the bottom of the picture; on the
+                                // rows, the picture ends above them
+                                .padding(.bottom, inRows ? -24 : -330)
+                            rows
+                        }
+                        .frame(width: TV.screen.width, alignment: .leading)
+                        .padding(.bottom, 80)
                     }
-                    .padding(.bottom, 80)
+                    .scrollClipDisabled()
                 }
-                .scrollClipDisabled()
-                .ignoresSafeArea()
             }
         }
         .ignoresSafeArea()
     }
+
+    private static let top = "carousel"
 
     @ViewBuilder private var rows: some View {
         if !library.playingGames.isEmpty {
@@ -122,8 +135,9 @@ private struct TVPlayerLayer: UIViewRepresentable {
 struct TVCarousel: View {
     let games: [GameItem]
     @ObservedObject var model: TVModel
-    let height: CGFloat
     let active: Bool
+    /// Focus came into the carousel (true) or left it for the rows (false)
+    var onFocusInside: (Bool) -> Void = { _ in }
 
     @StateObject private var trailer = TVTrailerPlayer()
     @ObservedObject private var store = SteamStore.shared
@@ -137,9 +151,12 @@ struct TVCarousel: View {
     /// Seconds on the art before the trailer starts, and on a game without one before the next
     private static let artDelay: TimeInterval = 4
     private static let artOnly: TimeInterval = 9
-    private let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+    /// One clock for the carousel. It has to live outside the view: a timer made in the view starts again every
+    /// time the view is rebuilt (the library refreshes every 2 seconds), so it never got to the trailer.
+    private static let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var game: GameItem { games[min(index, games.count - 1)] }
+    private var size: CGSize { TV.screen }
 
     private var trailerURL: URL? {
         guard let appid = game.steamAppId, let info = store.info[appid],
@@ -147,8 +164,9 @@ struct TVCarousel: View {
         return URL(string: movie.hls)
     }
 
+    /// Settings › Starlight on the Apple TV (an Apple TV is usually on a cable, so only On or Off)
     private var autoplayAllowed: Bool {
-        (UserDefaults.standard.string(forKey: "StarlightTrailerAutoplay") ?? "wifi") != "off"
+        (UserDefaults.standard.string(forKey: "StarlightTrailerAutoplay") ?? "always") != "off"
     }
 
     var body: some View {
@@ -161,14 +179,18 @@ struct TVCarousel: View {
             details
                 .padding(.leading, TV.margin)
                 .padding(.bottom, 380)
-            dots
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 350)
+            if games.count > 1 {
+                dots
+                    .frame(width: size.width)
+                    .padding(.bottom, 350)
+            }
         }
-        .frame(height: height)
+        .frame(width: size.width, height: size.height)
         .clipped()
         .focusSection()
-        .onReceive(ticker) { _ in step() }
+        .defaultFocus($focused, .play)
+        .onChange(of: focused) { _, field in onFocusInside(field != nil) }
+        .onReceive(Self.ticker) { _ in step() }
         .onChange(of: active) { _, isActive in
             if !isActive { stopTrailer() }
         }
@@ -185,11 +207,12 @@ struct TVCarousel: View {
     private var background: some View {
         ZStack {
             TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: size.width, height: size.height)
                 .clipped()
                 .id(game.id)
                 .transition(.opacity)
             TVPlayerLayer(player: trailer.player)
+                .frame(width: size.width, height: size.height)
                 .opacity(trailer.playing ? 1 : 0)
                 .animation(.easeInOut(duration: 0.6), value: trailer.playing)
         }
@@ -217,30 +240,34 @@ struct TVCarousel: View {
                     .lineLimit(2)
                     .frame(maxWidth: 760, alignment: .leading)
             }
-            HStack(spacing: 24) {
+            HStack(spacing: 22) {
                 Button {
                     model.play(game)
                 } label: {
                     Label(game.playTitle, systemImage: "play.fill")
-                        .font(.headline)
-                        .padding(.horizontal, 26)
                 }
+                .buttonStyle(TVGlassButtonStyle())
                 .focused($focused, equals: .play)
-                .prefersDefaultFocus(in: carouselNamespace)
 
                 Menu {
                     TVGameMenuItems(game: game, model: model, includePlay: false)
                 } label: {
                     Image(systemName: "ellipsis")
                 }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(TVGlassButtonStyle(circle: true))
                 .focused($focused, equals: .menu)
+                .accessibilityLabel("More")
 
                 Button {
-                    model.detail = game
+                    model.showDetail(game, in: games)
                 } label: {
-                    Image(systemName: "info.circle")
+                    Image(systemName: "info")
                 }
+                .buttonStyle(TVGlassButtonStyle(circle: true))
                 .focused($focused, equals: .info)
+                .accessibilityLabel("Game Details")
 
                 if games.count > 1 {
                     Button {
@@ -248,15 +275,14 @@ struct TVCarousel: View {
                     } label: {
                         Image(systemName: "chevron.right")
                     }
+                    .buttonStyle(TVGlassButtonStyle(circle: true))
                     .focused($focused, equals: .next)
                     .accessibilityLabel("Next Game")
                 }
             }
+            .tint(.white)
         }
-        .focusScope(carouselNamespace)
     }
-
-    @Namespace private var carouselNamespace
 
     private var dots: some View {
         HStack(spacing: 10) {
@@ -295,8 +321,10 @@ struct TVCarousel: View {
         if elapsed >= Self.artDelay, autoplayAllowed, let url = trailerURL {
             trailerStarted = true
             trailer.play(url) { advance() }
-        } else if elapsed >= Self.artOnly + (trailerURL == nil && game.steamAppId != nil ? 3 : 0), trailerURL == nil || !autoplayAllowed {
-            advance()
+        } else if trailerURL == nil || !autoplayAllowed {
+            // No trailer (or none yet: the store details may still be on their way)
+            let waiting = autoplayAllowed && game.steamAppId != nil && game.steamAppId.flatMap({ store.info[$0] }) == nil
+            if elapsed >= Self.artOnly + (waiting ? 4 : 0) { advance() }
         }
     }
 

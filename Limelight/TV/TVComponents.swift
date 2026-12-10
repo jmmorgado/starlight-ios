@@ -16,6 +16,52 @@ enum TV {
     static let warn = Color.orange
     /// Left margin of the screens (the collapsed sidebar sits above it)
     static let margin: CGFloat = 80
+    /// The screen in points (1920 × 1080 on every Apple TV). Full-screen art gets this size exactly: an image
+    /// filling a flexible frame grows past the screen and pushes the text and buttons off its left edge.
+    static var screen: CGSize { UIScreen.main.bounds.size }
+}
+
+/// The buttons over artwork, as in the Apple TV app: dark Liquid Glass at rest, white with dark content when
+/// focused (lifted a little). Capsule for an action with a title, circle for an icon. Also for menus.
+struct TVGlassButtonStyle: ButtonStyle {
+    var circle = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        GlassButton(configuration: configuration, circle: circle)
+    }
+
+    private struct GlassButton: View {
+        let configuration: ButtonStyleConfiguration
+        let circle: Bool
+        @Environment(\.isFocused) private var focused
+
+        private var shape: AnyShape { circle ? AnyShape(Circle()) : AnyShape(Capsule()) }
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 29, weight: .semibold))
+                .labelStyle(.titleAndIcon)
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .padding(.horizontal, circle ? 0 : 40)
+                .frame(minWidth: 76, minHeight: 76)
+                .frame(width: circle ? 76 : nil)
+                .background { background }
+                .contentShape(shape)
+                .scaleEffect(focused ? 1.1 : (configuration.isPressed ? 0.95 : 1))
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 10)
+                .animation(.easeOut(duration: 0.2), value: focused)
+        }
+
+        @ViewBuilder private var background: some View {
+            if focused {
+                shape.fill(.white)
+            } else if #available(tvOS 26.0, *) {
+                shape.fill(.black.opacity(0.2)).glassEffect(.regular, in: shape)
+            } else {
+                shape.fill(.black.opacity(0.3)).background(.ultraThinMaterial, in: shape)
+            }
+        }
+    }
 }
 
 /// A game's artwork file (cover, background or logo), from the cache; a quiet placeholder while there's none
@@ -100,10 +146,12 @@ struct TVGameCard: View {
     let game: GameItem
     @ObservedObject var model: TVModel
     var width: CGFloat = 400
+    /// The games beside it (its row or grid): the game page moves through them left and right
+    var row: [GameItem] = []
 
     var body: some View {
         Button {
-            model.detail = game
+            model.showDetail(game, in: row)
         } label: {
             ZStack(alignment: .bottomLeading) {
                 TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"), fallback: game.name)
@@ -150,7 +198,7 @@ struct TVGameRow: View {
                 LazyHStack(spacing: 40) {
                     ForEach(games) { game in
                         VStack(alignment: .leading, spacing: 10) {
-                            TVGameCard(game: game, model: model)
+                            TVGameCard(game: game, model: model, row: games)
                             Text(game.name)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)

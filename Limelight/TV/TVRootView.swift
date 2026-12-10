@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct TVRootView: View {
     @ObservedObject var model: TVModel
@@ -42,16 +43,36 @@ struct TVRootView: View {
                         Label(host.name, systemImage: hostSymbol(host))
                     }
                 }
+                // Asks for the PC's address (for a PC that doesn't show up on the network)
+                Tab("Add PC", systemImage: "plus", value: TVTab.addPC) {
+                    Color.clear
+                }
             }
 
+            // Opens Starlight in the Apple TV's Settings app, like other Apple TV apps (and Moonlight)
             Tab("Settings", systemImage: "gearshape", value: TVTab.settings) {
-                TVSettingsView(model: model)
+                Color.clear
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tint(TV.accent)
+        .onChange(of: model.tab) { previous, tab in
+            switch tab {
+            case .settings:
+                model.tab = previous
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            case .addPC:
+                model.tab = previous
+                model.library.command("addHost")
+            default:
+                break
+            }
+        }
         .fullScreenCover(item: $model.detail) { game in
             TVGameDetailView(game: game, model: model)
+                .presentationBackground(.clear)
         }
         .sheet(item: pairingBinding) { pairing in
             TVPairingSheet(pairing: pairing, model: model)

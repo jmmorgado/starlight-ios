@@ -10,4 +10,9 @@ Starlight's own interface on Apple TV.
 - **PCs** in the sidebar: use, wake, refresh or pair each one, with the PIN on screen.
 - Your Steam account, pinned games and artwork choices come from iCloud. Stream settings stay on the Apple TV.
 - Starlight on Apple TV needs tvOS 18 or later.
-- **Settings** on Apple TV: Stream and Controllers with the same options and rules as on iPhone and iPad (the values stay on the Apple TV), your PCs and Add PC by Address, Library (trailers, Steam, artwork), iCloud Sync, and About with Reset.
+- **Settings** open Starlight in the Apple TV's Settings app, like other Apple TV apps: stream and controller options, trailers, download artwork again, reset, and the version. Add PC is under PCs in the sidebar.
+- **Home**: the carousel buttons look like the Apple TV app's (dark glass, white when selected), the page dots are centred, and the carousel moves up above the first row when you go down to it (and comes back when you go up).
+- **Game page**: opens over the screen as a card, like the Apple TV app; move left and right to the games beside it. Play, the game menu and the trailer are back in view.
+
+### Fixed
+- Trailers didn't start on the Home carousel.

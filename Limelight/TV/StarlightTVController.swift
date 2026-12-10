@@ -23,6 +23,45 @@ final class StarlightHomeController: NSObject {
 
     @objc var viewController: UIViewController { hosting }
 
+    private var activeObserver: Any?
+
+    override init() {
+        super.init()
+        // Back from Settings › Starlight: carry out what was switched on there
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            self?.applySettingsRequests()
+        }
+        let info = Bundle.main.infoDictionary
+        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
+        UserDefaults.standard.set(version, forKey: "StarlightVersion")
+    }
+
+    deinit {
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+    }
+
+    /// The switches in Settings › Starlight that ask for something to be done (they turn themselves off).
+    /// Waits for Moonlight to be connected (the first library update).
+    private var connected = false
+
+    private func applySettingsRequests() {
+        guard connected else { return }
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "StarlightResetApp") {
+            let cloud = defaults.bool(forKey: "StarlightResetCloud")
+            defaults.set(false, forKey: "StarlightResetApp")
+            defaults.set(false, forKey: "StarlightResetCloud")
+            model.library.command(cloud ? "resetAppAndCloud" : "resetApp")
+            return
+        }
+        defaults.set(false, forKey: "StarlightResetCloud")
+        if defaults.bool(forKey: "StarlightRedownloadArtwork") {
+            defaults.set(false, forKey: "StarlightRedownloadArtwork")
+            model.library.onArtworkCommand?("redownload", "")
+        }
+    }
+
     /// The Starlight screens are in front (no stream): trailers may play
     @objc func setControllerInputActive(_ active: Bool) {
         model.screenActive = active
@@ -87,6 +126,10 @@ final class StarlightHomeController: NSObject {
     @objc(updateWithHosts:selectedHost:apps:artwork:)
     func update(hosts: [[String: Any]], selectedHost: String?, apps: [[String: Any]], artwork: [String: Any]) {
         model.library.apply(hosts: hosts, selectedHost: selectedHost, apps: apps, artwork: artwork)
+        if !connected {
+            connected = true
+            DispatchQueue.main.async { self.applySettingsRequests() }
+        }
     }
 }
 
@@ -99,7 +142,7 @@ struct TVPairing: Equatable {
 
 /// Where the Apple TV app is: the sidebar's destination, the game page on top, pairing
 enum TVTab: Hashable {
-    case profile, search, home, library, settings
+    case profile, search, home, library, settings, addPC
     case pc(String)
 }
 
@@ -109,6 +152,8 @@ final class TVModel: ObservableObject {
     @Published var tab: TVTab = .home
     /// The game page, shown full screen over the sidebar
     @Published var detail: GameItem?
+    /// The games the page moves through left and right (the row or grid it was opened from)
+    var detailGames: [GameItem] = []
     @Published var pairing: TVPairing?
     @Published var screenActive = true
 
@@ -117,6 +162,12 @@ final class TVModel: ObservableObject {
     init() {
         // Redraw the screens when the library changes
         forward = library.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+    }
+
+    /// Opens the game page, able to move to the games beside it
+    func showDetail(_ game: GameItem, in games: [GameItem]) {
+        detailGames = games.contains(where: { $0.id == game.id }) ? games : [game]
+        detail = game
     }
 
     /// Play from a card or the carousel: the streaming layer shows its start screen and the stream
