@@ -77,9 +77,15 @@ import UIKit
     }
 
     private func refreshStatus() {
-        let signedIn = FileManager.default.ubiquityIdentityToken != nil
         // synchronize() is false when the app isn't entitled to iCloud (re-signed .ipa)
         let entitled = store.synchronize()
+        #if os(tvOS)
+        // Apple TV has no iCloud Drive, so the identity token stays nil even when signed in to iCloud; the
+        // key-value store works with the iCloud account alone (and keeps values locally when signed out)
+        let signedIn = entitled
+        #else
+        let signedIn = FileManager.default.ubiquityIdentityToken != nil
+        #endif
         let newStatus: Status = !entitled ? .unavailable : (signedIn ? .on : .signedOut)
         if status != newStatus { status = newStatus }
     }

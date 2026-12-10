@@ -22,24 +22,28 @@ struct TVLibraryView: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 40) {
-                HStack(spacing: 30) {
-                    Picker("Show", selection: $filter) {
-                        ForEach(GameCollection.Filter.allCases) { Text($0.rawValue).tag($0) }
+                // Native menu buttons, as the system's filters (no gold here)
+                HStack(spacing: 24) {
+                    Menu {
+                        Picker("Show", selection: $filter) {
+                            ForEach(GameCollection.Filter.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                    } label: {
+                        Label("Show: \(filter.rawValue)", systemImage: "line.3.horizontal.decrease")
                     }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 900)
                     Menu {
                         Picker("Sort By", selection: $sort) {
                             ForEach(GameCollection.Sort.allCases) { Text($0.rawValue).tag($0) }
                         }
                     } label: {
-                        Label(sort.rawValue, systemImage: "arrow.up.arrow.down")
+                        Label("Sort: \(sort.rawValue)", systemImage: "arrow.up.arrow.down")
                     }
                     Spacer()
                     Text("\(games.count) games")
-                        .font(.callout)
+                        .font(TV.metaFont)
                         .foregroundStyle(.secondary)
                 }
+                .tint(nil)
                 .focusSection()
                 TVGameGrid(games: games, model: model)
             }
@@ -51,27 +55,60 @@ struct TVLibraryView: View {
     }
 }
 
-/// Games in a grid of covers, select opens the game page, press and hold opens the game menu
+/// Games in a grid of portrait covers, as the Apple TV app's library: select opens the full game page, press and
+/// hold opens the game menu
 struct TVGameGrid: View {
     let games: [GameItem]
     @ObservedObject var model: TVModel
 
-    private let columns = Array(repeating: GridItem(.fixed(380), spacing: 48), count: 4)
+    private static let width: CGFloat = 248
+    private let columns = Array(repeating: GridItem(.fixed(TVGameGrid.width), spacing: 44), count: 6)
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 56) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 50) {
             ForEach(games) { game in
-                VStack(alignment: .leading, spacing: 10) {
-                    TVGameCard(game: game, model: model, width: 380, row: games, paged: false)
+                VStack(alignment: .leading, spacing: 12) {
+                    TVPosterCard(game: game, model: model, width: Self.width)
                     Text(game.name)
                         .font(TV.cardTitleFont)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .frame(width: 380, alignment: .leading)
+                        .frame(width: Self.width, alignment: .leading)
                 }
             }
         }
         .focusSection()
+    }
+}
+
+/// A portrait cover with the system's focus lift and parallax; opens the full game page on its own
+struct TVPosterCard: View {
+    let game: GameItem
+    @ObservedObject var model: TVModel
+    var width: CGFloat = 248
+
+    var body: some View {
+        Button {
+            model.showDetail(game, in: [game], paged: false)
+        } label: {
+            TVArtwork(path: game.artPath("grid") ?? game.artPath("hero"), fallback: game.name)
+                .frame(width: width, height: width * 3 / 2)
+                .clipped()
+                .overlay(alignment: .topTrailing) {
+                    if game.running {
+                        Text(game.playTitle == "Join" ? "Playing" : "Running")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(TV.online, in: Capsule())
+                            .foregroundStyle(.black)
+                            .padding(12)
+                    }
+                }
+        }
+        .buttonStyle(.card)
+        .contextMenu { TVGameMenuItems(game: game, model: model) }
+        .accessibilityLabel(game.name)
     }
 }
 

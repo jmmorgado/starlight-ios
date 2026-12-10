@@ -2,11 +2,15 @@
 //  TVGameDetail.swift
 //  Starlight (Apple TV)
 //
-//  The game page, as on the Apple TV app. From a Home row it opens as cards over the screen, the games
-//  beside it peeking at the sides (left and right move to them); its trailer starts by itself, with sound.
-//  Down expands the card to the full page (trailers, screenshots, details) and stops the moving between
-//  games; Back shrinks it again, at the top. From the Library or Search it opens straight as the full page,
-//  on its own.
+//  The game page, as on the Apple TV app. From a Home row it opens as a card over the screen, nothing
+//  selected, the games beside it peeking at the sides:
+//    left / right   the game beside it
+//    up             its trailer full screen, in the system player
+//    down           the full page, Play selected (the card grows to fill the screen)
+//    Back           leaves the page
+//  On the full page, Back from further down goes to the top (Play selected); Back at the top goes back to
+//  the card. From the Library or Search it opens straight as the full page, on its own; Back at the top
+//  leaves. Its trailer starts by itself, with sound.
 //
 
 import SwiftUI
@@ -22,6 +26,9 @@ struct TVGameDetailView: View {
     @State private var centred: String?
     /// The full page is showing (always, when opened from the Library)
     @State private var expanded = false
+    /// The trailer full screen
+    @State private var trailerFull = false
+    @FocusState private var focusedCard: String?
 
     private static let sideInset: CGFloat = 110
     private static let spacing: CGFloat = 36
@@ -41,7 +48,10 @@ struct TVGameDetailView: View {
         return games.first { $0.id == id } ?? game
     }
 
-    private var trailerAllowed: Bool { model.screenActive && app.active && TrailerAutoplay.allowed }
+    private var trailerAllowed: Bool {
+        // Not tied to the full-screen trailer: opening it mustn't restart (or stop) the trailer
+        model.screenActive && app.active && TrailerAutoplay.allowed
+    }
 
     var body: some View {
         ZStack {
@@ -52,19 +62,27 @@ struct TVGameDetailView: View {
             }
             if expanded || !paged {
                 TVGamePage(game: current, model: model, trailer: trailer, full: true,
-                           startAtContent: paged, onFocus: {})
+                           onBackAtTop: {
+                               if paged {
+                                   expanded = false
+                                   focusedCard = current.id
+                               } else {
+                                   model.detail = nil
+                               }
+                           })
                     .frame(width: TV.screen.width, height: TV.screen.height)
-                    .transition(.asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity),
-                                            removal: .scale(scale: 0.9).combined(with: .opacity)))
+                    .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity),
+                                            removal: .scale(scale: 0.92).combined(with: .opacity)))
             }
         }
         .frame(width: TV.screen.width, height: TV.screen.height)
         .background(Color.black.opacity(paged && !expanded ? 0.92 : 1))
         .ignoresSafeArea()
-        .animation(.smooth(duration: 0.45), value: expanded)
-        // Back on the full page opened from a card: shrink to the card again; otherwise close the page
-        .onExitCommand(perform: paged && expanded ? { expanded = false } : nil)
-        .onAppear { centred = game.id }
+        .animation(.smooth(duration: 0.5), value: expanded)
+        .onAppear {
+            centred = game.id
+            if paged { focusedCard = game.id }
+        }
         // The trailer of the game in front, a few seconds after it settles; stopped by anything else
         .task(id: "\(current.id)|\(trailerAllowed)") {
             trailer.stop()
@@ -75,6 +93,10 @@ struct TVGameDetailView: View {
                   let url = current.steamAppId.flatMap({ store.info[$0] })?.mainTrailerURL else { return }
             trailer.play(url) { trailer.stop() }
         }
+        .fullScreenCover(isPresented: $trailerFull) {
+            TVPlayerController(player: trailer.player)
+                .ignoresSafeArea()
+        }
         .onDisappear { trailer.stop() }
     }
 
@@ -82,16 +104,23 @@ struct TVGameDetailView: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: Self.spacing) {
                 ForEach(games) { item in
-                    TVGamePage(game: item, model: model, trailer: trailer, full: false, startAtContent: false,
-                               isCurrent: item.id == current.id,
-                               onFocus: {
-                                   guard centred != item.id else { return }
-                                   withAnimation(.smooth(duration: 0.45)) { centred = item.id }
-                               },
-                               onExpand: { expanded = true })
+                    TVGamePage(game: item, model: model, trailer: trailer, full: false,
+                               isCurrent: item.id == current.id)
                         .frame(width: TV.screen.width - Self.sideInset * 2, height: TV.screen.height - 50)
                         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
                         .opacity(item.id == current.id ? 1 : 0.5)
+                        // The card itself takes the focus (nothing in it is selected): left and right move
+                        // between cards, up and down open the trailer and the full page
+                        .focusable(!expanded)
+                        .focusEffectDisabled()
+                        .focused($focusedCard, equals: item.id)
+                        .onMoveCommand { direction in
+                            switch direction {
+                            case .down: expanded = true
+                            case .up: openTrailer()
+                            default: break
+                            }
+                        }
                         .id(item.id)
                 }
             }
@@ -103,23 +132,48 @@ struct TVGameDetailView: View {
         .contentMargins(.horizontal, Self.sideInset, for: .scrollContent)
         .scrollClipDisabled()
         .frame(width: TV.screen.width, height: TV.screen.height, alignment: .top)
+        .onChange(of: focusedCard) { _, id in
+            guard let id, id != centred else { return }
+            withAnimation(.smooth(duration: 0.45)) { centred = id }
+        }
+    }
+
+    /// Up on a card: its trailer full screen, from where it is (or from the start, if it hadn't started)
+    private func openTrailer() {
+        if trailer.player.currentItem == nil {
+            guard let url = current.steamAppId.flatMap({ store.info[$0] })?.mainTrailerURL else { return }
+            trailer.play(url) { trailerFull = false }
+        }
+        trailerFull = true
     }
 }
 
-/// One game: its art (and trailer) behind the logo, a line about it, Play and the game menu. As a card it
-/// ends with the top of the trailers peeking at the bottom (going down to them expands it); as the full page
-/// the trailers, screenshots and details follow.
+/// The background trailer in the system player, full screen (Back returns to the card; it keeps playing there)
+struct TVPlayerController: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        player.play()
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+}
+
+/// One game: its art (and trailer) behind the logo, a line about it, Play and the game menu. As a card nothing
+/// in it can be selected (the card is); as the full page Play is selected and the trailers, screenshots and
+/// details follow further down.
 struct TVGamePage: View {
     let game: GameItem
     @ObservedObject var model: TVModel
     @ObservedObject var trailer: TVTrailerPlayer
     /// The full page (true) or a card (false)
     let full: Bool
-    /// Full page opened by going down from a card: focus starts on the trailers
-    let startAtContent: Bool
     var isCurrent = true
-    var onFocus: () -> Void
-    var onExpand: () -> Void = {}
+    /// Back with Play (or the menu) selected, at the top of the full page
+    var onBackAtTop: () -> Void = {}
 
     @ObservedObject private var store = SteamStore.shared
     @State private var openTrailer: SteamMovie?
@@ -128,7 +182,7 @@ struct TVGamePage: View {
     @State private var textShown = false
     @FocusState private var focus: Field?
 
-    private enum Field: Hashable { case play, menu, peek, about, item(String) }
+    private enum Field: Hashable { case play, menu, about, item(String) }
 
     private var current: GameItem { game }
     private var info: SteamStoreInfo? { current.steamAppId.flatMap { store.info[$0] } }
@@ -144,26 +198,27 @@ struct TVGamePage: View {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 60) {
                             header
+                                .id("top")
                             sections
-                                .id("content")
                         }
                         .frame(width: size.width, alignment: .leading)
                         .padding(.bottom, 80)
                     }
-                    .onAppear {
-                        if startAtContent { proxy.scrollTo("content", anchor: .top) }
+                    .onExitCommand {
+                        if focus == .play || focus == .menu || focus == nil {
+                            onBackAtTop()
+                        } else {
+                            // Further down: back to the top, Play selected
+                            withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("top", anchor: .top) }
+                            focus = current.isInstalled ? .play : .menu
+                        }
                     }
                 }
                 .background(Color(white: 0.06))
+                .defaultFocus($focus, current.isInstalled ? .play : .menu)
             } else {
                 header
             }
-        }
-        .defaultFocus($focus, startAtContent ? firstItem : .play)
-        .onChange(of: focus) { _, field in
-            guard field != nil else { return }
-            onFocus()
-            if !full, field == .peek { onExpand() }
         }
         .task(id: game.id) {
             textShown = false
@@ -182,12 +237,6 @@ struct TVGamePage: View {
                 .background(.black)
                 .ignoresSafeArea()
         }
-    }
-
-    private var firstItem: Field {
-        if let movie = info?.featuredMovies.first { return .item("movie-\(movie.id)") }
-        if let shot = info?.screenshots.first { return .item("shot-\(shot.id)") }
-        return .about
     }
 
     @ViewBuilder private var sections: some View {
@@ -236,76 +285,58 @@ struct TVGamePage: View {
                 }
                 buttons
                     .padding(.top, 10)
-                if !full {
-                    peek
-                }
             }
             .opacity(textShown ? 1 : 0)
             .offset(y: textShown ? 0 : 16)
             .padding(.leading, full ? 90 : 70)
-            .padding(.bottom, full ? 70 : 0)
+            .padding(.bottom, 70)
         }
         .frame(width: size.width, height: size.height)
         .focusSection()
     }
 
-    private var buttons: some View {
-        HStack(spacing: 20) {
-            if current.isInstalled {
-                Button {
-                    model.play(current)
-                } label: {
-                    Label(current.playTitle, systemImage: "play.fill")
-                }
-                .tvButton()
-                .focused($focus, equals: .play)
-            }
-            if !GameAction.menu(for: current, includePlay: false).isEmpty {
-                Menu {
-                    TVGameMenuItems(game: current, model: model, includePlay: false)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .tvButton(circle: true)
-                .focused($focus, equals: .menu)
-                .accessibilityLabel("More")
-            }
-        }
-    }
-
-    /// The top of what's further down, cut by the bottom of the card; going down to it opens the full page
-    private var peek: some View {
-        HStack(spacing: 30) {
-            ForEach(Array(peekThumbs.prefix(4).enumerated()), id: \.offset) { index, url in
-                Group {
-                    if index == 0 {
-                        Button(action: {}) {
-                            TVRemoteImage(url: url)
-                                .frame(width: 360, height: 202)
-                                .clipped()
-                        }
-                        .buttonStyle(.card)
-                        .focused($focus, equals: .peek)
-                    } else {
-                        TVRemoteImage(url: url)
-                            .frame(width: 360, height: 202)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    @ViewBuilder private var buttons: some View {
+        if full {
+            HStack(spacing: 20) {
+                if current.isInstalled {
+                    Button {
+                        model.play(current)
+                    } label: {
+                        Label(current.playTitle, systemImage: "play.fill")
                     }
+                    .tvButton()
+                    .focused($focus, equals: .play)
+                }
+                if !GameAction.menu(for: current, includePlay: false).isEmpty {
+                    Menu {
+                        TVGameMenuItems(game: current, model: model, includePlay: false)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .tvButton(circle: true)
+                    .focused($focus, equals: .menu)
+                    .accessibilityLabel("More")
                 }
             }
+        } else {
+            // On a card the buttons are shown but not selectable (the card is); down selects Play
+            HStack(spacing: 20) {
+                if current.isInstalled {
+                    Label(current.playTitle, systemImage: "play.fill")
+                        .font(.system(size: 26, weight: .semibold))
+                        .padding(.horizontal, 36)
+                        .frame(height: 66)
+                        .background(.regularMaterial, in: Capsule())
+                }
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 66, height: 66)
+                    .background(.regularMaterial, in: Circle())
+            }
+            .accessibilityHidden(true)
         }
-        .padding(.top, 34)
-        .frame(height: 90, alignment: .top)
-        .clipped()
-    }
-
-    private var peekThumbs: [URL?] {
-        guard let info else { return [] }
-        let movies = info.featuredMovies.map { URL(string: $0.thumb) }
-        let shots = info.screenshots.map { URL(string: $0.thumb) }
-        return movies + shots
     }
 
     private var subtitle: String { current.infoLine(info, withDate: true) }

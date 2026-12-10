@@ -52,6 +52,8 @@ final class CarouselPlayback: ObservableObject {
     @Published var index = 0
     /// Seconds on the current game (art, then trailer)
     @Published var elapsed: Double = 0
+    /// Bumped while a trailer plays, so the current dot follows it
+    @Published var videoTick = 0
     @Published var player: AVPlayer?
     @Published var videoVisible = false
     var endObserver: NSObjectProtocol?
@@ -379,6 +381,8 @@ struct HomeCarousel: View {
             if !playback.videoVisible, player.timeControlStatus == .playing {
                 withAnimation(.easeInOut(duration: 0.6)) { playback.videoVisible = true }
             }
+            // The dot fills with the trailer
+            playback.videoTick &+= 1
             return
         }
         playback.elapsed += 0.1
@@ -391,15 +395,11 @@ struct HomeCarousel: View {
 
     private var progress: Double {
         guard let game = current else { return 0 }
-        if let player = playback.player, let item = player.currentItem {
-            let duration = item.duration.seconds
-            guard duration.isFinite, duration > 0 else { return Self.artDelay / (Self.artDelay + 60) }
-            return min(1, (Self.artDelay + player.currentTime().seconds) / (Self.artDelay + duration))
-        }
-        if expectsTrailer(game) {
-            return min(1, playback.elapsed / (Self.artDelay + 60))
-        }
-        return min(1, playback.elapsed / Self.artOnly)
+        let item = playback.player?.currentItem
+        return Self.clock.progress(elapsed: playback.elapsed,
+                                   trailerTime: item == nil ? nil : playback.player?.currentTime().seconds,
+                                   trailerDuration: item?.duration.seconds,
+                                   expectsTrailer: expectsTrailer(game))
     }
 
     private func startVideo(_ url: URL) {
@@ -548,9 +548,10 @@ struct HomeCarousel: View {
                 }
             }
             }
-            .opacity(trailerOn ? 0 : 1)
+            // iPhone: the trailer takes the screen; iPad: logo and text stay, like the Apple TV app on iPad
+            .opacity(trailerOn && !leadingAligned ? 0 : 1)
             .animation(.easeInOut(duration: 0.8), value: trailerOn)
-            .accessibilityHidden(trailerOn)
+            .accessibilityHidden(trailerOn && !leadingAligned)
 
             HStack(spacing: 12) {
                 CarouselPlayButton(game: game, model: model, compact: compact)
@@ -645,7 +646,8 @@ private struct CarouselPlayButton: View {
             }
             .slFont(compact ? 16 : 17, weight: .bold)
             .foregroundStyle(.black)
-            .frame(minWidth: compact ? 170 : 210)
+            // iPhone: a wide button; iPad: as wide as its title, like the Apple TV app
+            .frame(minWidth: compact ? 170 : nil)
             .frame(height: compact ? 44 : 50)
             .padding(.horizontal, 18)
             .background(Color.white, in: Capsule())

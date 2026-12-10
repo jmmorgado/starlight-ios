@@ -113,6 +113,19 @@ struct CarouselClock {
         return true
     }
 
+    /// How far the current game's dot has filled (0…1): the art, then the trailer as it plays, so the dot
+    /// reaches its end when the trailer does. Without a trailer coming, the art alone fills it.
+    func progress(elapsed: Double, trailerTime: Double?, trailerDuration: Double?, expectsTrailer: Bool) -> Double {
+        if let time = trailerTime {
+            guard let duration = trailerDuration, duration.isFinite, duration > 0 else {
+                return artDelay / (artDelay + 60)
+            }
+            return min(1, (artDelay + max(0, time)) / (artDelay + duration))
+        }
+        if expectsTrailer { return min(1, elapsed / (artDelay + 60)) }
+        return min(1, elapsed / artOnly)
+    }
+
     /// What to do after `elapsed` seconds on `game` (call while no trailer is playing)
     func step(elapsed: Double, game: GameItem, store: SteamStore) -> Step {
         let allowed = TrailerAutoplay.allowed

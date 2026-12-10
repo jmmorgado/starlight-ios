@@ -20,7 +20,13 @@ Starlight's own interface on Apple TV.
 - **Apple TV, closer to the Apple TV app**: smaller text on Home and game pages; the system's own buttons; the game page's trailer starts by itself, with sound (no trailer button). From Home the page opens as cards you move through left and right; going down expands it to the full page, and Back shrinks it again. From the Library or Search it opens straight as the full page.
 - **Apple TV Settings** are in the app again, as on iPhone: PCs, Streaming (Stream Settings and Controls open in the Apple TV's Settings app), Library (Steam, Game Artwork, Autoplay Trailers, Hidden Games, iCloud), About and Reset.
 - **PCs on Apple TV**: choosing one in the sidebar shows its options (Pair or Use This PC, Refresh Games, Wake PC, Test Network, Remove PC) instead of a page.
+- **Game page on Apple TV, step by step like the Apple TV app**: it opens as a card with nothing selected; left and right move between games, up plays the trailer full screen, down selects Play as the card grows into the full page. Back goes to the top, then back to the card, then out.
+- **Library on Apple TV**: portrait covers, and Show and Sort as the system's menu buttons.
+- **Settings on Apple TV** look like the Apple TV's Settings app and have the same options as on iPhone and iPad, Stream Settings and Controls included (each device keeps its own values), plus Steam and SteamGridDB set-up for an Apple TV on its own.
+- **Carousel**: the current dot fills as the trailer plays, on iPhone, iPad and Apple TV. On iPad, the logo and text stay over the trailer and Play is as wide as its title, like the Apple TV app on iPad.
+- **iPad**: the status bar (time, network, battery) shows on Starlight's screens in both orientations; streaming still hides it.
 
 ### Fixed
+- iCloud showed "Sign in to iCloud" on Apple TV while signed in, so nothing synced to it.
 - Trailers didn't start on Apple TV (the app was never seen as active).
 - Trailers didn't start on the Home carousel.

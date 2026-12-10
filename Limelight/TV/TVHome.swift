@@ -272,9 +272,22 @@ struct TVCarousel: View {
     private var dots: some View {
         HStack(spacing: 10) {
             ForEach(games.indices, id: \.self) { i in
-                Capsule()
-                    .fill(.white.opacity(i == index ? 0.95 : 0.4))
-                    .frame(width: i == index ? 34 : 10, height: 10)
+                if i == index {
+                    // Fills with the art, then with the trailer as it plays (Core: CarouselClock.progress)
+                    Capsule()
+                        .fill(.white.opacity(0.35))
+                        .frame(width: 34, height: 10)
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(.white)
+                                .frame(width: max(10, 34 * progress), height: 10)
+                                .animation(.linear(duration: 0.5), value: progress)
+                        }
+                } else {
+                    Circle()
+                        .fill(.white.opacity(0.4))
+                        .frame(width: 10, height: 10)
+                }
             }
         }
         .padding(.horizontal, 14)
@@ -282,6 +295,14 @@ struct TVCarousel: View {
         .background(.black.opacity(0.25), in: Capsule())
         .animation(.easeInOut(duration: 0.3), value: index)
         .accessibilityHidden(true)
+    }
+
+    private var progress: Double {
+        let item = trailerStarted ? trailer.player.currentItem : nil
+        return Self.clock.progress(elapsed: elapsed,
+                                   trailerTime: item == nil ? nil : trailer.player.currentTime().seconds,
+                                   trailerDuration: item?.duration.seconds,
+                                   expectsTrailer: Self.clock.expectsTrailer(game, store: store))
     }
 
     private var subtitle: String { game.infoLine(game.steamAppId.flatMap { store.info[$0] }) }

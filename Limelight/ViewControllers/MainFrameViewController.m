@@ -3610,10 +3610,11 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
     return YES;
 }
 
-// Starlight: the system status bar shows on iPhone (iOS hides it in landscape by itself, where the
-// navigation bar's capsule has the time, network and battery). iPad keeps the capsule only.
+// Starlight: the system status bar (time, network, battery) shows on Starlight's screens, on iPhone and
+// iPad in both orientations (iOS hides it on iPhone in landscape by itself, where the navigation bar's
+// capsule has them). The stream screen hides it.
 - (BOOL)prefersStatusBarHidden {
-    return [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    return NO;
 }
 
 - (UIStatusBarStyle)preferredStatusBarStyle {
