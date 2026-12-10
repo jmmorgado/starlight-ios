@@ -340,6 +340,26 @@ try:
                 "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VERSION_ID}}}}})["data"]
 except ApiError as error:
     print(f"\n✗ Not ready for review:\n{error}")
+    # What App Store Connect says about the version, its build and the open submissions (no secrets)
+    try:
+        v = call("GET", f"/appStoreVersions/{VERSION_ID}")["data"]["attributes"]
+        print(f"  version: appStoreState={v.get('appStoreState')} appVersionState={v.get('appVersionState')} "
+              f"platform={v.get('platform')} releaseType={v.get('releaseType')}")
+        b = call("GET", f"/appStoreVersions/{VERSION_ID}/build")["data"]
+        if b:
+            ba = b["attributes"]
+            print(f"  build: {ba.get('version')} processingState={ba.get('processingState')} "
+                  f"usesNonExemptEncryption={ba.get('usesNonExemptEncryption')} expired={ba.get('expired')} "
+                  f"minOsVersion={ba.get('minOsVersion')} buildAudienceType={ba.get('buildAudienceType')}")
+        q = urllib.parse.urlencode({"filter[app]": APP_ID, "limit": "10"})
+        for sub in call("GET", f"/reviewSubmissions?{q}")["data"]:
+            sa = sub["attributes"]
+            print(f"  submission {sub['id'][:8]}: platform={sa.get('platform')} state={sa.get('state')}")
+        for other in call("GET", f"/apps/{APP_ID}/appStoreVersions?limit=10")["data"]:
+            oa = other["attributes"]
+            print(f"  version {oa.get('versionString')} ({oa.get('platform')}): {oa.get('appStoreState')} / {oa.get('appVersionState')}")
+    except ApiError as more:
+        print(f"  (details unavailable: {more})")
     sys.exit(1)
 print("✓ Ready for review: App Store Connect accepts this version")
 
