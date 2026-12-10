@@ -169,7 +169,7 @@ struct TVGamePage: View {
                 .focused($focus, equals: .menu)
                 .accessibilityLabel("More")
             }
-            if let movie = info?.featuredMovies.first ?? info?.movies.first {
+            if let movie = info?.mainTrailer {
                 Button {
                     trailer = movie
                 } label: {
@@ -182,16 +182,7 @@ struct TVGamePage: View {
         }
     }
 
-    private var subtitle: String {
-        var parts: [String] = []
-        if current.running { parts.append(current.runningBadge) }
-        if let info {
-            if let genre = info.genres.first { parts.append(genre) }
-            if !info.releaseDate.isEmpty { parts.append(info.releaseDate) }
-        }
-        if current.isInstalled { parts.append(current.hostName) } else { parts.append("Not on your PC") }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
+    private var subtitle: String { current.infoLine(info, withDate: true) }
 
     private func trailers(_ movies: [SteamMovie]) -> some View {
         VStack(alignment: .leading, spacing: 18) {

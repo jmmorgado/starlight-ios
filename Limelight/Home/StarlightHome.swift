@@ -36,11 +36,15 @@ import Network
 import GameController
 import Security
 
-// MARK: - Bridge used from Objective-C
+// MARK: - Screens for the bridge (Core/Library/StarlightBridge.swift)
 
-@objc(StarlightHomeController)
-final class StarlightHomeController: NSObject {
-    private let model = HomeModel()
+extension StarlightPlatform {
+    static func makeScreens(library: LibraryStore) -> StarlightScreens { PhoneScreens(library: library) }
+}
+
+/// The iPhone and iPad screens, as the bridge sees them
+final class PhoneScreens: StarlightScreens {
+    private let model: HomeModel
     private lazy var hosting: UIHostingController<HomeRootView> = {
         let controller = UIHostingController(rootView: HomeRootView(model: model))
         controller.view.backgroundColor = .black
@@ -48,10 +52,10 @@ final class StarlightHomeController: NSObject {
         return controller
     }()
 
-    @objc var viewController: UIViewController { hosting }
+    var viewController: UIViewController { hosting }
 
-    override init() {
-        super.init()
+    init(library: LibraryStore) {
+        model = HomeModel(library: library)
         let homeModel = model
         GamepadInput.shared.handler = { [weak homeModel] event in homeModel?.handlePad(event) }
         // A game tapped in Spotlight (AppDelegate stores it and posts this)
@@ -66,74 +70,28 @@ final class StarlightHomeController: NSObject {
         }
         homeModel.advertiseHandoff()
         // What the iPhone and iPad screens do with each new state from the PC
-        model.library.onApplied = { [weak homeModel] _ in homeModel?.libraryUpdated() }
+        library.onApplied = { [weak homeModel] _ in homeModel?.libraryUpdated() }
     }
 
-    /// On while the Starlight screens are visible, off during a stream
-    @objc func setControllerInputActive(_ active: Bool) {
+    func setScreenActive(_ active: Bool) {
         GamepadInput.shared.active = active
         // Same moments: the carousel trailer pauses while a stream (or anything else) covers the Home screen
         HomeTrailerState.shared.screenActive = active
     }
 
-    /// (hostUUID) – choose a PC (pairs it if needed)
-    @objc var onSelectHost: ((String) -> Void)? {
-        didSet { model.onSelectHost = onSelectHost }
-    }
-    /// (hostUUID, appId) – start or resume streaming
-    @objc var onLaunchApp: ((String, String) -> Void)? {
-        didSet { model.onLaunchApp = onLaunchApp }
-    }
-    /// (action, hostUUID, appId): "pin", "copyLink", "saveIcon", "hide", "quit"
-    @objc var onAppAction: ((String, String, String) -> Void)? {
-        didSet { model.onAppAction = onAppAction }
-    }
-    /// (action, hostUUID): "refresh", "wake", "testNetwork", "remove", "pair", "toggleHidden"
-    @objc var onHostAction: ((String, String) -> Void)? {
-        didSet { model.onHostAction = onHostAction }
-    }
-    /// (command): "addHost"
-    @objc var onCommand: ((String) -> Void)? {
-        didSet { model.onCommand = onCommand }
-    }
-    /// (command, apiKey): "save", "redownload", "remove"
-    @objc var onArtworkCommand: ((String, String) -> Void)? {
-        didSet { model.onArtworkCommand = onArtworkCommand }
-    }
-    /// Current stream settings (see StreamSettingsView for the keys)
-    @objc var settingsProvider: (() -> [String: Any])? {
-        didSet { model.settingsProvider = settingsProvider }
-    }
-    @objc var onSaveSettings: (([String: Any]) -> Void)? {
-        didSet { model.onSaveSettings = onSaveSettings }
-    }
-    /// Per-PC stream settings: (action "get" | "save" | "own" | "shared", PC uuid, values to save) → the PC's settings
-    @objc var hostSettingsRequest: ((String, String, [String: Any]?) -> [String: Any])? {
-        didSet { model.hostSettingsRequest = hostSettingsRequest }
-    }
-    /// (action, params, reply) for the Edit Artwork screen: "info", "search", "options", "setMatch", "setImage"
-    @objc var artworkRequest: ((String, [String: Any], @escaping ([String: Any]) -> Void) -> Void)? {
-        didSet { model.artworkRequest = artworkRequest }
-    }
-
     /// The setup guide is showing: pairing PINs go to it instead of an alert
-    @objc var onboardingVisible: Bool { model.onboardingVisible }
+    var onboardingVisible: Bool { model.onboardingVisible }
 
     /// Pairing started from the setup guide: the PIN to enter on the PC
-    @objc func showPairingPIN(_ pin: String) {
+    func showPairingPIN(_ pin: String) {
         model.pairingError = nil
         model.pairingPIN = pin
     }
 
     /// Pairing from the setup guide ended: nil on success, else the reason it failed
-    @objc func pairingFinished(_ error: String?) {
+    func pairingFinished(_ error: String?) {
         model.pairingPIN = nil
         model.pairingError = error
-    }
-
-    @objc(updateWithHosts:selectedHost:apps:artwork:)
-    func update(hosts: [[String: Any]], selectedHost: String?, apps: [[String: Any]], artwork: [String: Any]) {
-        model.library.apply(hosts: hosts, selectedHost: selectedHost, apps: apps, artwork: artwork)
     }
 }
 

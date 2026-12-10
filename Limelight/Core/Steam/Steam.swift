@@ -398,6 +398,15 @@ enum GameCollection {
         return installed + steamOnly
     }
 
+    /// Search: every game (on the PC and in the Steam library) whose name contains `query`, by name.
+    /// An empty query gives all of them.
+    static func search(_ query: String, library: LibraryStore, steam: SteamManager) -> [GameItem] {
+        let all = apply(entries(library: library, steam: steam), filter: .all, sort: .name, steam: steam, library: library)
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return all }
+        return all.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    }
+
     static func apply(_ entries: [GameItem], filter: Filter, sort: Sort, steam: SteamManager, library: LibraryStore) -> [GameItem] {
         let filtered: [GameItem]
         switch filter {

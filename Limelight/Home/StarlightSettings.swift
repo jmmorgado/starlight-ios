@@ -26,7 +26,7 @@ struct SettingsTab: View {
     /// Read by MainFrameViewController on opening the app and a game page
     @AppStorage("StarlightConnectEarly") private var connectEarly = true
     /// "wifi", "always", "off" (HomeTrailerState)
-    @AppStorage(HomeTrailerState.autoplayKey) private var trailerAutoplay = "wifi"
+    @AppStorage(TrailerAutoplay.key) private var trailerAutoplay = TrailerAutoplay.platformDefault.rawValue
     /// Read by StreamFrameViewController when a stream starts
     @AppStorage("StarlightPiPEnabled") private var pipEnabled = false
     @AppStorage("StarlightPiPAuto") private var pipAuto = true

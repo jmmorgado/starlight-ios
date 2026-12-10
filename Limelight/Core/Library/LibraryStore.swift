@@ -127,6 +127,15 @@ final class LibraryStore: ObservableObject {
             }
     }
 
+    /// The Home carousel: the last games played (at most 5). With `orReady`, the first games ready to play
+    /// when nothing was played lately (Apple TV, whose Home starts with the carousel)
+    func carouselGames(orReady: Bool = false) -> [GameItem] {
+        let recent = Array(continueGames.prefix(Self.carouselSize))
+        return recent.isEmpty && orReady ? Array(libraryGames.prefix(Self.carouselSize)) : recent
+    }
+
+    static let carouselSize = 5
+
     /// Games hidden on the current PC (managed in Settings → Hidden Games)
     var hiddenGames: [GameItem] {
         games.filter(\.hidden).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

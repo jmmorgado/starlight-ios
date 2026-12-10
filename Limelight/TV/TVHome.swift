@@ -20,10 +20,7 @@ struct TVHomeView: View {
     private var library: LibraryStore { model.library }
 
     /// The carousel: the games played last (as on iPhone and iPad), else what's ready to play
-    private var carouselGames: [GameItem] {
-        let recent = Array(library.continueGames.prefix(5))
-        return recent.isEmpty ? Array(library.libraryGames.prefix(5)) : recent
-    }
+    private var carouselGames: [GameItem] { library.carouselGames(orReady: true) }
 
     var body: some View {
         Group {
@@ -148,26 +145,14 @@ struct TVCarousel: View {
 
     private enum Field: Hashable { case play, menu, info, next }
 
-    /// Seconds on the art before the trailer starts, and on a game without one before the next
-    private static let artDelay: TimeInterval = 4
-    private static let artOnly: TimeInterval = 9
+    /// Art, then trailer, then the next game (the same rules on every platform: Core/Steam/Trailers.swift)
+    private static let clock = CarouselClock.standard
     /// One clock for the carousel. It has to live outside the view: a timer made in the view starts again every
     /// time the view is rebuilt (the library refreshes every 2 seconds), so it never got to the trailer.
     private static let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var game: GameItem { games[min(index, games.count - 1)] }
     private var size: CGSize { TV.screen }
-
-    private var trailerURL: URL? {
-        guard let appid = game.steamAppId, let info = store.info[appid],
-              let movie = info.featuredMovies.first ?? info.movies.first else { return nil }
-        return URL(string: movie.hls)
-    }
-
-    /// Settings › Starlight on the Apple TV (an Apple TV is usually on a cable, so only On or Off)
-    private var autoplayAllowed: Bool {
-        (UserDefaults.standard.string(forKey: "StarlightTrailerAutoplay") ?? "always") != "off"
-    }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -299,13 +284,7 @@ struct TVCarousel: View {
         .accessibilityHidden(true)
     }
 
-    private var subtitle: String {
-        var parts: [String] = []
-        if game.running { parts.append(game.runningBadge) }
-        if let appid = game.steamAppId, let info = store.info[appid], let genre = info.genres.first { parts.append(genre) }
-        parts.append(game.hostName)
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
+    private var subtitle: String { game.infoLine(game.steamAppId.flatMap { store.info[$0] }) }
 
     private var blurb: String? {
         guard let appid = game.steamAppId, let text = store.info[appid]?.shortDescription, !text.isEmpty else { return nil }
@@ -318,13 +297,14 @@ struct TVCarousel: View {
         guard active else { return }
         elapsed += 0.5
         if trailerStarted { return }
-        if elapsed >= Self.artDelay, autoplayAllowed, let url = trailerURL {
+        switch Self.clock.step(elapsed: elapsed, game: game, store: store) {
+        case .startTrailer(let url):
             trailerStarted = true
             trailer.play(url) { advance() }
-        } else if trailerURL == nil || !autoplayAllowed {
-            // No trailer (or none yet: the store details may still be on their way)
-            let waiting = autoplayAllowed && game.steamAppId != nil && game.steamAppId.flatMap({ store.info[$0] }) == nil
-            if elapsed >= Self.artOnly + (waiting ? 4 : 0) { advance() }
+        case .advance:
+            advance()
+        case .wait:
+            break
         }
     }
 

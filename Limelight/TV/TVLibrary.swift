@@ -82,11 +82,9 @@ struct TVSearchView: View {
     @State private var query = ""
 
     private var results: [GameItem] {
-        let text = query.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return [] }
-        return GameCollection.entries(library: model.library, steam: steam)
-            .filter { $0.name.localizedCaseInsensitiveContains(text) }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        // Nothing until something is typed
+        query.trimmingCharacters(in: .whitespaces).isEmpty
+            ? [] : GameCollection.search(query, library: model.library, steam: steam)
     }
 
     var body: some View {

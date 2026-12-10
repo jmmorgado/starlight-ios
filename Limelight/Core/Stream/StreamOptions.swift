@@ -7,6 +7,9 @@
 //
 
 import Foundation
+import UIKit
+import AVFoundation
+import VideoToolbox
 
 /// Moonlight's recommended bitrate (from Moonlight Qt): a factor per resolution (interpolated between the
 /// table's rows), times the frame rate over 30 (not linear above 60 fps), at most 100 Mbps. In kbps.
@@ -58,6 +61,17 @@ struct StreamOptions: Equatable {
         hevcSupported = (settings["hevcSupported"] as? NSNumber)?.boolValue ?? true
         av1Supported = (settings["av1Supported"] as? NSNumber)?.boolValue ?? true
         hdrSupported = (settings["hdrSupported"] as? NSNumber)?.boolValue ?? true
+    }
+
+    /// What this device can show, as Moonlight's settings check it: codecs decoded in hardware, HDR (HEVC in
+    /// hardware and an HDR10 screen) and the screen's highest frame rate
+    static func device() -> StreamOptions {
+        var options = StreamOptions()
+        options.hevcSupported = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
+        options.av1Supported = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
+        options.hdrSupported = options.hevcSupported && AVPlayer.availableHDRModes.contains(.hdr10)
+        options.maxFramerate = UIScreen.main.maximumFramesPerSecond
+        return options
     }
 
     // MARK: Frame rate
@@ -112,4 +126,13 @@ struct StreamOptions: Equatable {
         [1: "Xbox", 2: "DualSense", 3: "Nintendo Switch"][layout] ?? "Xbox"
     }
     static func valid(layout: Int) -> Int { layouts.contains(layout) ? layout : 1 }
+}
+
+/// For Moonlight's Objective-C settings code: the same rules as Settings and the stream menu
+@objc(StarlightStreamRules)
+final class StreamRules: NSObject {
+    /// `values` (StreamSettings keys) with this device's rules applied
+    @objc static func normalized(_ values: [String: Any]) -> [String: Any] {
+        StreamSettings(values, options: .device()).dictionary(includingOnScreenGamepad: false)
+    }
 }

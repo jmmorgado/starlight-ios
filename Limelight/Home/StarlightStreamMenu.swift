@@ -128,15 +128,8 @@ final class StarlightStreamMenu: NSObject {
 }
 
 final class StreamMenuState: ObservableObject {
-    struct Item: Identifiable, Equatable {
-        let id: String
-        let title: String
-        let symbol: String
-        var prominent = false
-        var destructive = false
-        /// Shown greyed and can't be pressed
-        var disabled = false
-    }
+    /// The items and their rules are shared with every platform (Core/Stream/StreamMenu.swift)
+    typealias Item = StreamMenuItem
 
     enum Page { case main, settings, controls, guests }
 
@@ -220,14 +213,10 @@ final class StreamMenuState: ObservableObject {
     }
 
     func setQuickSuspend(_ info: [String: Any]) {
-        guard info["visible"] as? Bool == true else {
+        guard let item = StreamMenu.quickSuspend(info) else {
             if quickSuspend != nil { quickSuspend = nil }
             return
         }
-        let enabled = info["enabled"] as? Bool ?? false
-        let item = Item(id: "quickSuspend", title: info["title"] as? String ?? "Quick Suspend",
-                        symbol: enabled ? "pause.circle" : "pause.circle.fill",
-                        disabled: !enabled)
         if item != quickSuspend {
             withAnimation(.easeInOut(duration: 0.2)) { quickSuspend = item }
         }
@@ -483,44 +472,11 @@ final class StreamMenuState: ObservableObject {
     }
 
     var items: [Item] {
-        if confirmQuit {
-            return [
-                Item(id: "quit", title: "Quit Game", symbol: "xmark.circle.fill", destructive: true),
-                Item(id: "cancelQuit", title: "Cancel", symbol: "arrow.uturn.backward")
-            ]
-        }
-        var list = [
-            Item(id: "resume", title: "Back to Game", symbol: "play.fill", prominent: true),
-            Item(id: "keyboard", title: "Keyboard", symbol: "keyboard")
-        ]
-        if !resolutions.isEmpty {
-            list.append(Item(id: "settings", title: "Stream Settings", symbol: "slider.horizontal.3"))
-        }
-        if settingsLoaded {
-            list.append(Item(id: "controls", title: "Controls", symbol: "gamecontroller"))
-        }
-        if guestsAvailable {
-            let waiting = guestRequests.count
-            let title = waiting > 0 ? "Guests · \(waiting) waiting" : (guests.isEmpty ? "Guests" : "Guests · \(guests.count)")
-            list.append(Item(id: "guests", title: title, symbol: "person.2.fill", prominent: waiting > 0))
-        }
-        if let quickSuspend {
-            list.append(quickSuspend)
-        }
-        if pipAvailable {
-            list.append(Item(id: "pip", title: "Picture in Picture", symbol: "pip.enter"))
-        }
-        if displayOption == 1 {
-            list.append(Item(id: "display", title: "External Display", symbol: "tv"))
-        } else if displayOption == 2 {
-            list.append(Item(id: "display", title: "Mirror Display", symbol: "rectangle.on.rectangle"))
-        }
-        list += [
-            Item(id: "stats", title: statsVisible ? "Hide Statistics" : "Show Statistics", symbol: "chart.bar.xaxis"),
-            Item(id: "disconnect", title: "Stop Streaming", symbol: "stop.fill"),
-            Item(id: "askQuit", title: "Quit Game", symbol: "xmark.circle.fill", destructive: true)
-        ]
-        return list
+        StreamMenu.items(StreamMenuContext(
+            confirmQuit: confirmQuit, canChangeSettings: !resolutions.isEmpty, settingsLoaded: settingsLoaded,
+            guestsAvailable: guestsAvailable, guestsWaiting: guestRequests.count, guestCount: guests.count,
+            quickSuspend: quickSuspend, pipAvailable: pipAvailable, displayOption: displayOption,
+            statsVisible: statsVisible))
     }
 
     /// The Controls page shows once the stream's settings are known

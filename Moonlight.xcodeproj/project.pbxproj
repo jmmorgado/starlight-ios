@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000E00302 /* StreamMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00300 /* StreamMenu.swift */; };
+		5A7A1C0000000000E00301 /* StreamMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00300 /* StreamMenu.swift */; };
+		5A7A1C0000000000E00202 /* Trailers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00200 /* Trailers.swift */; };
+		5A7A1C0000000000E00201 /* Trailers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00200 /* Trailers.swift */; };
+		5A7A1C0000000000E00102 /* StarlightBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00100 /* StarlightBridge.swift */; };
+		5A7A1C0000000000E00101 /* StarlightBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00100 /* StarlightBridge.swift */; };
 		5A7A1C0000000000D00C0001 /* StarlightTVController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0001 /* StarlightTVController.swift */; };
 		5A7A1C0000000000D00C0002 /* TVComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0002 /* TVComponents.swift */; };
 		5A7A1C0000000000D00C0003 /* TVHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0003 /* TVHome.swift */; };
@@ -216,6 +222,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		5A7A1C0000000000E00300 /* StreamMenu.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StreamMenu.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E00200 /* Trailers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Trailers.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E00100 /* StarlightBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightBridge.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000D00B0001 /* StarlightTVController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightTVController.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000D00B0002 /* TVComponents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVComponents.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000D00B0003 /* TVHome.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVHome.swift; sourceTree = "<group>"; };
@@ -465,6 +474,7 @@
 			children = (
 				5A7A1C0000000000C00B0002 /* LibraryModels.swift */,
 				5A7A1C0000000000C00B0005 /* LibraryStore.swift */,
+				5A7A1C0000000000E00100 /* StarlightBridge.swift */,
 				5A7A1C0000000000C00B0008 /* GameActions.swift */,
 			);
 			path = Library;
@@ -474,6 +484,7 @@
 			isa = PBXGroup;
 			children = (
 				5A7A1C0000000000C00B000C /* Steam.swift */,
+				5A7A1C0000000000E00200 /* Trailers.swift */,
 			);
 			path = Steam;
 			sourceTree = "<group>";
@@ -491,6 +502,7 @@
 			isa = PBXGroup;
 			children = (
 				5A7A1C0000000000C00B0017 /* StreamOptions.swift */,
+				5A7A1C0000000000E00300 /* StreamMenu.swift */,
 				5A7A1C0000000000C00B001A /* StreamSettings.swift */,
 				5A7A1C0000000000C00B001D /* ServerFeatures.swift */,
 			);
@@ -1033,11 +1045,14 @@
 				5A7A1C0000000000C00D001F /* ServerFeatures.swift in Sources */,
 				5A7A1C0000000000C00D001C /* StreamSettings.swift in Sources */,
 				5A7A1C0000000000C00D0019 /* StreamOptions.swift in Sources */,
+				5A7A1C0000000000E00302 /* StreamMenu.swift in Sources */,
 				5A7A1C0000000000C00D0015 /* Artwork.swift in Sources */,
 				5A7A1C0000000000C00D0012 /* ImageStore.swift in Sources */,
 				5A7A1C0000000000C00D000E /* Steam.swift in Sources */,
+				5A7A1C0000000000E00202 /* Trailers.swift in Sources */,
 				5A7A1C0000000000C00D000A /* GameActions.swift in Sources */,
 				5A7A1C0000000000C00D0007 /* LibraryStore.swift in Sources */,
+				5A7A1C0000000000E00102 /* StarlightBridge.swift in Sources */,
 				5A7A1C0000000000C00D0004 /* LibraryModels.swift in Sources */,
 				9827E7A42514366900F25707 /* HapticContext.m in Sources */,
 				9897B6A62212732C00966419 /* Controller.m in Sources */,
@@ -1095,11 +1110,14 @@
 				5A7A1C0000000000C00C001E /* ServerFeatures.swift in Sources */,
 				5A7A1C0000000000C00C001B /* StreamSettings.swift in Sources */,
 				5A7A1C0000000000C00C0018 /* StreamOptions.swift in Sources */,
+				5A7A1C0000000000E00301 /* StreamMenu.swift in Sources */,
 				5A7A1C0000000000C00C0014 /* Artwork.swift in Sources */,
 				5A7A1C0000000000C00C0011 /* ImageStore.swift in Sources */,
 				5A7A1C0000000000C00C000D /* Steam.swift in Sources */,
+				5A7A1C0000000000E00201 /* Trailers.swift in Sources */,
 				5A7A1C0000000000C00C0009 /* GameActions.swift in Sources */,
 				5A7A1C0000000000C00C0006 /* LibraryStore.swift in Sources */,
+				5A7A1C0000000000E00101 /* StarlightBridge.swift in Sources */,
 				5A7A1C0000000000C00C0003 /* LibraryModels.swift in Sources */,
 				5A7A1C0000000000000000C2 /* StarlightHome.swift in Sources */,
 				5A7A1C00000000000000E0A2 /* StarlightOnboarding.swift in Sources */,

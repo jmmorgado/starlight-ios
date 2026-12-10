@@ -39,7 +39,7 @@ struct HomeTab: View {
             let carouselHeight = phoneLandscape ? screenHeight
                 : (isPad ? HeroLayout.padHeight(width: screenWidth - side, screenHeight: screenHeight)
                          : screenHeight * 0.78).rounded()
-            let recent = Array(model.continueGames.prefix(5))
+            let recent = model.library.carouselGames()
             Group {
                 if model.featured != nil {
                     ScrollViewReader { proxy in

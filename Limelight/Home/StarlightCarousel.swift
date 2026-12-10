@@ -14,9 +14,6 @@ import Network
 final class HomeTrailerState: ObservableObject {
     static let shared = HomeTrailerState()
 
-    /// Settings › Home › Autoplay Trailers: "wifi" (default), "always", "off"
-    static let autoplayKey = "StarlightTrailerAutoplay"
-
     @Published var muted = true
     /// A trailer is playing in the carousel (shows the mute button)
     @Published var playing = false
@@ -24,37 +21,17 @@ final class HomeTrailerState: ObservableObject {
     @Published var screenActive = true
     /// The app is in the foreground (scenePhase isn't reliable under UIKit's life cycle)
     @Published private(set) var appActive = true
-    /// On cellular data only (no Wi-Fi or wired network), or in Low Data Mode: "Wi-Fi Only" skips trailers then
-    @Published private(set) var expensiveNetwork = false
-    private let monitor = NWPathMonitor()
 
     /// One shared clock for the carousel (a publisher made in the view would restart on every update)
     static let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     private init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            // Not path.isExpensive: it can be on while the iPhone is on Wi-Fi (Wi-Fi Assist, a hotspot or the
-            // cellular interface kept alongside), which stopped every trailer on Wi-Fi
-            let onLocalNetwork = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
-            let cellularOnly = path.usesInterfaceType(.cellular) && !onLocalNetwork
-            let expensive = cellularOnly || path.isConstrained
-            DispatchQueue.main.async { self?.expensiveNetwork = expensive }
-        }
-        monitor.start(queue: DispatchQueue.global(qos: .utility))
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.appActive = true
         }
         center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.appActive = false
-        }
-    }
-
-    var autoplayAllowed: Bool {
-        switch UserDefaults.standard.string(forKey: Self.autoplayKey) ?? "wifi" {
-        case "always": return true
-        case "off": return false
-        default: return !expensiveNetwork
         }
     }
 
@@ -142,8 +119,10 @@ struct HomeCarousel: View {
     /// (e.g. when the iPad switches between the tab bar and the sidebar)
     @ObservedObject private var playback = CarouselPlayback.shared
 
-    private static let artDelay: Double = 5
-    private static let artOnly: Double = 8
+    /// Art, then trailer, then the next game (the same rules on every platform: Core/Steam/Trailers.swift)
+    private static let clock = CarouselClock.standard
+    private static var artDelay: Double { clock.artDelay }
+    private static var artOnly: Double { clock.artOnly }
 
     private var current: GameItem? { games.indices.contains(playback.index) ? games[playback.index] : nil }
 
@@ -152,17 +131,7 @@ struct HomeCarousel: View {
             && model.gameMenu == nil && !model.pcExpanded
     }
 
-    private func trailerURL(_ game: GameItem) -> URL? {
-        guard let appid = game.steamAppId, let info = store.info[appid] else { return nil }
-        return (info.featuredMovies.first ?? info.movies.first).flatMap { URL(string: $0.hls) }
-    }
-
-    /// Whether this game will get a trailer (false once we know there's none, or autoplay is off)
-    private func expectsTrailer(_ game: GameItem) -> Bool {
-        guard trailer.autoplayAllowed, let appid = game.steamAppId else { return false }
-        if let info = store.info[appid] { return !info.movies.isEmpty }
-        return true
-    }
+    private func expectsTrailer(_ game: GameItem) -> Bool { Self.clock.expectsTrailer(game, store: store) }
 
     var body: some View {
         GeometryReader { geo in
@@ -413,13 +382,10 @@ struct HomeCarousel: View {
             return
         }
         playback.elapsed += 0.1
-        if playback.elapsed >= Self.artDelay, trailer.autoplayAllowed, let url = trailerURL(game) {
-            startVideo(url)
-        } else if !expectsTrailer(game), playback.elapsed >= Self.artOnly {
-            advance()
-        } else if playback.elapsed >= Self.artDelay + 6 {
-            // Store details never arrived (offline): move on
-            advance()
+        switch Self.clock.step(elapsed: playback.elapsed, game: game, store: store) {
+        case .startTrailer(let url): startVideo(url)
+        case .advance: advance()
+        case .wait: break
         }
     }
 

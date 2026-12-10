@@ -157,11 +157,7 @@ struct SearchTab: View {
     @ObservedObject private var steam = SteamManager.shared
 
     private var results: [GameItem] {
-        let all = GameCollection.apply(GameCollection.entries(library: model.library, steam: steam),
-                                       filter: .all, sort: .name, steam: steam, library: model.library)
-        let trimmed = model.searchQuery.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return all }
-        return all.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        GameCollection.search(model.searchQuery, library: model.library, steam: steam)
     }
 
     var body: some View {

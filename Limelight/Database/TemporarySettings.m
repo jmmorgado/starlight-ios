@@ -8,6 +8,9 @@
 
 #import "TemporarySettings.h"
 #import "OnScreenControls.h"
+#if TARGET_OS_TV
+#import "Moonlight-Swift.h"
+#endif
 
 @implementation TemporarySettings
 
@@ -68,6 +71,22 @@
             abort();
     }
     self.onscreenControls = [NSNumber numberWithInteger:OnScreenControlsLevelOff];
+    
+    // Starlight: the same rules as on iPhone and iPad (Core/Stream: StreamSettings and StreamOptions), so a
+    // value set in Settings › Starlight that this Apple TV can't use reads as one it can: a codec it can't
+    // decode as Automatic, 120 FPS on a 60 Hz screen as 60, HDR only with a screen and codec for it
+    NSDictionary* rules = [StarlightStreamRules normalized:@{
+        @"width": self.width, @"height": self.height, @"framerate": self.framerate, @"bitrate": self.bitrate,
+        @"codec": @((int)self.preferredCodec), @"hdr": @(self.enableHdr), @"framePacing": @(self.useFramePacing),
+        @"audioConfig": self.audioConfig, @"audioOnPC": @(self.playAudioOnPC),
+        @"multiController": @(self.multiController), @"swapABXY": @(self.swapABXYButtons),
+        @"btMouse": @(self.btMouseSupport), @"optimizeGames": @(self.optimizeGames),
+        @"statsOverlay": @(self.statsOverlay),
+    }];
+    self.framerate = rules[@"framerate"];
+    self.preferredCodec = (typeof(self.preferredCodec))[rules[@"codec"] intValue];
+    self.enableHdr = [rules[@"hdr"] boolValue];
+    self.audioConfig = rules[@"audioConfig"];
 #else
     self.bitrate = settings.bitrate;
     self.framerate = settings.framerate;
