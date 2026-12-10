@@ -41,6 +41,82 @@ extension View {
     }
 }
 
+/// A game's artwork file (cover, background or logo), from the cache; a quiet placeholder while there's none
+struct TVArtwork: View {
+    let path: String?
+    var fallback: String = ""
+    var contentMode: ContentMode = .fill
+    @ObservedObject private var revision = ArtworkRevision.shared
+
+    var body: some View {
+        if let image = ArtworkCache.shared.image(path) {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: contentMode)
+        } else {
+            ZStack {
+                LinearGradient(colors: [Color(white: 0.22), Color(white: 0.08)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                if !fallback.isEmpty {
+                    Text(fallback)
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(16)
+                }
+            }
+        }
+    }
+}
+
+/// An image from the web (Steam screenshots, trailer posters), cached on the device
+struct TVRemoteImage: View {
+    let url: URL?
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color(white: 0.12)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            }
+        }
+        .task(id: url) {
+            guard let url else { return }
+            if let cached = ImageStore.shared.cachedImage(for: url) {
+                image = cached
+                return
+            }
+            image = await withCheckedContinuation { continuation in
+                ImageStore.shared.load(url) { continuation.resume(returning: $0) }
+            }
+        }
+    }
+}
+
+/// The game menu (GameAction, the same as on iPhone and iPad) as context menu items
+struct TVGameMenuItems: View {
+    let game: GameItem
+    @ObservedObject var model: TVModel
+    var includePlay = true
+
+    var body: some View {
+        let groups = GameAction.menu(for: game, includePlay: includePlay)
+        ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+            if index > 0 { Divider() }
+            ForEach(group) { action in
+                Button(role: action.isDestructive ? .destructive : nil) {
+                    model.perform(action, on: game)
+                } label: {
+                    Label(action.title, systemImage: action.symbol)
+                }
+            }
+        }
+    }
+}
+
 /// A landscape game card: the cover with the system's focus lift and parallax, the name underneath.
 /// Select opens the game page; press and hold opens the game menu.
 struct TVGameCard: View {
