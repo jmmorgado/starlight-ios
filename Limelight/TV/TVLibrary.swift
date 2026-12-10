@@ -2,7 +2,7 @@
 //  TVLibrary.swift
 //  Starlight (Apple TV)
 //
-//  Library, Search and Settings. Library and Search use the same collection as on iPhone and iPad
+//  Library and Search. Both use the same collection as on iPhone and iPad
 //  (GameCollection: the games on the PC and the Steam games that aren't on it).
 //
 
@@ -106,41 +106,5 @@ struct TVSearchView: View {
             }
             .searchable(text: $query, prompt: "Games")
         }
-    }
-}
-
-/// Settings: the full Settings (stream and controller, PCs, Steam, artwork) come in the next build; for now
-/// the version and what's on its way
-struct TVSettingsView: View {
-    @ObservedObject var model: TVModel
-
-    private var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? ""
-        let build = info?["CFBundleVersion"] as? String ?? ""
-        return "\(short) (\(build))"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
-            Text("Settings")
-                .font(.title2.weight(.bold))
-            Text("Stream and controller settings, PCs, Steam and artwork come to Apple TV in the next build, with the same options as on iPhone and iPad.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 1200, alignment: .leading)
-            Button("Add PC by Address…") { model.library.command("addHost") }
-            Text("Version \(version)")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Text("Starlight is based on Moonlight by the Moonlight Game Streaming Project, licensed under the GNU GPL v3.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 1200, alignment: .leading)
-            Spacer()
-        }
-        .padding(.horizontal, TV.margin)
-        .padding(.top, 120)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

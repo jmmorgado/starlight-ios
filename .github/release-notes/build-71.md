@@ -10,3 +10,4 @@ Starlight's own interface on Apple TV.
 - **PCs** in the sidebar: use, wake, refresh or pair each one, with the PIN on screen.
 - Your Steam account, pinned games and artwork choices come from iCloud. Stream settings stay on the Apple TV.
 - Starlight on Apple TV needs tvOS 18 or later.
+- **Settings** on Apple TV: Stream and Controllers with the same options and rules as on iPhone and iPad (the values stay on the Apple TV), your PCs and Add PC by Address, Library (trailers, Steam, artwork), iCloud Sync, and About with Reset.
