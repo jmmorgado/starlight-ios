@@ -30,7 +30,7 @@ Starlight's own interface on Apple TV.
 - **Steam and SteamGridDB keys reach the Apple TV through iCloud**: set them up once on iPhone or iPad and the Apple TV gets them, with your full Steam collection in the Library. Removing a key removes it everywhere.
 - **Apple TV profiles**: Starlight runs as the current Apple TV user, each with their own PCs, settings and iCloud (switch users in Control Center by holding the TV button). The sidebar shows the profile's name at the top.
 - **Smoother Apple TV transitions**: moving between games on the game page and from the carousel down to the rows is slower and the same everywhere, and the pictures' parallax is stronger.
-- **Trailer on Apple TV with a swipe**: swipe up on the remote's touch surface to watch the trailer full screen; a hint at the top of the card says so. Clicking up does nothing.
+- **Trailer full screen on Apple TV**: press up on the game page's card (Siri Remote or controller) to watch the trailer full screen; a hint at the top of the card says so. Up on the Home carousel does the same, without restarting the trailer, and Back brings the Home back.
 - **Apple TV sidebar**: Settings comes right after Library. Buttons and values on Settings and Library are white, without the gold.
 
 ### Fixed
@@ -39,4 +39,4 @@ Starlight's own interface on Apple TV.
 - Trailers didn't start on the Home carousel.
 - Apple TV game page: opening a game from a Home row no longer slides on to the next game; the card no longer dips when you move between games; the Home no longer shows through the cards.
 - Apple TV: Steam games that aren't on your PC showed only their names in the Library, on Home and on the game page; they now show Steam's artwork, as on iPhone. Steam data also loads by itself on launch (no Refresh needed).
-- Apple TV: swiping up on the game page didn't open the trailer.
+- Apple TV stream menu: Quit Game and Cancel showed to the left of the game's name.

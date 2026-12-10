@@ -16,6 +16,8 @@ struct TVHomeView: View {
     @ObservedObject private var app = TVAppState.shared
     /// Focus is on the rows: the carousel moves up and ends just above the first row, as on the Apple TV app
     @State private var inRows = false
+    /// The carousel's trailer full screen (up on the carousel): the rows step aside
+    @State private var carouselFull = false
 
     private var library: LibraryStore { model.library }
 
@@ -46,6 +48,9 @@ struct TVHomeView: View {
                                                    proxy.scrollTo(Self.firstRow, anchor: UnitPoint(x: 0, y: 0.4))
                                                }
                                            }
+                                       },
+                                       onFullScreen: { full in
+                                           withAnimation(TV.pageAnimation) { carouselFull = full }
                                        })
                                 .id(Self.top)
                                 // On the carousel, the first row comes up over the bottom of the picture; on the
@@ -53,6 +58,8 @@ struct TVHomeView: View {
                                 .padding(.bottom, inRows ? -24 : -330)
                             rows
                                 .id(Self.firstRow)
+                                .opacity(carouselFull ? 0 : 1)
+                                .offset(y: carouselFull ? 200 : 0)
                         }
                         .frame(width: TV.screen.width, alignment: .leading)
                         .padding(.bottom, 80)
@@ -143,15 +150,18 @@ struct TVCarousel: View {
     let active: Bool
     /// Focus came into the carousel (true) or left it for the rows (false)
     var onFocusInside: (Bool) -> Void = { _ in }
+    /// Up on the carousel: its picture and trailer alone on the whole screen (true); Back: the Home again (false)
+    var onFullScreen: (Bool) -> Void = { _ in }
 
     @StateObject private var trailer = TVTrailerPlayer()
     @ObservedObject private var store = SteamStore.shared
     @State private var index = 0
     @State private var elapsed: TimeInterval = 0
     @State private var trailerStarted = false
+    @State private var fullScreen = false
     @FocusState private var focused: Field?
 
-    private enum Field: Hashable { case play, menu, info, next }
+    private enum Field: Hashable { case play, menu, info, next, video }
 
     /// Art, then trailer, then the next game (the same rules on every platform: Core/Steam/Trailers.swift)
     private static let clock = CarouselClock.standard
@@ -166,16 +176,27 @@ struct TVCarousel: View {
         ZStack(alignment: .bottomLeading) {
             background
             // Legibility: dark at the bottom and the left, as on the Apple TV app
-            LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.25), .clear],
-                           startPoint: .bottom, endPoint: .center)
-            LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .leading, endPoint: .center)
-            details
-                .padding(.leading, TV.margin)
-                .padding(.bottom, 380)
-            if games.count > 1 {
-                dots
-                    .frame(width: size.width)
-                    .padding(.bottom, 350)
+            Group {
+                LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.25), .clear],
+                               startPoint: .bottom, endPoint: .center)
+                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .leading, endPoint: .center)
+                details
+                    .padding(.leading, TV.margin)
+                    .padding(.bottom, 380)
+                if games.count > 1 {
+                    dots
+                        .frame(width: size.width)
+                        .padding(.bottom, 350)
+                }
+            }
+            .opacity(fullScreen ? 0 : 1)
+            if fullScreen {
+                // Holds the focus while the trailer is full screen (Back brings the Home back)
+                Color.clear
+                    .frame(width: 10, height: 10)
+                    .focusable()
+                    .focusEffectDisabled()
+                    .focused($focused, equals: .video)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -183,6 +204,11 @@ struct TVCarousel: View {
         .focusSection()
         .defaultFocus($focused, .play)
         .onChange(of: focused) { _, field in onFocusInside(field != nil) }
+        // Up from the buttons: the picture and trailer on the whole screen, as on the Apple TV app
+        .onMoveCommand { direction in
+            if direction == .up && !fullScreen { setFullScreen(true) }
+        }
+        .onExitCommand(perform: fullScreen ? { setFullScreen(false) } : nil)
         .onReceive(Self.ticker) { _ in step() }
         .onChange(of: active) { _, isActive in
             if !isActive { stopTrailer() }
@@ -338,7 +364,14 @@ struct TVCarousel: View {
         }
     }
 
+    private func setFullScreen(_ full: Bool) {
+        withAnimation(TV.pageAnimation) { fullScreen = full }
+        onFullScreen(full)
+        DispatchQueue.main.async { focused = full ? .video : .play }
+    }
+
     private func advance() {
+        if fullScreen { setFullScreen(false) }
         guard games.count > 1 else {
             stopTrailer()
             elapsed = 0

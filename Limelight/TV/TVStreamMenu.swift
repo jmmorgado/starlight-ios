@@ -315,6 +315,9 @@ private struct TVStreamMenuBar: View {
                 .padding(.horizontal, 6)
             }
             .scrollClipDisabled()
+            // A new row from its start (Quit Game sits at the end: asking to quit kept that scroll, which put
+            // Quit Game and Cancel to the left of the title)
+            .id(model.confirmQuit)
         }
         .padding(.horizontal, 50)
         .padding(.top, 36)
@@ -328,7 +331,7 @@ private struct TVStreamMenuBar: View {
         .onAppear { focused = "resume" }
         .onChange(of: model.confirmQuit) { _, asking in
             // Cancel first, so a stray press doesn't quit
-            focused = asking ? "cancelQuit" : "askQuit"
+            DispatchQueue.main.async { focused = asking ? "cancelQuit" : "askQuit" }
         }
     }
 }
