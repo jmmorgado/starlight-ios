@@ -199,7 +199,8 @@ struct TVCarousel: View {
 
     private var background: some View {
         ZStack {
-            TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"))
+            TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"),
+                      remoteURL: game.isInstalled ? nil : game.steamAppId.flatMap { SteamManager.heroURL($0) })
                 .frame(width: size.width, height: size.height)
                 .clipped()
                 .id(game.id)

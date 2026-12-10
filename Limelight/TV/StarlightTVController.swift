@@ -26,6 +26,12 @@ final class TVScreens: StarlightScreens {
 
     init(library: LibraryStore) {
         model = TVModel(library: library)
+        // Steam data, as on iPhone: on launch and back in front, when it's missing or a few hours old
+        Task { @MainActor in SteamManager.shared.refreshIfStale() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                               queue: .main) { _ in
+            Task { @MainActor in SteamManager.shared.refreshIfStale() }
+        }
     }
 
     /// The Starlight screens are in front (no stream): trailers may play

@@ -17,6 +17,7 @@
 import SwiftUI
 import AVKit
 import UIKit
+import GameController
 
 struct TVGameDetailView: View {
     let game: GameItem
@@ -126,7 +127,8 @@ struct TVGameDetailView: View {
                         .focusable(overlay == nil)
                         .focusEffectDisabled()
                         .focused($focusedCard, equals: item.id)
-                        // Down grows the page; up (a click) does nothing: the trailer is a swipe up (below)
+                        // Down grows the page. Up: only a swipe on the touch surface shows the trailer (a click
+                        // on the up arrow arrives as a move too, and does nothing)
                         .onMoveCommand { direction in
                             if direction == .down { open(.full) }
                         }
@@ -143,9 +145,7 @@ struct TVGameDetailView: View {
         .frame(width: TV.screen.width, height: TV.screen.height, alignment: .top)
         .defaultFocus($focusedCard, game.id)
         // A swipe up on the remote's touch surface (not a click) shows the trailer full screen
-        .background(TVSwipeUpWatcher(enabled: overlay == nil) {
-            if hasTrailer { open(.trailer) }
-        })
+        .background(TVSwipeUpWatcher(enabled: overlay == nil) { open(.trailer) })
         .onChange(of: focusedCard) { _, id in
             guard let id, id != centred else { return }
             guard settled else {
@@ -159,6 +159,7 @@ struct TVGameDetailView: View {
 
     /// The card in front grows from its frame to the whole screen
     private func open(_ mode: TVGamePage.Mode) {
+        guard overlay == nil else { return }
         grown = false
         overlay = mode
         DispatchQueue.main.async {
@@ -282,7 +283,8 @@ struct TVGamePage: View {
             // The picture is laid out at the full screen and cut by the card: growing reveals the rest of it
             // (no zoom). On a card it also moves a little slower than the card (parallax)
             ZStack {
-                TVArtwork(path: current.artPath("hero") ?? current.artPath("grid"))
+                TVArtwork(path: current.artPath("hero") ?? current.artPath("grid"),
+                          remoteURL: current.isInstalled ? nil : current.steamAppId.flatMap { SteamManager.heroURL($0) })
                     .frame(width: TV.screen.width + 120, height: TV.screen.height)
                     .clipped()
                 TVPlayerLayer(player: trailer.player)
@@ -540,6 +542,13 @@ struct TVSwipeUpWatcher: UIViewRepresentable {
             super.didMoveToWindow()
             recognizer.view?.removeGestureRecognizer(recognizer)
             window?.addGestureRecognizer(recognizer)
+            // The Siri Remote's touch surface itself, through the Game Controller framework: a finger moving
+            // up across it is a swipe; a click barely moves it
+            if window != nil {
+                TVRemoteSwipe.shared.start { [weak self] in self?.swiped() }
+            } else {
+                TVRemoteSwipe.shared.stop()
+            }
         }
 
         @objc private func swiped() {
@@ -548,5 +557,76 @@ struct TVSwipeUpWatcher: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+/// Watches the Siri Remote's touch surface (its micro gamepad, with absolute positions) for a swipe up: the finger
+/// moves up a good part of the surface without a click. While it watches, the remote's earlier settings are kept
+/// and put back afterwards, so nothing else that reads the remote changes.
+final class TVRemoteSwipe {
+    static let shared = TVRemoteSwipe()
+
+    private var action: (() -> Void)?
+    private var saved: [ObjectIdentifier: (absolute: Bool, handler: GCControllerDirectionPadValueChangedHandler?)] = [:]
+    private var watched: [GCMicroGamepad] = []
+    private var startY: Float?
+    private var fired = false
+    private var observer: NSObjectProtocol?
+
+    func start(_ action: @escaping () -> Void) {
+        stop()
+        self.action = action
+        GCController.controllers().forEach(watch)
+        observer = NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil,
+                                                          queue: .main) { [weak self] note in
+            if let controller = note.object as? GCController { self?.watch(controller) }
+        }
+    }
+
+    func stop() {
+        for pad in watched {
+            if let old = saved[ObjectIdentifier(pad)] {
+                pad.reportsAbsoluteDpadValues = old.absolute
+                pad.dpad.valueChangedHandler = old.handler
+            }
+        }
+        watched = []
+        saved = [:]
+        action = nil
+        startY = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+    }
+
+    private func watch(_ controller: GCController) {
+        // Only the remote (a micro gamepad without a full gamepad)
+        guard controller.extendedGamepad == nil, let pad = controller.microGamepad,
+              !watched.contains(where: { $0 === pad }) else { return }
+        let previous = pad.dpad.valueChangedHandler
+        saved[ObjectIdentifier(pad)] = (pad.reportsAbsoluteDpadValues, previous)
+        watched.append(pad)
+        pad.reportsAbsoluteDpadValues = true
+        pad.dpad.valueChangedHandler = { [weak self] dpad, x, y in
+            previous?(dpad, x, y)
+            DispatchQueue.main.async { self?.moved(x: x, y: y, clicked: pad.buttonA.isPressed) }
+        }
+    }
+
+    private func moved(x: Float, y: Float, clicked: Bool) {
+        if x == 0 && y == 0 {
+            // The finger left the surface
+            startY = nil
+            fired = false
+            return
+        }
+        guard let start = startY else {
+            startY = y
+            return
+        }
+        if clicked { fired = true }
+        if !fired && y - start > 0.6 {
+            fired = true
+            action?()
+        }
     }
 }

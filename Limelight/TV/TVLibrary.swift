@@ -94,7 +94,8 @@ struct TVPosterCard: View {
         Button {
             model.showDetail(game, in: [game], paged: false)
         } label: {
-            TVArtwork(path: game.artPath("grid") ?? game.artPath("hero"), fallback: game.name)
+            TVArtwork(path: game.artPath("grid") ?? game.artPath("hero"), fallback: game.name,
+                      remoteURL: game.isInstalled ? nil : game.steamAppId.flatMap { SteamManager.coverURL($0) })
                 .frame(width: width, height: width * 3 / 2)
                 .clipped()
                 .overlay(alignment: .topTrailing) {

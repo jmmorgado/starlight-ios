@@ -49,10 +49,13 @@ struct TVArtwork: View {
     let path: String?
     var fallback: String = ""
     var contentMode: ContentMode = .fill
+    /// Steam's own artwork, for games that aren't on the PC (no artwork downloaded for them), as on iPhone
+    var remoteURL: URL? = nil
     @ObservedObject private var revision = ArtworkRevision.shared
+    @State private var remote: UIImage?
 
     var body: some View {
-        if let image = ArtworkCache.shared.image(path) {
+        if let image = ArtworkCache.shared.image(path) ?? remote {
             Image(uiImage: image)
                 .resizable()
                 .aspectRatio(contentMode: contentMode)
@@ -66,6 +69,16 @@ struct TVArtwork: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.white.opacity(0.85))
                         .padding(16)
+                }
+            }
+            .task(id: remoteURL) {
+                guard let url = remoteURL else { return }
+                if let cached = ImageStore.shared.cachedImage(for: url) {
+                    remote = cached
+                    return
+                }
+                remote = await withCheckedContinuation { continuation in
+                    ImageStore.shared.load(url) { continuation.resume(returning: $0) }
                 }
             }
         }
@@ -137,7 +150,8 @@ struct TVGameCard: View {
             model.showDetail(game, in: row, paged: paged)
         } label: {
             ZStack(alignment: .bottomLeading) {
-                TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"), fallback: game.name)
+                TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"), fallback: game.name,
+                          remoteURL: game.isInstalled ? nil : game.steamAppId.flatMap { SteamManager.heroURL($0) })
                     .frame(width: width, height: width * 9 / 16)
                     .clipped()
                 // The logo in the middle of the card, as on iPhone and iPad

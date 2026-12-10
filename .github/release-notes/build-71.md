@@ -38,3 +38,5 @@ Starlight's own interface on Apple TV.
 - Trailers didn't start on Apple TV (the app was never seen as active).
 - Trailers didn't start on the Home carousel.
 - Apple TV game page: opening a game from a Home row no longer slides on to the next game; the card no longer dips when you move between games; the Home no longer shows through the cards.
+- Apple TV: Steam games that aren't on your PC showed only their names in the Library, on Home and on the game page; they now show Steam's artwork, as on iPhone. Steam data also loads by itself on launch (no Refresh needed).
+- Apple TV: swiping up on the game page didn't open the trailer.
