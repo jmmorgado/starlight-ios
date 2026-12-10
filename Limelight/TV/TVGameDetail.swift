@@ -5,7 +5,8 @@
 //  The game page, as on the Apple TV app. From a Home row it opens as a card over the screen, nothing
 //  selected, the games beside it peeking at the sides (their art moves a little slower than the cards):
 //    left / right   the game beside it
-//    up             the card grows to fill the screen with its trailer (revealing the rest of the video)
+//    swipe up       the card grows to fill the screen with its trailer (revealing the rest of the video);
+//                   a hint at the top says so. Clicking up on the remote does nothing
 //    down           the card grows around its text into the full page, Play selected
 //    Back           leaves the page
 //  On the full page, Back from further down goes to the top (Play selected); Back at the top shrinks it
@@ -15,6 +16,7 @@
 
 import SwiftUI
 import AVKit
+import UIKit
 
 struct TVGameDetailView: View {
     let game: GameItem
@@ -52,6 +54,10 @@ struct TVGameDetailView: View {
     private var current: GameItem {
         let id = centred ?? game.id
         return games.first { $0.id == id } ?? game
+    }
+
+    private var hasTrailer: Bool {
+        current.steamAppId.flatMap { store.info[$0] }?.mainTrailerURL != nil
     }
 
     private var trailerAllowed: Bool {
@@ -112,7 +118,9 @@ struct TVGameDetailView: View {
                         .onMoveCommand { direction in
                             switch direction {
                             case .down: open(.full)
-                            case .up: open(.trailer)
+                            // Only a swipe on the touch surface: a click on the up arrow arrives as a move
+                            // too, and does nothing here
+                            case .up where !TVUpPress.recent && hasTrailer: open(.trailer)
                             default: break
                             }
                         }
@@ -127,9 +135,10 @@ struct TVGameDetailView: View {
         .contentMargins(.horizontal, Self.sideInset, for: .scrollContent)
         .scrollClipDisabled()
         .frame(width: TV.screen.width, height: TV.screen.height, alignment: .top)
+        .background(TVUpPressWatcher())
         .onChange(of: focusedCard) { _, id in
             guard let id, id != centred else { return }
-            withAnimation(.smooth(duration: 0.45)) { centred = id }
+            withAnimation(TV.pageAnimation) { centred = id }
         }
     }
 
@@ -189,6 +198,8 @@ struct TVGamePage: View {
     private var showsTrailer: Bool { isCurrent && trailer.playing }
     /// The text keeps its place on screen as the card grows: the card's inset is added to the padding
     private var leading: CGFloat { 70 + (grown ? TVGameDetailView.sideInset : 0) }
+    /// How much slower the art moves than the card, between neighbours
+    private static let parallax: CGFloat = 0.25
     private var bottom: CGFloat { 70 }
 
     var body: some View {
@@ -267,7 +278,7 @@ struct TVGamePage: View {
             .frame(width: size.width, height: size.height)
             .visualEffect { content, proxy in
                 content.offset(x: mode == .card ? -(proxy.frame(in: .scrollView(axis: .horizontal)).minX
-                                                     - TVGameDetailView.sideInset) * 0.12 : 0)
+                                                     - TVGameDetailView.sideInset) * Self.parallax : 0)
             }
             .clipped()
             Group {
@@ -303,6 +314,21 @@ struct TVGamePage: View {
             .offset(y: textShown ? 0 : 16)
             .padding(.leading, leading)
             .padding(.bottom, bottom)
+            if mode == .card && isCurrent && info?.mainTrailerURL != nil {
+                // As on the Apple TV app: the trailer is a swipe up away
+                VStack(spacing: 4) {
+                    Image(systemName: "chevron.compact.up")
+                        .font(.system(size: 30, weight: .semibold))
+                    Text("Swipe up to watch the trailer")
+                        .font(.system(size: 22, weight: .semibold))
+                }
+                .foregroundStyle(.white.opacity(0.85))
+                .shadow(color: .black.opacity(0.5), radius: 8)
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .padding(.top, 24)
+                .opacity(textShown ? 1 : 0)
+                .allowsHitTesting(false)
+            }
             if mode == .trailer {
                 // Takes the focus on the trailer full screen (Back shrinks it)
                 Color.clear
@@ -468,5 +494,44 @@ struct TVVideoPlayer: UIViewControllerRepresentable {
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: ()) {
         controller.player?.pause()
+    }
+}
+
+/// A click on the remote's up arrow, told apart from a swipe up on its touch surface: both arrive as a move up,
+/// but only the click is a press
+enum TVUpPress {
+    static var last = Date.distantPast
+    static var recent: Bool { Date().timeIntervalSince(last) < 0.4 }
+}
+
+/// Watches for up-arrow presses on the window while it's on screen (without taking them from anything)
+struct TVUpPressWatcher: UIViewRepresentable {
+    func makeUIView(context: Context) -> Watcher { Watcher() }
+    func updateUIView(_ uiView: Watcher, context: Context) {}
+
+    final class Watcher: UIView, UIGestureRecognizerDelegate {
+        private lazy var recognizer: UILongPressGestureRecognizer = {
+            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
+            recognizer.minimumPressDuration = 0
+            recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.upArrow.rawValue)]
+            recognizer.allowedTouchTypes = []
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delegate = self
+            return recognizer
+        }()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            recognizer.view?.removeGestureRecognizer(recognizer)
+            window?.addGestureRecognizer(recognizer)
+        }
+
+        @objc private func pressed(_ recognizer: UILongPressGestureRecognizer) {
+            if recognizer.state == .began { TVUpPress.last = Date() }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 }

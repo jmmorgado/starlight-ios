@@ -123,6 +123,9 @@ static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:kApiKeyDefaultsKey];
         _cachedKey = trimmed;
     }
+    // iCloud carries it to the user's other devices, Apple TV included (StarlightCloud)
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"StarlightSecretChanged"
+                                                        object:@"StarlightCloudSteamGridDBAPIKey"];
 }
 
 - (void)reloadApiKey {

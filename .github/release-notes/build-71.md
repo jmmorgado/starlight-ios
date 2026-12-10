@@ -2,7 +2,7 @@ Starlight's own interface on Apple TV.
 
 ## Apple TV
 
-- **The sidebar**, as in the Apple TV app: your profile, Search, Home, Library, your PCs and Settings. Collapsed, it leaves the whole screen to the games.
+- **The sidebar**, as in the Apple TV app: your profile's name, Search, Home, Library, your PCs and Settings. Collapsed, it leaves the whole screen to the games.
 - **Home**: a full-screen carousel of the games you played last, its trailer starting by itself with sound, the page dots just above the first row of cards, which shows over the picture. Then the same rows as on iPhone and iPad: Playing Now, Pinned, New on Your PC and Ready to Play.
 - **Game cards** with the Apple TV's focus effect. Press and hold for the same game menu as on iPhone and iPad.
 - **Game page**: Play, the game menu, trailers and screenshots, and what Steam says about the game.
@@ -27,6 +27,10 @@ Starlight's own interface on Apple TV.
 - **iPad**: the status bar (time, network, battery) shows on Starlight's screens in both orientations; streaming still hides it.
 - **Game page on Apple TV grows in place**: up reveals the whole trailer as the card fills the screen, down grows the card around its text into the full page; Back shrinks it back smoothly. The cards' pictures move a little slower than the cards as you move between games.
 - **Apple TV Home**: logos in the middle of the cards; going down from the carousel shows the whole first row.
+- **Steam and SteamGridDB keys reach the Apple TV through iCloud**: set them up once on iPhone or iPad and the Apple TV gets them, with your full Steam collection in the Library. Removing a key removes it everywhere.
+- **Apple TV profiles**: Starlight runs as the current Apple TV user, each with their own PCs, settings and iCloud (switch users in Control Center by holding the TV button). The sidebar shows the profile's name at the top.
+- **Smoother Apple TV transitions**: moving between games on the game page and from the carousel down to the rows is slower and the same everywhere, and the pictures' parallax is stronger.
+- **Trailer on Apple TV with a swipe**: swipe up on the remote's touch surface to watch the trailer full screen; a hint at the top of the card says so. Clicking up does nothing.
 
 ### Fixed
 - iCloud showed "Sign in to iCloud" on Apple TV while signed in, so nothing synced to it.

@@ -36,7 +36,7 @@ struct TVHomeView: View {
                                        active: model.screenActive && model.detail == nil && model.tab == .home
                                            && app.active,
                                        onFocusInside: { inside in
-                                           withAnimation(.smooth(duration: 0.45)) {
+                                           withAnimation(TV.pageAnimation) {
                                                inRows = !inside
                                                // Into the rows: the carousel moves up so the whole first row
                                                // shows below it, as on the Apple TV app; back up: the top

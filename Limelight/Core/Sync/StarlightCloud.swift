@@ -12,8 +12,9 @@ import UIKit
 
 /// Keeps a few of Starlight's library choices in iCloud's key-value store, the same on every device signed in to
 /// the same Apple ID: pinned games, hidden games, when each game was last played, the Steam account (ID), and the
-/// artwork picked in Edit Artwork (SteamGridDB matches and images). The Steam and SteamGridDB keys sync through the
-/// iCloud Keychain instead (see SyncedKeychain).
+/// artwork picked in Edit Artwork (SteamGridDB matches and images). The Steam and SteamGridDB keys are in the
+/// Keychain on each device and are mirrored here too, because Apple TV doesn't take part in the iCloud Keychain:
+/// that's how a key entered on the iPhone reaches the Apple TV (and the other way round).
 ///
 /// Not synced, on purpose: PCs and pairing (each device is its own client on the PC, with its own access) and the
 /// stream, controller and audio settings (each device has its own).
@@ -40,6 +41,13 @@ import UIKit
     static let matchKey = "StarlightSteamGridDBMatchOverrides"
     static let artKey = "StarlightSteamGridDBArtOverrides"
     private static let syncedKeys = [pinnedKey, hiddenKey, lastPlayedKey, steamIDKey, matchKey, artKey]
+    /// The API keys, kept in the Keychain here and as text in iCloud ("" in iCloud = removed on another device)
+    enum Secret: String, CaseIterable {
+        case steam = "StarlightCloudSteamWebAPIKey"
+        case steamGridDB = "StarlightCloudSteamGridDBAPIKey"
+    }
+    /// Posted (object: the Secret's raw value) when a key is saved or removed on this device
+    static let secretChangedNotification = Notification.Name("StarlightSecretChanged")
     /// When each value last changed on this device (seconds since 1970)
     private static let stampsKey = "StarlightCloudStamps"
     /// In iCloud: when Reset Starlight erased iCloud too. Anything changed before it is dropped on every device
@@ -67,12 +75,15 @@ import UIKit
         refreshStatus()
         NotificationCenter.default.addObserver(self, selector: #selector(identityChanged),
                                                name: .NSUbiquityIdentityDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(secretChanged(_:)),
+                                               name: Self.secretChangedNotification, object: nil)
         guard status == .on else { return }
         NotificationCenter.default.addObserver(self, selector: #selector(cloudChanged(_:)),
                                                name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store)
         NotificationCenter.default.addObserver(self, selector: #selector(localChanged),
                                                name: UserDefaults.didChangeNotification, object: defaults)
         merge(keys: Self.syncedKeys, initial: true)
+        mergeSecrets(Secret.allCases)
         store.synchronize()
     }
 
@@ -201,9 +212,12 @@ import UIKit
             DispatchQueue.main.async {
                 SteamGridDBManager.shared().reloadApiKey()
                 self.merge(keys: Self.syncedKeys, initial: false)
+                self.mergeSecrets(Secret.allCases)
             }
             return
         }
+        let secrets = Secret.allCases.filter { keys.contains($0.rawValue) || keys.contains($0.rawValue + ".stamp") }
+        if !secrets.isEmpty { DispatchQueue.main.async { self.mergeSecrets(secrets) } }
         let ours = Set(keys.map { $0.hasSuffix(".stamp") ? String($0.dropLast(6)) : $0 }).intersection(Self.syncedKeys)
         guard !ours.isEmpty else { return }
         DispatchQueue.main.async { self.merge(keys: Array(ours), initial: false) }
@@ -227,6 +241,94 @@ import UIKit
         }
     }
 
+    // MARK: Keys
+
+    private func localSecret(_ secret: Secret) -> String? {
+        let key: String?
+        switch secret {
+        case .steam: key = SteamKeychain.load()
+        case .steamGridDB: key = SteamGridDBManager.shared().apiKey
+        }
+        return (key?.isEmpty ?? true) ? nil : key
+    }
+
+    /// Writes a key that came from iCloud (nil: removed on another device), without sending it back
+    private func setLocalSecret(_ secret: Secret, _ value: String?) {
+        applying = true
+        switch secret {
+        case .steam:
+            if let value = value { SteamKeychain.save(value) } else { SteamKeychain.delete() }
+        case .steamGridDB:
+            SteamGridDBManager.shared().apiKey = value
+        }
+        applying = false
+    }
+
+    /// The user saved or removed a key here: it's the newest, so it goes to iCloud
+    @objc private func secretChanged(_ note: Notification) {
+        guard !applying, let raw = note.object as? String, let secret = Secret(rawValue: raw) else { return }
+        let now = Date().timeIntervalSince1970
+        setLocalStamp(secret.rawValue, now)
+        guard status == .on else { return }
+        store.set(localSecret(secret) ?? "", forKey: secret.rawValue)
+        store.set(now, forKey: secret.rawValue + ".stamp")
+    }
+
+    /// Brings this device and iCloud to the same keys: the newer change wins; a device that never had a key takes
+    /// iCloud's, and a key saved before this sync existed goes to iCloud when iCloud has none
+    private func mergeSecrets(_ secrets: [Secret]) {
+        guard status == .on else { return }
+        let reset = resetAt
+        var arrived: [Secret] = []
+        for secret in secrets {
+            let key = secret.rawValue
+            var local = localSecret(secret)
+            var cloud = store.string(forKey: key)
+            let mine = localStamp(key)
+            let theirs = cloudStamp(key)
+            if reset > 0 {
+                if cloud != nil && theirs <= reset {
+                    store.removeObject(forKey: key)
+                    store.removeObject(forKey: key + ".stamp")
+                    cloud = nil
+                }
+                if local != nil && mine <= reset {
+                    setLocalSecret(secret, nil)
+                    setLocalStamp(key, 0)
+                    local = nil
+                    arrived.append(secret)
+                }
+            }
+            guard let cloudValue = cloud else {
+                if let local = local {
+                    store.set(local, forKey: key)
+                    store.set(mine, forKey: key + ".stamp")
+                }
+                continue
+            }
+            if theirs > mine || (local == nil && mine == 0) {
+                let value = cloudValue.isEmpty ? nil : cloudValue
+                if value != local {
+                    setLocalSecret(secret, value)
+                    arrived.append(secret)
+                }
+                setLocalStamp(key, theirs)
+            } else if mine > theirs {
+                store.set(local ?? "", forKey: key)
+                store.set(mine, forKey: key + ".stamp")
+            }
+        }
+        for secret in Set(arrived) {
+            switch secret {
+            case .steam:
+                Task { @MainActor in SteamManager.shared.reloadAccountFromDefaults() }
+            case .steamGridDB:
+                // The Home picks up the key and downloads the artwork
+                NotificationCenter.default.post(name: Notification.Name("StarlightArtworkKeySynced"), object: nil)
+            }
+        }
+    }
+
     // MARK: Reset
 
     /// Reset Starlight › This Device and iCloud: erases the Steam key from the iCloud Keychain and the library
@@ -236,7 +338,7 @@ import UIKit
         SteamKeychain.delete()
         guard status == .on else { return }
         store.set(Date().timeIntervalSince1970, forKey: Self.resetKey)
-        for key in Self.syncedKeys {
+        for key in Self.syncedKeys + Secret.allCases.map(\.rawValue) {
             store.removeObject(forKey: key)
             store.removeObject(forKey: key + ".stamp")
         }

@@ -2,8 +2,8 @@
 //  TVRootView.swift
 //  Starlight (Apple TV)
 //
-//  The whole app hangs off the system sidebar, as in the Apple TV app: the profile, Search, Home, Library,
-//  your PCs and Settings. Collapsed, it leaves only "‹ Home" (or wherever you are) at the top left and the
+//  The whole app hangs off the system sidebar, as in the Apple TV app: the profile's name at the top (not
+//  selectable), Search, Home, Library, your PCs and Settings. Collapsed, it leaves only "‹ Home" (or wherever you are) at the top left and the
 //  screen to the content.
 //
 
@@ -12,6 +12,7 @@ import UIKit
 
 struct TVRootView: View {
     @ObservedObject var model: TVModel
+    @ObservedObject private var steam = SteamManager.shared
     /// A PC chosen in the sidebar: its options open over the screen
     @State private var hostMenu: HostItem?
 
@@ -19,12 +20,6 @@ struct TVRootView: View {
 
     var body: some View {
         TabView(selection: $model.tab) {
-            Tab(value: TVTab.profile) {
-                TVProfileView(model: model)
-            } label: {
-                Label(profileName, systemImage: "person.crop.circle.fill")
-            }
-
             Tab("Search", systemImage: "magnifyingglass", value: TVTab.search, role: .search) {
                 TVSearchView(model: model)
             }
@@ -58,6 +53,14 @@ struct TVRootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .tabViewSidebarHeader {
+            // Who's using it: Starlight runs as the current Apple TV user (switch users in Control Center, by
+            // holding the TV button), and each user's Steam account comes from their own iCloud
+            Label(profileName, systemImage: "person.crop.circle.fill")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
         .tint(TV.accent)
         .onChange(of: model.tab) { previous, tab in
             switch tab {
@@ -81,9 +84,9 @@ struct TVRootView: View {
         }
     }
 
-    /// The profile: the Steam account, which follows this Apple ID through iCloud
+    /// The profile: the Steam account of the current Apple TV user, from their iCloud
     private var profileName: String {
-        SteamManager.shared.cache?.personaName ?? "Profile"
+        steam.cache?.personaName ?? "Starlight"
     }
 
     private func hostSymbol(_ host: HostItem) -> String {
@@ -140,43 +143,6 @@ struct TVPairingSheet: View {
             }
         }
         .padding(80)
-    }
-}
-
-/// The profile: the Steam account this Apple ID uses, and what follows it between devices
-struct TVProfileView: View {
-    @ObservedObject var model: TVModel
-    @ObservedObject private var steam = SteamManager.shared
-    @ObservedObject private var cloud = StarlightCloud.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 40) {
-            HStack(spacing: 32) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 120))
-                    .foregroundStyle(TV.accent)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(steam.cache?.personaName ?? "No Steam Account")
-                        .font(.title2.weight(.bold))
-                    Text(steam.isConfigured ? "Steam" : "Add your Steam account on your iPhone or iPad: it comes here through iCloud.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            VStack(alignment: .leading, spacing: 14) {
-                Label("iCloud Sync: \(cloud.statusText)", systemImage: "icloud")
-                    .font(.headline)
-                Text("Your Steam account, pinned and hidden games, recently played and artwork choices follow your Apple ID. PCs, pairing and stream settings stay on this Apple TV.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: 1200, alignment: .leading)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, TV.margin)
-        .padding(.top, 120)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .focusable()
     }
 }
 

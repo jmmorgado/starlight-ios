@@ -9,8 +9,8 @@ import Foundation
 import Combine
 import Security
 
-/// Stores the Steam Web API key in the Keychain (never in UserDefaults or the repo). It syncs through the iCloud
-/// Keychain to the user's other devices when that's available (SyncedKeychain).
+/// Stores the Steam Web API key in the Keychain (never in UserDefaults or the repo). It reaches the user's other
+/// devices, Apple TV included, through StarlightCloud.
 enum SteamKeychain {
     private static let service = "Starlight.Steam"
     private static let account = "WebAPIKey"
@@ -26,10 +26,17 @@ enum SteamKeychain {
 
     static func save(_ key: String) {
         SyncedKeychain.save(Data(key.utf8), service: service, account: account)
+        changed()
     }
 
     static func delete() {
         SyncedKeychain.delete(service: service, account: account)
+        changed()
+    }
+
+    private static func changed() {
+        NotificationCenter.default.post(name: StarlightCloud.secretChangedNotification,
+                                        object: StarlightCloud.Secret.steam.rawValue)
     }
 }
 

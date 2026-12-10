@@ -660,7 +660,7 @@ struct OnboardingView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "info.circle")
                     .foregroundStyle(.white.opacity(0.75))
-                Text("Your profile's Game details must be public for playtime and achievements. The key stays in this device's Keychain.")
+                Text("Your profile's Game details must be public for playtime and achievements. The key is kept in the Keychain and reaches your other devices, Apple TV included, through iCloud.")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)

@@ -1906,6 +1906,11 @@ static const NSUInteger kMaxQuickActions = 4;
                                              selector: @selector(handleArtworkUpdated:)
                                                  name: SteamGridDBArtworkUpdatedNotification
                                                object: nil];
+
+    [[NSNotificationCenter defaultCenter] addObserver: self
+                                             selector: @selector(handleArtworkKeySynced)
+                                                 name: @"StarlightArtworkKeySynced"
+                                               object: nil];
     
     // Keep the home screen's PC/game state fresh (online status, running game)
     [_homeRefreshTimer invalidate];
@@ -2101,6 +2106,18 @@ static const NSUInteger kMaxQuickActions = 4;
         }
     }
     [sgdb fetchArtworkForAppNames:names steamAppIds:appIds force:force completion:completion];
+}
+
+// The SteamGridDB key arrived from (or was removed on) another device through iCloud
+- (void)handleArtworkKeySynced {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([[SteamGridDBManager sharedManager] isConfigured]) {
+            [self homeArtworkCommand:@"save" key:nil];
+        }
+        else {
+            [self homeArtworkCommand:@"remove" key:nil];
+        }
+    });
 }
 
 - (void)handleArtworkUpdated:(NSNotification*)notification {

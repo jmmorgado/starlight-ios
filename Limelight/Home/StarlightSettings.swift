@@ -460,7 +460,7 @@ struct ArtworkSettingsView: View {
                 } footer: {
                     Text(model.artworkConfigured
                          ? "Key saved (…\(model.artworkKeySuffix)). New games get artwork automatically."
-                         : "Steam games use Steam's own artwork without a key. A steamgriddb.com key fills in what Steam doesn't have, covers games that aren't on Steam and enables Edit Artwork. Sign in there, open Preferences → API, generate a key and paste it here. It's stored only in this device's Keychain.")
+                         : "Steam games use Steam's own artwork without a key. A steamgriddb.com key fills in what Steam doesn't have, covers games that aren't on Steam and enables Edit Artwork. Sign in there, open Preferences → API, generate a key and paste it here. It's kept in the Keychain and reaches your other devices, Apple TV included, through iCloud.")
                 }
 
                 Section {

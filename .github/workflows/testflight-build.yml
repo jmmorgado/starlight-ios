@@ -169,6 +169,8 @@ jobs:
           DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
           PROFILE_TYPE: ${{ inputs.platform == 'tvos' && 'TVOS_APP_STORE' || 'IOS_APP_STORE' }}
+          # Apple TV: Starlight runs as the current Apple TV user (each person's own PCs, settings and iCloud)
+          CAPABILITIES: ${{ inputs.platform == 'tvos' && 'USER_MANAGEMENT' || '' }}
         run: |
           SIGN_DIR="$RUNNER_TEMP/signing"
           mkdir -p "$SIGN_DIR"
@@ -253,6 +255,17 @@ jobs:
           </dict>
           </plist>
           ENT
+          # Apple TV: run as the current user, when the profile carries it (USER_MANAGEMENT on the App ID)
+          if [ "${{ inputs.platform }}" = "tvos" ]; then
+            security cms -D -i "$SIGN_DIR/profile.mobileprovision" > "$SIGN_DIR/profile.plist"
+            if /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.user-management" "$SIGN_DIR/profile.plist" >/dev/null 2>&1; then
+              /usr/libexec/PlistBuddy -c "Add :com.apple.developer.user-management array" \
+                -c "Add :com.apple.developer.user-management:0 string runs-as-current-user" "$SIGN_DIR/entitlements.plist"
+              echo "Runs as the current Apple TV user"
+            else
+              echo "::warning::The profile has no user-management entitlement: the app won't run as the current user"
+            fi
+          fi
           plutil -lint "$SIGN_DIR/entitlements.plist"
 
           # Frameworks first, then the app

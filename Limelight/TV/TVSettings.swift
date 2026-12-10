@@ -414,7 +414,7 @@ private struct TVSteamSettings: View {
                 }
             }
         }
-        .confirmationDialog("Disconnect Steam? The API key and the downloaded data are removed from this Apple TV.",
+        .confirmationDialog("Disconnect Steam? The API key is removed from all your devices and the downloaded data from this Apple TV.",
                             isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { steam.remove() }
             Button("Cancel", role: .cancel) {}
@@ -485,7 +485,7 @@ private struct TVArtworkSettings: View {
                 }
             }
         }
-        .confirmationDialog("Remove the SteamGridDB key from this Apple TV?", isPresented: $confirmRemove,
+        .confirmationDialog("Remove the SteamGridDB key from all your devices?", isPresented: $confirmRemove,
                             titleVisibility: .visible) {
             Button("Remove", role: .destructive) { library.onArtworkCommand?("remove", "") }
             Button("Cancel", role: .cancel) {}

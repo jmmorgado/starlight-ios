@@ -72,7 +72,7 @@ struct TVPairing: Equatable {
 
 /// Where the Apple TV app is: the sidebar's destination, the game page on top, pairing
 enum TVTab: Hashable {
-    case profile, search, home, library, settings, addPC
+    case search, home, library, settings, addPC
     case pc(String)
 }
 

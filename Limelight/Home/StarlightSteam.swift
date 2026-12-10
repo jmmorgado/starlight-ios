@@ -86,7 +86,7 @@ struct SteamSettingsView: View {
             } header: {
                 Text("Steam account")
             } footer: {
-                Text("Get a key at steamcommunity.com/dev/apikey (sign in; any domain name works). For your SteamID, paste your profile URL or the name in it. Your profile's \u{201C}Game details\u{201D} must be Public for playtime and achievements. The key is stored only in this device's Keychain.")
+                Text("Get a key at steamcommunity.com/dev/apikey (sign in; any domain name works). For your SteamID, paste your profile URL or the name in it. Your profile's \u{201C}Game details\u{201D} must be Public for playtime and achievements. The key is kept in the Keychain and reaches your other devices, Apple TV included, through iCloud.")
             }
 
             if let error = steam.errorMessage {
@@ -133,7 +133,7 @@ struct SteamSettingsView: View {
         .onChange(of: focus.focusedID) { _, id in
             if id != "steam-remove" { removeArmed = false }
         }
-        .confirmationDialog("Disconnect Steam? The API key and the downloaded data are removed from this iPhone.",
+        .confirmationDialog("Disconnect Steam? The API key is removed from all your devices and the downloaded data from this one.",
                             isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { steam.remove() }
         }

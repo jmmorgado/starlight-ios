@@ -11,7 +11,7 @@ no SwiftUI views, no UIKit screens, nothing that only exists on one platform wit
 | `Artwork/` | `ImageStore` (memory and disk cache), artwork files, on-demand artwork for Steam games not on the PC |
 | `Stream/` | `StreamOptions` (what this device can choose), `StreamSettings` (the stream and controller settings as one value, read and written the same way by Settings and the stream menu), server extras and controller features; `StreamMenu` (the stream menu's items and when each shows); `StreamRules` (the same rules for Moonlight's Objective-C settings, used on Apple TV) |
 | `Settings/` | `StreamSettings.json`: the stream and controller settings for every device (options, names, values, sections, order, which reconnect, which need a touch screen); `SettingsSchema` reads it. Settings and the stream menu on iPhone, iPad and Apple TV are drawn from it, and `tools/gen_tv_settings.py` builds the Apple TV's Settings app page from it (CI checks they match). Change an option there, then run the script. |
-| `Sync/` | iCloud: what follows the Apple ID between devices (`StarlightCloud`, `SyncedKeychain`) |
+| `Sync/` | iCloud: what follows the Apple ID between devices, Apple TV included, the Steam and SteamGridDB keys too (`StarlightCloud`, `SyncedKeychain`) |
 
 ## How the layers fit
 

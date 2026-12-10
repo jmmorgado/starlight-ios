@@ -16,6 +16,9 @@ enum TV {
     static let warn = Color.orange
     /// Left margin of the screens (the collapsed sidebar sits above it)
     static let margin: CGFloat = 80
+    /// Moving between big things (the games beside each other on the game page, the carousel and the rows on
+    /// the Home): slow and soft, as on the Apple TV app, and the same everywhere
+    static let pageAnimation = Animation.smooth(duration: 0.8)
     /// The screen in points (1920 × 1080 on every Apple TV). Full-screen art gets this size exactly: an image
     /// filling a flexible frame grows past the screen and pushes the text and buttons off its left edge.
     static var screen: CGSize { UIScreen.main.bounds.size }

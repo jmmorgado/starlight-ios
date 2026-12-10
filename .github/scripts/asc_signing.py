@@ -54,6 +54,23 @@ def call(auth, method, path, body=None):
         sys.exit(f"App Store Connect API {method} {path.split('?')[0]} failed: {error.code} {detail}")
 
 
+def ensure_capabilities(auth, bundle_resource_id):
+    """Turns on the App ID capabilities listed in CAPABILITIES (comma separated), so the new profile carries them"""
+    wanted = [c.strip() for c in os.environ.get("CAPABILITIES", "").split(",") if c.strip()]
+    if not wanted:
+        return
+    current = call(auth, "GET", f"/bundleIds/{bundle_resource_id}/bundleIdCapabilities")["data"]
+    have = {c["attributes"]["capabilityType"] for c in current}
+    for capability in wanted:
+        if capability in have:
+            continue
+        call(auth, "POST", "/bundleIdCapabilities", {"data": {
+            "type": "bundleIdCapabilities",
+            "attributes": {"capabilityType": capability},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_resource_id}}}}})
+        print(f"Turned on {capability} for the App ID")
+
+
 def create(bundle_id, key_id, issuer_id, key_path, out_dir, name):
     auth = token(key_id, issuer_id, key_path)
     os.makedirs(out_dir, exist_ok=True)
@@ -82,6 +99,7 @@ def create(bundle_id, key_id, issuer_id, key_path, out_dir, name):
     if not bundles:
         sys.exit(f"Bundle ID {bundle_id} isn't registered in this team")
 
+    ensure_capabilities(auth, bundles[0]["id"])
     profile = call(auth, "POST", "/profiles", {"data": {
         "type": "profiles",
         "attributes": {"name": name, "profileType": os.environ.get("PROFILE_TYPE", "IOS_APP_STORE")},
@@ -102,6 +120,7 @@ def make_profile(auth, bundle_id, certificate_id, out_dir, name, ids):
                if b["attributes"]["identifier"] == bundle_id]
     if not bundles:
         sys.exit(f"Bundle ID {bundle_id} isn't registered in this team")
+    ensure_capabilities(auth, bundles[0]["id"])
     profile = call(auth, "POST", "/profiles", {"data": {
         "type": "profiles",
         "attributes": {"name": name, "profileType": os.environ.get("PROFILE_TYPE", "IOS_APP_STORE")},
