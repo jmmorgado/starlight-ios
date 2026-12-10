@@ -365,7 +365,6 @@ private struct TVStreamSettingsPanel: View {
                 }
             }
             .listStyle(.grouped)
-            .scrollContentBackground(.hidden)
             if model.needsReconnect(page) {
                 Button {
                     model.applyAndReconnect()
