@@ -31,6 +31,8 @@ struct TVLibraryView: View {
                     } label: {
                         Label("Show: \(filter.rawValue)", systemImage: "line.3.horizontal.decrease")
                     }
+                    .menuStyle(.button)
+                    .tvButton()
                     Menu {
                         Picker("Sort By", selection: $sort) {
                             ForEach(GameCollection.Sort.allCases) { Text($0.rawValue).tag($0) }
@@ -38,12 +40,13 @@ struct TVLibraryView: View {
                     } label: {
                         Label("Sort: \(sort.rawValue)", systemImage: "arrow.up.arrow.down")
                     }
+                    .menuStyle(.button)
+                    .tvButton()
                     Spacer()
                     Text("\(games.count) games")
                         .font(TV.metaFont)
                         .foregroundStyle(.secondary)
                 }
-                .tint(nil)
                 .focusSection()
                 TVGameGrid(games: games, model: model)
             }

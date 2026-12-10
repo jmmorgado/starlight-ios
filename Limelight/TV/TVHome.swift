@@ -38,7 +38,13 @@ struct TVHomeView: View {
                                        onFocusInside: { inside in
                                            withAnimation(.smooth(duration: 0.45)) {
                                                inRows = !inside
-                                               if inside { proxy.scrollTo(Self.top, anchor: .top) }
+                                               // Into the rows: the carousel moves up so the whole first row
+                                               // shows below it, as on the Apple TV app; back up: the top
+                                               if inside {
+                                                   proxy.scrollTo(Self.top, anchor: .top)
+                                               } else {
+                                                   proxy.scrollTo(Self.firstRow, anchor: UnitPoint(x: 0, y: 0.4))
+                                               }
                                            }
                                        })
                                 .id(Self.top)
@@ -46,6 +52,7 @@ struct TVHomeView: View {
                                 // rows, the picture ends above them
                                 .padding(.bottom, inRows ? -24 : -330)
                             rows
+                                .id(Self.firstRow)
                         }
                         .frame(width: TV.screen.width, alignment: .leading)
                         .padding(.bottom, 80)
@@ -58,6 +65,7 @@ struct TVHomeView: View {
     }
 
     private static let top = "carousel"
+    private static let firstRow = "rows"
 
     @ViewBuilder private var rows: some View {
         if !library.playingGames.isEmpty {

@@ -137,11 +137,13 @@ struct TVGameCard: View {
                 TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"), fallback: game.name)
                     .frame(width: width, height: width * 9 / 16)
                     .clipped()
+                // The logo in the middle of the card, as on iPhone and iPad
                 if let logo = game.artPath("logo"), ArtworkCache.shared.image(logo) != nil {
-                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                    Color.black.opacity(0.15)
                     TVArtwork(path: logo, contentMode: .fit)
-                        .frame(maxWidth: width * 0.55, maxHeight: width * 0.16, alignment: .bottomLeading)
-                        .padding(18)
+                        .frame(maxWidth: width * 0.6, maxHeight: width * 0.28)
+                        .shadow(color: .black.opacity(0.5), radius: 12)
+                        .frame(width: width, height: width * 9 / 16)
                 }
                 if game.running {
                     Text(game.playTitle == "Join" ? "Playing" : "Running")

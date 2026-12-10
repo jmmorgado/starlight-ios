@@ -25,6 +25,8 @@ Starlight's own interface on Apple TV.
 - **Settings on Apple TV** look like the Apple TV's Settings app and have the same options as on iPhone and iPad, Stream Settings and Controls included (each device keeps its own values), plus Steam and SteamGridDB set-up for an Apple TV on its own.
 - **Carousel**: the current dot fills as the trailer plays, on iPhone, iPad and Apple TV. On iPad, the logo and text stay over the trailer and Play is as wide as its title, like the Apple TV app on iPad.
 - **iPad**: the status bar (time, network, battery) shows on Starlight's screens in both orientations; streaming still hides it.
+- **Game page on Apple TV grows in place**: up reveals the whole trailer as the card fills the screen, down grows the card around its text into the full page; Back shrinks it back smoothly. The cards' pictures move a little slower than the cards as you move between games.
+- **Apple TV Home**: logos in the middle of the cards; going down from the carousel shows the whole first row.
 
 ### Fixed
 - iCloud showed "Sign in to iCloud" on Apple TV while signed in, so nothing synced to it.

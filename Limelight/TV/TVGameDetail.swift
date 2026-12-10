@@ -3,14 +3,14 @@
 //  Starlight (Apple TV)
 //
 //  The game page, as on the Apple TV app. From a Home row it opens as a card over the screen, nothing
-//  selected, the games beside it peeking at the sides:
+//  selected, the games beside it peeking at the sides (their art moves a little slower than the cards):
 //    left / right   the game beside it
-//    up             its trailer full screen, in the system player
-//    down           the full page, Play selected (the card grows to fill the screen)
+//    up             the card grows to fill the screen with its trailer (revealing the rest of the video)
+//    down           the card grows around its text into the full page, Play selected
 //    Back           leaves the page
-//  On the full page, Back from further down goes to the top (Play selected); Back at the top goes back to
-//  the card. From the Library or Search it opens straight as the full page, on its own; Back at the top
-//  leaves. Its trailer starts by itself, with sound.
+//  On the full page, Back from further down goes to the top (Play selected); Back at the top shrinks it
+//  back to the card. From the Library or Search it opens straight as the full page, on its own.
+//  The trailer starts by itself, with sound, and keeps playing through all of this.
 //
 
 import SwiftUI
@@ -24,16 +24,22 @@ struct TVGameDetailView: View {
     @StateObject private var trailer = TVTrailerPlayer()
     /// The card in the middle
     @State private var centred: String?
-    /// The full page is showing (always, when opened from the Library)
-    @State private var expanded = false
-    /// The trailer full screen
-    @State private var trailerFull = false
+    /// The card grown over the screen: the full page or the trailer (nil: the cards)
+    @State private var overlay: TVGamePage.Mode?
+    /// The grown card has reached the full screen (animated from the card's frame and back)
+    @State private var grown = false
     @FocusState private var focusedCard: String?
 
-    private static let sideInset: CGFloat = 110
+    static let sideInset: CGFloat = 110
+    static let topInset: CGFloat = 50
     private static let spacing: CGFloat = 36
     /// Seconds on the art before the trailer starts (as on the Apple TV app)
     private static let trailerDelay: UInt64 = 3
+    private static let grow = Animation.smooth(duration: 0.5)
+
+    static var cardSize: CGSize {
+        CGSize(width: TV.screen.width - sideInset * 2, height: TV.screen.height - topInset)
+    }
 
     private var paged: Bool { model.detailPaged }
 
@@ -49,41 +55,34 @@ struct TVGameDetailView: View {
     }
 
     private var trailerAllowed: Bool {
-        // Not tied to the full-screen trailer: opening it mustn't restart (or stop) the trailer
         model.screenActive && app.active && TrailerAutoplay.allowed
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             if paged {
                 cards
-                    .opacity(expanded ? 0 : 1)
-                    .allowsHitTesting(!expanded)
+                    .opacity(overlay == nil ? 1 : 0)
             }
-            if expanded || !paged {
-                TVGamePage(game: current, model: model, trailer: trailer, full: true,
-                           onBackAtTop: {
-                               if paged {
-                                   expanded = false
-                                   focusedCard = current.id
-                               } else {
-                                   model.detail = nil
-                               }
-                           })
-                    .frame(width: TV.screen.width, height: TV.screen.height)
-                    .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity),
-                                            removal: .scale(scale: 0.92).combined(with: .opacity)))
+            if let mode = overlay ?? (paged ? nil : .full) {
+                let full = grown || !paged
+                TVGamePage(game: current, model: model, trailer: trailer, mode: mode,
+                           size: full ? TV.screen : Self.cardSize, grown: full, animateText: !paged,
+                           onBack: back)
+                    .frame(width: full ? TV.screen.width : Self.cardSize.width,
+                           height: full ? TV.screen.height : Self.cardSize.height)
+                    .clipShape(RoundedRectangle(cornerRadius: full ? 0 : 40, style: .continuous))
+                    .offset(x: full ? 0 : Self.sideInset, y: full ? 0 : Self.topInset)
             }
         }
-        .frame(width: TV.screen.width, height: TV.screen.height)
-        .background(Color.black.opacity(paged && !expanded ? 0.92 : 1))
+        .frame(width: TV.screen.width, height: TV.screen.height, alignment: .topLeading)
+        .background(Color.black.opacity(overlay == nil && paged ? 0.92 : 1))
         .ignoresSafeArea()
-        .animation(.smooth(duration: 0.5), value: expanded)
         .onAppear {
             centred = game.id
             if paged { focusedCard = game.id }
         }
-        // The trailer of the game in front, a few seconds after it settles; stopped by anything else
+        // The trailer of the game in front, a few seconds after it settles
         .task(id: "\(current.id)|\(trailerAllowed)") {
             trailer.stop()
             guard trailerAllowed else { return }
@@ -93,10 +92,6 @@ struct TVGameDetailView: View {
                   let url = current.steamAppId.flatMap({ store.info[$0] })?.mainTrailerURL else { return }
             trailer.play(url) { trailer.stop() }
         }
-        .fullScreenCover(isPresented: $trailerFull) {
-            TVPlayerController(player: trailer.player)
-                .ignoresSafeArea()
-        }
         .onDisappear { trailer.stop() }
     }
 
@@ -104,20 +99,20 @@ struct TVGameDetailView: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: Self.spacing) {
                 ForEach(games) { item in
-                    TVGamePage(game: item, model: model, trailer: trailer, full: false,
-                               isCurrent: item.id == current.id)
-                        .frame(width: TV.screen.width - Self.sideInset * 2, height: TV.screen.height - 50)
+                    TVGamePage(game: item, model: model, trailer: trailer, mode: .card, size: Self.cardSize,
+                               grown: false, isCurrent: item.id == current.id && overlay == nil,
+                               animateText: true)
+                        .frame(width: Self.cardSize.width, height: Self.cardSize.height)
                         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
                         .opacity(item.id == current.id ? 1 : 0.5)
-                        // The card itself takes the focus (nothing in it is selected): left and right move
-                        // between cards, up and down open the trailer and the full page
-                        .focusable(!expanded)
+                        // The card itself takes the focus (nothing in it is selected)
+                        .focusable(overlay == nil)
                         .focusEffectDisabled()
                         .focused($focusedCard, equals: item.id)
                         .onMoveCommand { direction in
                             switch direction {
-                            case .down: expanded = true
-                            case .up: openTrailer()
+                            case .down: open(.full)
+                            case .up: open(.trailer)
                             default: break
                             }
                         }
@@ -125,7 +120,7 @@ struct TVGameDetailView: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.top, 50)
+            .padding(.top, Self.topInset)
         }
         .scrollPosition(id: $centred, anchor: .center)
         .scrollTargetBehavior(.viewAligned)
@@ -138,89 +133,94 @@ struct TVGameDetailView: View {
         }
     }
 
-    /// Up on a card: its trailer full screen, from where it is (or from the start, if it hadn't started)
-    private func openTrailer() {
-        if trailer.player.currentItem == nil {
-            guard let url = current.steamAppId.flatMap({ store.info[$0] })?.mainTrailerURL else { return }
-            trailer.play(url) { trailerFull = false }
+    /// The card in front grows from its frame to the whole screen
+    private func open(_ mode: TVGamePage.Mode) {
+        grown = false
+        overlay = mode
+        DispatchQueue.main.async {
+            withAnimation(Self.grow) { grown = true }
         }
-        trailerFull = true
+    }
+
+    /// Back at the top of the full page, or on the trailer: shrink back to the card (or leave, from the Library)
+    private func back() {
+        guard paged else {
+            model.detail = nil
+            return
+        }
+        withAnimation(Self.grow) { grown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            overlay = nil
+            focusedCard = current.id
+        }
     }
 }
 
-/// The background trailer in the system player, full screen (Back returns to the card; it keeps playing there)
-struct TVPlayerController: UIViewControllerRepresentable {
-    let player: AVPlayer
-
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController()
-        controller.player = player
-        player.play()
-        return controller
-    }
-
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
-}
-
-/// One game: its art (and trailer) behind the logo, a line about it, Play and the game menu. As a card nothing
-/// in it can be selected (the card is); as the full page Play is selected and the trailers, screenshots and
-/// details follow further down.
+/// One game: its art (and trailer) behind the logo, a line about it, Play and the game menu. The same view is the
+/// card, the full page (trailers, screenshots and details further down) and the trailer full screen, so growing
+/// from one to the other keeps the text and the video where they are.
 struct TVGamePage: View {
+    enum Mode: Equatable { case card, full, trailer }
+
     let game: GameItem
     @ObservedObject var model: TVModel
     @ObservedObject var trailer: TVTrailerPlayer
-    /// The full page (true) or a card (false)
-    let full: Bool
+    let mode: Mode
+    /// The size the page is drawn at (animated while growing)
+    let size: CGSize
+    /// At the full screen (a grown card, or the Library's page)
+    let grown: Bool
     var isCurrent = true
-    /// Back with Play (or the menu) selected, at the top of the full page
-    var onBackAtTop: () -> Void = {}
+    /// Fade the text in after the picture (not when a card grows: it's already there)
+    var animateText = true
+    /// Back at the top of the full page, or on the trailer
+    var onBack: () -> Void = {}
 
     @ObservedObject private var store = SteamStore.shared
     @State private var openTrailer: SteamMovie?
     @State private var screenshot: SteamScreenshot?
-    /// The text comes in after the picture, as on the Apple TV app
     @State private var textShown = false
     @FocusState private var focus: Field?
 
-    private enum Field: Hashable { case play, menu, about, item(String) }
+    private enum Field: Hashable { case play, menu, about, video, item(String) }
 
     private var current: GameItem { game }
     private var info: SteamStoreInfo? { current.steamAppId.flatMap { store.info[$0] } }
-    private var size: CGSize {
-        full ? TV.screen : CGSize(width: TV.screen.width - 220, height: TV.screen.height - 50)
-    }
     private var showsTrailer: Bool { isCurrent && trailer.playing }
+    /// The text keeps its place on screen as the card grows: the card's inset is added to the padding
+    private var leading: CGFloat { 70 + (grown ? TVGameDetailView.sideInset : 0) }
+    private var bottom: CGFloat { 70 }
 
     var body: some View {
-        Group {
-            if full {
-                ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        VStack(alignment: .leading, spacing: 60) {
-                            header
-                                .id("top")
-                            sections
-                        }
-                        .frame(width: size.width, alignment: .leading)
-                        .padding(.bottom, 80)
-                    }
-                    .onExitCommand {
-                        if focus == .play || focus == .menu || focus == nil {
-                            onBackAtTop()
-                        } else {
-                            // Further down: back to the top, Play selected
-                            withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("top", anchor: .top) }
-                            focus = current.isInstalled ? .play : .menu
-                        }
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 60) {
+                    header
+                        .id("top")
+                    if mode == .full {
+                        sections
                     }
                 }
-                .background(Color(white: 0.06))
-                .defaultFocus($focus, current.isInstalled ? .play : .menu)
-            } else {
-                header
+                .frame(width: size.width, alignment: .leading)
+                .padding(.bottom, mode == .full ? 80 : 0)
             }
+            .scrollDisabled(mode != .full)
+            .scrollClipDisabled(mode != .full)
+            .onExitCommand(perform: mode == .card ? nil : {
+                if mode == .trailer || focus == .play || focus == .menu || focus == nil {
+                    onBack()
+                } else {
+                    // Further down: back to the top, Play selected
+                    withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("top", anchor: .top) }
+                    focus = current.isInstalled ? .play : .menu
+                }
+            })
         }
+        .background(Color(white: 0.06))
+        .defaultFocus($focus, mode == .trailer ? .video : (current.isInstalled ? .play : .menu))
+        .onAppear { if !animateText { textShown = true } }
         .task(id: game.id) {
+            guard animateText else { return }
             textShown = false
             if let appid = current.steamAppId { await store.load(appid) }
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -253,16 +253,29 @@ struct TVGamePage: View {
 
     private var header: some View {
         ZStack(alignment: .bottomLeading) {
-            TVArtwork(path: current.artPath("hero") ?? current.artPath("grid"))
-                .frame(width: size.width, height: size.height)
-                .clipped()
-            TVPlayerLayer(player: trailer.player)
-                .frame(width: size.width, height: size.height)
-                .opacity(showsTrailer ? 1 : 0)
-                .animation(.easeInOut(duration: 0.8), value: showsTrailer)
-            LinearGradient(colors: [Color(white: 0.06).opacity(full ? 1 : 0.85), .black.opacity(0.3), .clear],
-                           startPoint: .bottom, endPoint: .center)
-            LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .leading, endPoint: .center)
+            // The picture is laid out at the full screen and cut by the card: growing reveals the rest of it
+            // (no zoom). On a card it also moves a little slower than the card (parallax)
+            ZStack {
+                TVArtwork(path: current.artPath("hero") ?? current.artPath("grid"))
+                    .frame(width: TV.screen.width + 120, height: TV.screen.height)
+                    .clipped()
+                TVPlayerLayer(player: trailer.player)
+                    .frame(width: TV.screen.width, height: TV.screen.height)
+                    .opacity(showsTrailer ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.8), value: showsTrailer)
+            }
+            .frame(width: size.width, height: size.height)
+            .visualEffect { content, proxy in
+                content.offset(x: mode == .card ? -(proxy.frame(in: .scrollView(axis: .horizontal)).minX
+                                                     - TVGameDetailView.sideInset) * 0.12 : 0)
+            }
+            .clipped()
+            Group {
+                LinearGradient(colors: [Color(white: 0.06).opacity(0.9), .black.opacity(0.3), .clear],
+                               startPoint: .bottom, endPoint: .center)
+                LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .leading, endPoint: .center)
+            }
+            .opacity(mode == .trailer ? 0 : 1)
             VStack(alignment: .leading, spacing: 16) {
                 if let logo = current.artPath("logo"), ArtworkCache.shared.image(logo) != nil {
                     TVArtwork(path: logo, contentMode: .fit)
@@ -286,17 +299,25 @@ struct TVGamePage: View {
                 buttons
                     .padding(.top, 10)
             }
-            .opacity(textShown ? 1 : 0)
+            .opacity(textShown && mode != .trailer ? 1 : 0)
             .offset(y: textShown ? 0 : 16)
-            .padding(.leading, full ? 90 : 70)
-            .padding(.bottom, 70)
+            .padding(.leading, leading)
+            .padding(.bottom, bottom)
+            if mode == .trailer {
+                // Takes the focus on the trailer full screen (Back shrinks it)
+                Color.clear
+                    .frame(width: 10, height: 10)
+                    .focusable()
+                    .focusEffectDisabled()
+                    .focused($focus, equals: .video)
+            }
         }
         .frame(width: size.width, height: size.height)
         .focusSection()
     }
 
     @ViewBuilder private var buttons: some View {
-        if full {
+        if mode == .full {
             HStack(spacing: 20) {
                 if current.isInstalled {
                     Button {
@@ -346,7 +367,7 @@ struct TVGamePage: View {
             Text("Trailers")
                 .font(TV.rowTitleFont)
                 .foregroundStyle(.secondary)
-                .padding(.leading, 90)
+                .padding(.leading, 180)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 40) {
                     ForEach(movies) { movie in
@@ -367,7 +388,7 @@ struct TVGamePage: View {
                         .accessibilityLabel(movie.name)
                     }
                 }
-                .padding(.horizontal, 90)
+                .padding(.horizontal, 180)
                 .padding(.vertical, 24)
             }
             .scrollClipDisabled()
@@ -380,7 +401,7 @@ struct TVGamePage: View {
             Text("Screenshots")
                 .font(TV.rowTitleFont)
                 .foregroundStyle(.secondary)
-                .padding(.leading, 90)
+                .padding(.leading, 180)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 40) {
                     ForEach(shots) { shot in
@@ -395,7 +416,7 @@ struct TVGamePage: View {
                         .focused($focus, equals: .item("shot-\(shot.id)"))
                     }
                 }
-                .padding(.horizontal, 90)
+                .padding(.horizontal, 180)
                 .padding(.vertical, 24)
             }
             .scrollClipDisabled()
@@ -410,7 +431,7 @@ struct TVGamePage: View {
             infoColumn("Genre", info.genres.prefix(3).joined(separator: ", "))
             infoColumn("Released", info.releaseDate)
         }
-        .padding(.horizontal, 90)
+        .padding(.horizontal, 180)
         // Focusable so the remote can scroll down to it
         .focusable()
         .focused($focus, equals: .about)
