@@ -22,8 +22,6 @@
 #if !TARGET_OS_TV
 @property (weak, nonatomic) IBOutlet UIBarButtonItem *upButton;
 
-// Starlight: quit the game on this PC once the stream screen has closed
-- (void)quitAppAfterStreamOnHostAddress:(NSString*)address;
 
 // Starlight: Stream Settings as a dictionary (the keys StreamSettingsView uses), and saving them back
 + (NSDictionary<NSString*, id>*)streamSettingsDictionaryForWindow:(UIWindow*)window;
@@ -36,6 +34,9 @@
 + (TemporarySettings*)settingsForHost:(NSString*)hostUUID;
 + (BOOL)hostHasOwnStreamSettings:(NSString*)hostUUID;
 #endif
+
+// Starlight: quit the game on this PC once the stream screen has closed (stream menu: Quit Game)
+- (void)quitAppAfterStreamOnHostAddress:(NSString*)address;
 
 // Starlight: bitrate, frame pacing and video formats (codec, HDR) from Stream Settings; after the resolution is set
 + (void)applyVideoSettings:(TemporarySettings*)settings toConfig:(StreamConfiguration*)config;
