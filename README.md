@@ -67,7 +67,7 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 ## Install
 
 ### TestFlight
-Starlight goes to **TestFlight**, signed by Apple: each release with the same version number, and every development build in between as the next version (Settings › About shows "Build N"). Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. Each release also fills in the App Store page, ready to send for review. The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
+Starlight goes to **TestFlight**, signed by Apple: each release with the same version number, and every development build in between as the next version (Settings › About shows "Build N"). Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. Each release also fills in the App Store page, ready to send for review. The same app installs on **Apple TV** from TestFlight (one app on the App Store for iPhone, iPad and Apple TV); for now it has Moonlight's interface there, with Starlight's own Apple TV interface to come. The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
 
 ### Sideloading
 Each push to the `starlight` branch also builds an unsigned `.ipa` with GitHub Actions and publishes it as a [release](https://github.com/jmmorgado/starlight-ios/releases).

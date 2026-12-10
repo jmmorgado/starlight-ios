@@ -273,8 +273,9 @@ for display_type, folder in META["screenshots"].items():
 
 # The build: with a build number, that build (waiting for processing); otherwise the newest processed one
 def find_build():
+    # iOS only: the Apple TV build has the same version and build number
     filters = {"filter[app]": APP_ID, "filter[preReleaseVersion.version]": VERSION,
-               "sort": "-uploadedDate", "limit": "1"}
+               "filter[preReleaseVersion.platform]": "IOS", "sort": "-uploadedDate", "limit": "1"}
     if BUILD:
         filters["filter[version]"] = BUILD
     else:

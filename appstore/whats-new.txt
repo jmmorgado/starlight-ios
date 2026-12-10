@@ -1,6 +1,6 @@
-• Built with Xcode 27 and the iOS 27 SDK. Starlight now needs iOS 17 or later.
 • iCloud Sync: your Steam account, pinned and hidden games, recently played and artwork choices follow you to your other devices. PCs and pairing stay on each device.
 • Reinstalling Starlight brings it back as it was, with no setup and no new PIN.
 • Artwork is kept on your device, so it shows at once, also offline, and scrolling is smoother.
 • The horizontal game cards on Home have a ••• menu with Play and the game's options.
-• Fixed: new artwork picked in Edit Artwork now shows right away.
+• iPad: with the sidebar, your PCs, Wake, Refresh Games and the PCs on your network ready to pair are right there.
+• Fixed: carousel trailers on Wi-Fi, new artwork showing right away, and closing the game page by pulling it down.
