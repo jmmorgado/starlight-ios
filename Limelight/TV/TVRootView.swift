@@ -35,6 +35,11 @@ struct TVRootView: View {
                 Tab("Library", systemImage: "square.grid.2x2", value: TVTab.library) {
                     TVLibraryView(model: model)
                 }
+
+                // After Library, as asked (a tab outside a section would go to the top of the sidebar)
+                Tab("Settings", systemImage: "gearshape", value: TVTab.settings) {
+                    TVSettingsView(model: model)
+                }
             } header: {
                 Label(profileName, systemImage: "person.crop.circle.fill")
             }
@@ -53,14 +58,8 @@ struct TVRootView: View {
                     Color.clear
                 }
             }
-
-            // As on iPhone and iPad; Stream Settings and Controls open in the Apple TV's Settings app
-            Tab("Settings", systemImage: "gearshape", value: TVTab.settings) {
-                TVSettingsView(model: model)
-            }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tint(TV.accent)
         .onChange(of: model.tab) { previous, tab in
             switch tab {
             case .pc(let id):

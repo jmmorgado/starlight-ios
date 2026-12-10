@@ -31,6 +31,15 @@ struct TVGameDetailView: View {
     /// The grown card has reached the full screen (animated from the card's frame and back)
     @State private var grown = false
     @FocusState private var focusedCard: String?
+    /// The page has settled on the game it opened with: until then a stray focus move doesn't page
+    @State private var settled = false
+
+    init(game: GameItem, model: TVModel) {
+        self.game = game
+        self.model = model
+        // Opens on its game, without scrolling to it from the first card
+        _centred = State(initialValue: game.id)
+    }
 
     static let sideInset: CGFloat = 110
     static let topInset: CGFloat = 50
@@ -82,11 +91,12 @@ struct TVGameDetailView: View {
             }
         }
         .frame(width: TV.screen.width, height: TV.screen.height, alignment: .topLeading)
-        .background(Color.black.opacity(overlay == nil && paged ? 0.92 : 1))
+        .background(Color.black)
         .ignoresSafeArea()
         .onAppear {
             centred = game.id
             if paged { focusedCard = game.id }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { settled = true }
         }
         // The trailer of the game in front, a few seconds after it settles
         .task(id: "\(current.id)|\(trailerAllowed)") {
@@ -110,19 +120,15 @@ struct TVGameDetailView: View {
                                animateText: true)
                         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
                         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-                        .opacity(item.id == current.id ? 1 : 0.5)
+                        // The games beside it, dimmed (with black, so nothing behind shows through)
+                        .overlay(Color.black.opacity(item.id == current.id ? 0 : 0.5).allowsHitTesting(false))
                         // The card itself takes the focus (nothing in it is selected)
                         .focusable(overlay == nil)
                         .focusEffectDisabled()
                         .focused($focusedCard, equals: item.id)
+                        // Down grows the page; up (a click) does nothing: the trailer is a swipe up (below)
                         .onMoveCommand { direction in
-                            switch direction {
-                            case .down: open(.full)
-                            // Only a swipe on the touch surface: a click on the up arrow arrives as a move
-                            // too, and does nothing here
-                            case .up where !TVUpPress.recent && hasTrailer: open(.trailer)
-                            default: break
-                            }
+                            if direction == .down { open(.full) }
                         }
                         .id(item.id)
                 }
@@ -135,9 +141,18 @@ struct TVGameDetailView: View {
         .contentMargins(.horizontal, Self.sideInset, for: .scrollContent)
         .scrollClipDisabled()
         .frame(width: TV.screen.width, height: TV.screen.height, alignment: .top)
-        .background(TVUpPressWatcher())
+        .defaultFocus($focusedCard, game.id)
+        // A swipe up on the remote's touch surface (not a click) shows the trailer full screen
+        .background(TVSwipeUpWatcher(enabled: overlay == nil) {
+            if hasTrailer { open(.trailer) }
+        })
         .onChange(of: focusedCard) { _, id in
             guard let id, id != centred else { return }
+            guard settled else {
+                // The focus landed on another card while the page was opening: back to its game
+                focusedCard = centred
+                return
+            }
             withAnimation(TV.pageAnimation) { centred = id }
         }
     }
@@ -324,8 +339,8 @@ struct TVGamePage: View {
                 }
                 .foregroundStyle(.white.opacity(0.85))
                 .shadow(color: .black.opacity(0.5), radius: 8)
-                .frame(width: size.width, height: size.height, alignment: .top)
                 .padding(.top, 24)
+                .frame(width: size.width, height: size.height, alignment: .top)
                 .opacity(textShown ? 1 : 0)
                 .allowsHitTesting(false)
             }
@@ -497,26 +512,26 @@ struct TVVideoPlayer: UIViewControllerRepresentable {
     }
 }
 
-/// A click on the remote's up arrow, told apart from a swipe up on its touch surface: both arrive as a move up,
-/// but only the click is a press
-enum TVUpPress {
-    static var last = Date.distantPast
-    static var recent: Bool { Date().timeIntervalSince(last) < 0.4 }
-}
+/// A swipe up on the Siri Remote's touch surface, told apart from a click on its up arrow (both arrive as a move
+/// up to SwiftUI): a swipe recognizer on the window sees only the swipe, and takes nothing from anything
+struct TVSwipeUpWatcher: UIViewRepresentable {
+    var enabled: Bool
+    var action: () -> Void
 
-/// Watches for up-arrow presses on the window while it's on screen (without taking them from anything)
-struct TVUpPressWatcher: UIViewRepresentable {
     func makeUIView(context: Context) -> Watcher { Watcher() }
-    func updateUIView(_ uiView: Watcher, context: Context) {}
+
+    func updateUIView(_ uiView: Watcher, context: Context) {
+        uiView.action = action
+        uiView.enabled = enabled
+    }
 
     final class Watcher: UIView, UIGestureRecognizerDelegate {
-        private lazy var recognizer: UILongPressGestureRecognizer = {
-            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
-            recognizer.minimumPressDuration = 0
-            recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.upArrow.rawValue)]
-            recognizer.allowedTouchTypes = []
+        var action: () -> Void = {}
+        var enabled = true
+        private lazy var recognizer: UISwipeGestureRecognizer = {
+            let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
+            recognizer.direction = .up
             recognizer.cancelsTouchesInView = false
-            recognizer.delaysTouchesBegan = false
             recognizer.delegate = self
             return recognizer
         }()
@@ -527,8 +542,8 @@ struct TVUpPressWatcher: UIViewRepresentable {
             window?.addGestureRecognizer(recognizer)
         }
 
-        @objc private func pressed(_ recognizer: UILongPressGestureRecognizer) {
-            if recognizer.state == .began { TVUpPress.last = Date() }
+        @objc private func swiped() {
+            if enabled { action() }
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,

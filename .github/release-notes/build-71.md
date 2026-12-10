@@ -31,8 +31,10 @@ Starlight's own interface on Apple TV.
 - **Apple TV profiles**: Starlight runs as the current Apple TV user, each with their own PCs, settings and iCloud (switch users in Control Center by holding the TV button). The sidebar shows the profile's name at the top.
 - **Smoother Apple TV transitions**: moving between games on the game page and from the carousel down to the rows is slower and the same everywhere, and the pictures' parallax is stronger.
 - **Trailer on Apple TV with a swipe**: swipe up on the remote's touch surface to watch the trailer full screen; a hint at the top of the card says so. Clicking up does nothing.
+- **Apple TV sidebar**: Settings comes right after Library. Buttons and values on Settings and Library are white, without the gold.
 
 ### Fixed
 - iCloud showed "Sign in to iCloud" on Apple TV while signed in, so nothing synced to it.
 - Trailers didn't start on Apple TV (the app was never seen as active).
 - Trailers didn't start on the Home carousel.
+- Apple TV game page: opening a game from a Home row no longer slides on to the next game; the card no longer dips when you move between games; the Home no longer shows through the cards.
