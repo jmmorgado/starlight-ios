@@ -793,13 +793,21 @@ struct StreamSettingsView: View {
             load(force: true)
         }
         .onDisappear(perform: save)
-        .onChange(of: resolutionIndex) {
+        .modifier(SaveOnChange(apply: videoChanges))
+        .modifier(SaveOnChange(apply: controlChanges))
+    }
+
+    // The settings' change handlers, in two groups (one long chain is too much for the compiler)
+
+    private func videoChanges(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .onChange(of: resolutionIndex) {
             applyRecommendedBitrate()
             save()
         }
-        .onChange(of: customWidth) { applyRecommendedBitrate() }
-        .onChange(of: customHeight) { applyRecommendedBitrate() }
-        .onChange(of: framerate) { _, fps in
+            .onChange(of: customWidth) { applyRecommendedBitrate() }
+            .onChange(of: customHeight) { applyRecommendedBitrate() }
+            .onChange(of: framerate) { _, fps in
             if !options.supports(framerate: fps) {
                 // Greyed out (picked where iOS can't grey a choice): back to the fastest this screen shows
                 framerate = options.valid(framerate: fps)
@@ -808,7 +816,7 @@ struct StreamSettingsView: View {
             applyRecommendedBitrate()
             save()
         }
-        .onChange(of: codec) { _, newCodec in
+            .onChange(of: codec) { _, newCodec in
             if !options.supports(codec: newCodec) {
                 codec = options.valid(codec: newCodec)
                 return
@@ -816,21 +824,27 @@ struct StreamSettingsView: View {
             if !hdrAvailable { hdr = false }
             save()
         }
-        .onChange(of: hdr) { save() }
-        .onChange(of: framePacing) { save() }
-        .onChange(of: absoluteTouch) { _, touchscreen in
+            .onChange(of: hdr) { save() }
+            .onChange(of: framePacing) { save() }
+        )
+    }
+
+    private func controlChanges(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .onChange(of: absoluteTouch) { _, touchscreen in
             // On-Screen Gamepad follows the touch mode, as it does when something connects
             onScreenGamepad = !touchscreen && Self.noControllerKeyboardOrMouse
             save()
         }
-        .onChange(of: onscreenControls) { save() }
-        .onChange(of: multiController) { save() }
-        .onChange(of: swapABXY) { save() }
-        .onChange(of: btMouse) { save() }
-        .onChange(of: optimizeGames) { save() }
-        .onChange(of: audioOnPC) { save() }
-        .onChange(of: audioConfig) { save() }
-        .onChange(of: statsOverlay) { save() }
+            .onChange(of: onscreenControls) { save() }
+            .onChange(of: multiController) { save() }
+            .onChange(of: swapABXY) { save() }
+            .onChange(of: btMouse) { save() }
+            .onChange(of: optimizeGames) { save() }
+            .onChange(of: audioOnPC) { save() }
+            .onChange(of: audioConfig) { save() }
+            .onChange(of: statsOverlay) { save() }
+        )
     }
 
     /// Nothing that turns the on-screen gamepad off is connected (a controller, keyboard or mouse)
@@ -1138,3 +1152,12 @@ struct PCAndControllerSections: View {
 }
 
 // MARK: - Connected controller (Settings › Controller)
+
+/// Applies a group of change handlers kept in a function of the view
+private struct SaveOnChange: ViewModifier {
+    let apply: (AnyView) -> AnyView
+
+    func body(content: Content) -> some View {
+        apply(AnyView(content))
+    }
+}
