@@ -2761,9 +2761,11 @@ static const NSUInteger kMaxQuickActions = 4;
         }
     }
     
-    // Pinned games, Spotlight and Siri suggestions
+#if !TARGET_OS_TV
+    // Pinned games, Spotlight and Siri suggestions (iPhone and iPad)
     [UIApplication sharedApplication].shortcutItems = @[];
     [[CSSearchableIndex defaultSearchableIndex] deleteAllSearchableItemsWithCompletionHandler:nil];
+#endif
     
     // Settings, the pairing certificate, Steam account and everything else in user defaults
     NSString* bundleId = [[NSBundle mainBundle] bundleIdentifier];
