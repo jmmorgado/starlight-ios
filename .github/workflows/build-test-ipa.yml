@@ -49,7 +49,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             IPHONEOS_DEPLOYMENT_TARGET=17.0 \
-            TVOS_DEPLOYMENT_TARGET=17.0 \
+            TVOS_DEPLOYMENT_TARGET=18.0 \
             STARLIGHT_BUILD_LABEL="Test build ${{ github.run_number }} (${{ github.ref_name }})" \
             clean build
 
@@ -96,7 +96,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             IPHONEOS_DEPLOYMENT_TARGET=17.0 \
-            TVOS_DEPLOYMENT_TARGET=17.0 \
+            TVOS_DEPLOYMENT_TARGET=18.0 \
             clean build
 
       - name: Package IPA

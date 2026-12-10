@@ -57,15 +57,17 @@ enum GameAction: String, CaseIterable, Identifiable {
 
     var isDestructive: Bool { self == .quit }
 
-    /// What a platform can do. Shortcut links and saving to Photos only exist on iPhone and iPad.
+    /// What a platform can do. Shortcut links and saving to Photos only exist on iPhone and iPad;
+    /// the artwork editor isn't on Apple TV yet.
     struct Capabilities: OptionSet {
         let rawValue: Int
         static let shortcutLinks = Capabilities(rawValue: 1 << 0)
         static let photos = Capabilities(rawValue: 1 << 1)
+        static let artworkEditor = Capabilities(rawValue: 1 << 2)
 
         static var current: Capabilities {
             #if os(iOS)
-            return [.shortcutLinks, .photos]
+            return [.shortcutLinks, .photos, .artworkEditor]
             #else
             return []
             #endif
@@ -77,7 +79,7 @@ enum GameAction: String, CaseIterable, Identifiable {
     static func menu(for game: GameItem, includePlay: Bool, capabilities: Capabilities = .current) -> [[GameAction]] {
         guard game.isInstalled else {
             // Steam games that aren't on the PC: only the artwork can be changed
-            return [[.editArtwork]]
+            return capabilities.contains(.artworkEditor) ? [[.editArtwork]] : []
         }
         var groups: [[GameAction]] = []
         if includePlay { groups.append([.play]) }
@@ -85,7 +87,7 @@ enum GameAction: String, CaseIterable, Identifiable {
         var main: [GameAction] = [game.pinned ? .unpin : .pin]
         if capabilities.contains(.shortcutLinks) { main.append(.copyLink) }
         if capabilities.contains(.photos) { main.append(.saveIcon) }
-        main.append(.editArtwork)
+        if capabilities.contains(.artworkEditor) { main.append(.editArtwork) }
         main.append(game.hidden ? .show : .hide)
         if game.running { main.append(.quit) }
         groups.append(main)

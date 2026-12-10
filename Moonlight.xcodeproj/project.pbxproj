@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000D00C0001 /* StarlightTVController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0001 /* StarlightTVController.swift */; };
+		5A7A1C0000000000D00C0002 /* TVComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0002 /* TVComponents.swift */; };
+		5A7A1C0000000000D00C0003 /* TVHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0003 /* TVHome.swift */; };
+		5A7A1C0000000000D00C0004 /* TVGameDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0004 /* TVGameDetail.swift */; };
+		5A7A1C0000000000D00C0005 /* TVRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0005 /* TVRootView.swift */; };
+		5A7A1C0000000000D00C0006 /* TVLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0006 /* TVLibrary.swift */; };
 		5A7A1C0000000000C00C0003 /* LibraryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000C00B0002 /* LibraryModels.swift */; };
 		5A7A1C0000000000C00D0004 /* LibraryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000C00B0002 /* LibraryModels.swift */; };
 		5A7A1C0000000000C00C0006 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000C00B0005 /* LibraryStore.swift */; };
@@ -210,6 +216,12 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		5A7A1C0000000000D00B0001 /* StarlightTVController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightTVController.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000D00B0002 /* TVComponents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVComponents.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000D00B0003 /* TVHome.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVHome.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000D00B0004 /* TVGameDetail.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVGameDetail.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000D00B0005 /* TVRootView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVRootView.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000D00B0006 /* TVLibrary.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVLibrary.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000C00B0002 /* LibraryModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LibraryModels.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000C00B0005 /* LibraryStore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000C00B0008 /* GameActions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GameActions.swift; sourceTree = "<group>"; };
@@ -435,6 +447,19 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5A7A1C0000000000D00A0001 /* TV */ = {
+			isa = PBXGroup;
+			children = (
+				5A7A1C0000000000D00B0001 /* StarlightTVController.swift */,
+				5A7A1C0000000000D00B0002 /* TVComponents.swift */,
+				5A7A1C0000000000D00B0003 /* TVHome.swift */,
+				5A7A1C0000000000D00B0004 /* TVGameDetail.swift */,
+				5A7A1C0000000000D00B0005 /* TVRootView.swift */,
+				5A7A1C0000000000D00B0006 /* TVLibrary.swift */,
+			);
+			path = TV;
+			sourceTree = "<group>";
+		};
 		5A7A1C0000000000C00A0001 /* Library */ = {
 			isa = PBXGroup;
 			children = (
@@ -606,6 +631,7 @@
 			children = (
 				5A7A1C0000000000C00A0022 /* Core */,
 				5A7A1C0000000000000000C3 /* Home */,
+				5A7A1C0000000000D00A0001 /* TV */,
 				5A7A1C0000000000000000A3 /* Intents */,
 				D4746EEA1CBC740C006FB401 /* Moonlight-Bridging-Header.h */,
 				FB89460419F646E200339C8A /* Crypto */,
@@ -996,6 +1022,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A7A1C0000000000D00C0006 /* TVLibrary.swift in Sources */,
+				5A7A1C0000000000D00C0005 /* TVRootView.swift in Sources */,
+				5A7A1C0000000000D00C0004 /* TVGameDetail.swift in Sources */,
+				5A7A1C0000000000D00C0003 /* TVHome.swift in Sources */,
+				5A7A1C0000000000D00C0002 /* TVComponents.swift in Sources */,
+				5A7A1C0000000000D00C0001 /* StarlightTVController.swift in Sources */,
 				5A7A1C0000000000C00C0023 /* SteamGridDBManager.m in Sources */,
 				5A7A1C0000000000C00C0021 /* StarlightCloud.swift in Sources */,
 				5A7A1C0000000000C00D001F /* ServerFeatures.swift in Sources */,

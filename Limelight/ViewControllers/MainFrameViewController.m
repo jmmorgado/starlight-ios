@@ -32,14 +32,13 @@
 
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
-#if !TARGET_OS_TV
-#import "SteamGridDBManager.h"
-#import "ControllerSupport.h"
-#import "Moonlight-Swift.h"
-#endif
 #else
 #import <sys/utsname.h>
 #endif
+// Starlight's interface (iPhone, iPad and Apple TV) and its artwork
+#import "SteamGridDBManager.h"
+#import "ControllerSupport.h"
+#import "Moonlight-Swift.h"
 
 #import <VideoToolbox/VideoToolbox.h>
 
@@ -81,7 +80,8 @@
     UIView* _launchOverlay;
 #if TARGET_OS_TV
     UITapGestureRecognizer* _menuRecognizer;
-#else
+#endif
+    // Starlight's interface over Moonlight's (iPhone, iPad and Apple TV)
     StarlightHomeController* _home;
     NSTimer* _homeRefreshTimer;
     NSUInteger _homeRefreshTicks;
@@ -95,7 +95,6 @@
     NSMutableDictionary<NSString*, NSDictionary*>* _artInfoCache;
     // Pairing started from the setup guide: the PIN and the result go to it, not to alerts
     BOOL _onboardingPairing;
-#endif
 }
 static NSMutableSet* hostList;
 
@@ -103,13 +102,11 @@ static NSMutableSet* hostList;
     // Needs to be synchronous to ensure the alert is shown before any potential
     // failure callback could be invoked.
     dispatch_sync(dispatch_get_main_queue(), ^{
-#if !TARGET_OS_TV
         if (self->_home != nil && self->_home.onboardingVisible) {
             self->_onboardingPairing = YES;
             [self->_home showPairingPIN:PIN];
             return;
         }
-#endif
         self->_pairAlert = [UIAlertController alertControllerWithTitle:@"Pairing"
                                                                message:[NSString stringWithFormat:@"Enter the following PIN on the host machine: %@\n\nIf your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.", PIN]
                                                         preferredStyle:UIAlertControllerStyleAlert];
@@ -141,7 +138,6 @@ static NSMutableSet* hostList;
 
 - (void)pairFailed:(NSString *)message {
     dispatch_async(dispatch_get_main_queue(), ^{
-#if !TARGET_OS_TV
         if (self->_onboardingPairing) {
             self->_onboardingPairing = NO;
             [self->_home pairingFinished:message];
@@ -149,7 +145,6 @@ static NSMutableSet* hostList;
             [self hideLoadingFrame:nil];
             return;
         }
-#endif
         if (self->_pairAlert != nil) {
             [self->_pairAlert dismissViewControllerAnimated:YES completion:^{
                 [self displayPairingFailureDialog:message];
@@ -163,12 +158,10 @@ static NSMutableSet* hostList;
     dispatch_async(dispatch_get_main_queue(), ^{
         // Store the cert from pairing with the host
         self->_selectedHost.serverCert = serverCert;
-#if !TARGET_OS_TV
         if (self->_onboardingPairing) {
             self->_onboardingPairing = NO;
             [self->_home pairingFinished:nil];
         }
-#endif
         
         [self->_pairAlert dismissViewControllerAnimated:YES completion:nil];
         self->_pairAlert = nil;
@@ -293,9 +286,7 @@ static NSMutableSet* hostList;
 }
     
 - (void) updateApplist:(NSSet*) newList forHost:(TemporaryHost*)host {
-#if !TARGET_OS_TV
     newList = [self starlightFilterAppList:newList forHost:host];
-#endif
     DataManager* database = [[DataManager alloc] init];
     NSMutableSet* newHostAppList = [NSMutableSet setWithSet:host.appList];
     
@@ -354,22 +345,18 @@ static NSMutableSet* hostList;
     // has been populated
     [self updateHostShortcuts];
     
-#if !TARGET_OS_TV
     // Download SteamGridDB artwork for any games that don't have it yet
     [self fetchArtworkForHosts:@[host] force:NO completion:nil];
-#endif
 }
 
 // Moonlight's PC list. On iOS the Starlight home replaces it (and would end up underneath it).
 - (void)showClassicHostList {
-#if !TARGET_OS_TV
     if (_home != nil) {
         // It covered the top of the screen and the PC button. Home shows the PC as offline instead.
         [hostScrollView removeFromSuperview];
         [self pushHomeState];
         return;
     }
-#endif
     [self.view addSubview:hostScrollView];
 }
 
@@ -384,9 +371,7 @@ static NSMutableSet* hostList;
     }
     [_refreshingHosts addObject:host.uuid];
     [_refreshFailedHosts removeObject:host.uuid];
-#if !TARGET_OS_TV
     [self pushHomeState];
-#endif
     // Never spin forever
     NSString* uuid = host.uuid;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -404,9 +389,7 @@ static NSMutableSet* hostList;
     if (failed) {
         [_refreshFailedHosts addObject:uuid];
     }
-#if !TARGET_OS_TV
     [self pushHomeState];
-#endif
 }
 
 - (void)showHostSelectionView {
@@ -438,11 +421,9 @@ static NSMutableSet* hostList;
     [self updateBoxArtCacheForApp:app];
     
     dispatch_async(dispatch_get_main_queue(), ^{
-#if !TARGET_OS_TV
         // The box art is the fallback cover for games without SteamGridDB art
         [self->_artInfoCache removeAllObjects];
         [self pushHomeState];
-#endif
         [self.collectionView reloadData];
     });
 }
@@ -473,8 +454,10 @@ static NSMutableSet* hostList;
     [self disableNavigation];
     
 #if TARGET_OS_TV
-    // Intercept the menu key to go back to the host page
-    [self.navigationController.view addGestureRecognizer:_menuRecognizer];
+    // Intercept the menu key to go back to the host page (Moonlight's screens; Starlight's handle it themselves)
+    if (_home == nil) {
+        [self.navigationController.view addGestureRecognizer:_menuRecognizer];
+    }
 #endif
     
     // If we are online, paired, and have a cached app list, skip straight
@@ -733,9 +716,7 @@ static NSMutableSet* hostList;
 }
 
 - (void) prepareToStreamApp:(TemporaryApp *)app {
-#if !TARGET_OS_TV
     [self recordLastPlayedForApp:app];
-#endif
     _streamConfig = [[StreamConfiguration alloc] init];
     _streamConfig.host = app.host.activeAddress;
     _streamConfig.httpsPort = app.host.httpsPort;
@@ -744,13 +725,17 @@ static NSMutableSet* hostList;
     _streamConfig.serverCert = app.host.serverCert;
     
     DataManager* dataMan = [[DataManager alloc] init];
-#if TARGET_OS_TV
-    TemporarySettings* streamSettings = [dataMan getSettings];
-#else
+    // The PC's own settings where it has them, else the shared ones (iPhone, iPad and Apple TV)
     TemporarySettings* streamSettings = [MainFrameViewController settingsForHost:app.host.uuid];
-#endif
     (void)dataMan;
     
+    _streamConfig.hostUUID = app.host.uuid;
+    _streamConfig.hostName = app.host.name;
+    _streamConfig.appUUID = app.uuid;
+    _streamConfig.nativeGuests = [self hostHasNativeFeature:@"session.guests" host:app.host];
+    _streamConfig.nativeLauncher = [self hostHasNativeFeature:@"session.launcher" host:app.host];
+    _streamConfig.nativeQuickSuspend = [self hostHasNativeFeature:@"session.quick_suspend" host:app.host];
+    _streamConfig.launchCurtain = app.host.launchCurtainVersion >= 1 && app.host.nativeApiVersion >= 1;
 #if TARGET_OS_TV
     _streamConfig.frameRate = [streamSettings.framerate intValue];
     if (@available(iOS 10.3, *)) {
@@ -764,15 +749,6 @@ static NSMutableSet* hostList;
     _streamConfig.height = [streamSettings.height intValue];
     _streamConfig.width = [streamSettings.width intValue];
 #else
-    _streamConfig.hostUUID = app.host.uuid;
-    _streamConfig.hostName = app.host.name;
-    _streamConfig.appUUID = app.uuid;
-#if !TARGET_OS_TV
-    _streamConfig.nativeGuests = [self hostHasNativeFeature:@"session.guests" host:app.host];
-    _streamConfig.nativeLauncher = [self hostHasNativeFeature:@"session.launcher" host:app.host];
-    _streamConfig.nativeQuickSuspend = [self hostHasNativeFeature:@"session.quick_suspend" host:app.host];
-    _streamConfig.launchCurtain = app.host.launchCurtainVersion >= 1 && app.host.nativeApiVersion >= 1;
-#endif
     // Same rule as when the stream switches screens mid-stream (StreamFrameViewController)
     UIScreen* tvScreen = nil;
     if ([[NSUserDefaults standardUserDefaults] integerForKey:@"StarlightExternalDisplayMode"] == 1) {
@@ -1108,7 +1084,6 @@ static NSMutableSet* hostList;
 }
 
 - (void) showLoadingFrame:(void (^)(void))completion {
-#if !TARGET_OS_TV
     if (_home != nil) {
         // Starlight: never block the app (e.g. opening it with the PC asleep). The PC button animates instead.
         _backgroundBusy++;
@@ -1118,13 +1093,11 @@ static NSMutableSet* hostList;
         }
         return;
     }
-#endif
     [_loadingFrame showLoadingFrame:completion];
 }
 
 - (void) hideLoadingFrame:(void (^)(void))completion {
     [self enableNavigation];
-#if !TARGET_OS_TV
     if (_home != nil) {
         if (_backgroundBusy > 0) {
             _backgroundBusy--;
@@ -1135,11 +1108,9 @@ static NSMutableSet* hostList;
         }
         return;
     }
-#endif
     [_loadingFrame dismissLoadingFrame:completion];
 }
 
-#if !TARGET_OS_TV
 // The PC button's animation: still finding out whether the PC is there, waking it, or talking to it
 - (BOOL)isHostBusy:(TemporaryHost*)host current:(BOOL)current {
     if (host.state == StateOnline) {
@@ -1169,7 +1140,6 @@ static NSMutableSet* hostList;
         [self pushHomeState];
     });
 }
-#endif
 
 - (void)adjustScrollViewForSafeArea:(UIScrollView*)view {
     if (@available(iOS 11.0, *)) {
@@ -1202,11 +1172,9 @@ static NSMutableSet* hostList;
         });
     }
     
-#if !TARGET_OS_TV
     // Starlight UI (SwiftUI) on top of the Moonlight view controller, which keeps
     // doing discovery, pairing and streaming underneath
     [self installHomeIfNeeded];
-#endif
         
 #if !TARGET_OS_TV
     // Set the side bar button action. When it's tapped, it'll show the sidebar.
@@ -1509,9 +1477,7 @@ static NSMutableSet* hostList;
     _connectEarlyWoken[host.uuid] = [NSDate date];
     Log(LOG_I, @"Connect Early: waking %@", host.name);
     [self sendWakeToHost:host];
-#if !TARGET_OS_TV
     [self markHostWaking:host];
-#endif
 }
 
 // On opening / returning to the app: give discovery a few seconds to see whether the PC is up first
@@ -1526,9 +1492,7 @@ static NSMutableSet* hostList;
         // A pinned game / link launch handles waking itself
         return;
     }
-#if !TARGET_OS_TV
     [self connectEarlyToHost:[self hostWithUUID:[self homeCurrentHostUUID]]];
-#endif
 }
 
 - (void)sendWakeToHost:(TemporaryHost*)host {
@@ -1686,25 +1650,19 @@ static NSMutableSet* hostList;
     }
 #endif
     if (runningApp == nil || [runningApp.id isEqualToString:app.id]) {
-#if !TARGET_OS_TV
         // Rubylight: another device's game is joined (it streams) or moved here (nobody streams)
         NSString* action = [self nativePlayInfoForApp:app onHost:host][@"action"];
         if ([action isEqualToString:@"continue"]) {
             [self continueHereApp:app onHost:host handoff:NO];
             return;
         }
-#else
-        NSString* action = nil;
-#endif
         // Start (or resume) straight away, keeping the start screen up until the stream view appears
         [_appManager stopRetrieving];
         [self prepareToStreamApp:app];
         if ([action isEqualToString:@"join"]) {
             Log(LOG_I, @"Joining %@ on %@ beside the device playing it", app.name, host.name);
             _streamConfig.forceResume = YES;
-#if !TARGET_OS_TV
             _streamConfig.joiningDevice = [self nativePlayInfoForApp:app onHost:host][@"runningOn"];
-#endif
             // A guest's stream gets no curtain: the game is already in front
             _streamConfig.launchCurtain = NO;
         }
@@ -1742,7 +1700,6 @@ static NSMutableSet* hostList;
         [subview removeFromSuperview];
     }
     
-#if !TARGET_OS_TV
     // Same look as the stream screen's loading state (StreamFrameViewController), so the
     // hand-off to it is seamless: game background, dimmed, with the system spinner and status text
     UIImage* background = nil;
@@ -1764,7 +1721,6 @@ static NSMutableSet* hostList;
         dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [_launchOverlay addSubview:dim];
     }
-#endif
     
     UILabel* status = [[UILabel alloc] init];
     status.text = app != nil ? [NSString stringWithFormat:@"Starting %@...", app.name] : @"Starting...";
@@ -1892,9 +1848,7 @@ static const NSUInteger kMaxQuickActions = 4;
     _background = NO;
     
     [self beginForegroundRefresh];
-#if !TARGET_OS_TV
     [self checkRemoteRunningGameOnHost:[self hostWithUUID:[self homeCurrentHostUUID]]];
-#endif
     
     // Check for a pending shortcut action when returning to foreground
     [self handlePendingShortcutAction];
@@ -1902,9 +1856,7 @@ static const NSUInteger kMaxQuickActions = 4;
     // Check for a pending deep link launch
     [self handlePendingLaunch:NO];
 
-#if !TARGET_OS_TV
     [self scheduleConnectEarly];
-#endif
 }
 
 -(void)handleEnterBackground
@@ -1922,12 +1874,8 @@ static const NSUInteger kMaxQuickActions = 4;
     [[self revealViewController] setPrimaryViewController:self];
 #endif
     
-#if !TARGET_OS_TV
     [self.navigationController setNavigationBarHidden:(_home != nil) animated:NO];
     [self applyFirstRunDefaultsIfNeeded];
-#else
-    [self.navigationController setNavigationBarHidden:NO animated:YES];
-#endif
     
     // Hide 1px border line
     UIImage* fakeImage = [[UIImage alloc] init];
@@ -1937,9 +1885,7 @@ static const NSUInteger kMaxQuickActions = 4;
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
 
-#if !TARGET_OS_TV
     [self scheduleConnectEarly];
-#endif
     
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(handleReturnToForeground)
@@ -1956,14 +1902,11 @@ static const NSUInteger kMaxQuickActions = 4;
                                                  name: @"StarlightPendingLaunch"
                                                object: nil];
 
-#if !TARGET_OS_TV
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(handleArtworkUpdated:)
                                                  name: SteamGridDBArtworkUpdatedNotification
                                                object: nil];
-#endif
     
-#if !TARGET_OS_TV
     // Keep the home screen's PC/game state fresh (online status, running game)
     [_homeRefreshTimer invalidate];
     if (_home != nil) {
@@ -1975,18 +1918,14 @@ static const NSUInteger kMaxQuickActions = 4;
         // Back from a stream (or another device's): is a game still running on the PC?
         [self checkRemoteRunningGameOnHost:[self hostWithUUID:[self homeCurrentHostUUID]]];
     }
-#endif
     
     // Check for a pending deep link launch (cold start or returning from a stream)
     [self handlePendingLaunch:NO];
     
-#if !TARGET_OS_TV
     // "Quit Game" from the stream menu
     [self handlePendingQuitAfterStream];
-#endif
 }
 
-#if !TARGET_OS_TV
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
@@ -1995,7 +1934,6 @@ static const NSUInteger kMaxQuickActions = 4;
         [self.navigationController setNavigationBarHidden:YES animated:NO];
     }
 }
-#endif
 
 - (void)viewWillAppear:(BOOL)animated
 {
@@ -2014,9 +1952,8 @@ static const NSUInteger kMaxQuickActions = 4;
     // for that which would normally fire beginForegroundRefresh.
     [self beginForegroundRefresh];
     
-#if !TARGET_OS_TV
     [self.navigationController setNavigationBarHidden:(_home != nil) animated:NO];
-    
+#if !TARGET_OS_TV
     // Back from a stream (or first appearance): the Starlight screens turn freely
     [AppDelegate setStreamOrientationLocked:NO window:self.view.window ?: [UIApplication sharedApplication].delegate.window];
     [self setNeedsStatusBarAppearanceUpdate];
@@ -2030,11 +1967,9 @@ static const NSUInteger kMaxQuickActions = 4;
     // The stream view is up (or we left for another reason): drop the start screen
     [self hideLaunchOverlay];
     
-#if !TARGET_OS_TV
     [_homeRefreshTimer invalidate];
     _homeRefreshTimer = nil;
     [_home setControllerInputActive:NO];
-#endif
     
     // when discovery stops, we must create a new instance because
     // you cannot restart an NSOperation when it is finished
@@ -2135,7 +2070,7 @@ static const NSUInteger kMaxQuickActions = 4;
 #endif
 }
 
-#if !TARGET_OS_TV
+// Starlight (iPhone, iPad and Apple TV): artwork, the home screen bridge, Rubylight, settings
 #pragma mark - Game artwork (SteamGridDB)
 
 - (NSString*)catalogArtPathForApp:(TemporaryApp*)app {
@@ -2223,9 +2158,14 @@ static const NSUInteger kMaxQuickActions = 4;
     _home.onSelectHost = ^(NSString* hostUUID) {
         [weakSelf homeSelectedHost:hostUUID];
     };
+#if !TARGET_OS_TV
     [StarlightHandoff shared].onStream = ^(NSDictionary<NSString*, id>* info) {
         [weakSelf handoffStream:info];
     };
+#else
+    // Apple TV: the Starlight screens handle the Menu button (back, sidebar), not Moonlight's host list
+    [self.navigationController.view removeGestureRecognizer:_menuRecognizer];
+#endif
     _home.onLaunchApp = ^(NSString* hostUUID, NSString* appId) {
         MainFrameViewController* strongSelf = weakSelf;
         if (strongSelf == nil) {
@@ -2373,7 +2313,6 @@ static const NSUInteger kMaxQuickActions = 4;
     return info;
 }
 
-#if !TARGET_OS_TV
 - (void)homeRefreshTick {
     [self pushHomeState];
     // Rubylight: who plays the running game, and where (every 2 s while Home is up, as the API asks)
@@ -2383,7 +2322,6 @@ static const NSUInteger kMaxQuickActions = 4;
         [self checkRemoteRunningGameOnHost:[self hostWithUUID:[self homeCurrentHostUUID]]];
     }
 }
-#endif
 
 #pragma mark - Rubylight (native API)
 
@@ -2698,6 +2636,8 @@ static const NSUInteger kMaxQuickActions = 4;
     else if ([action isEqualToString:@"pin"]) {
         [self togglePinForApp:app];
     }
+#if !TARGET_OS_TV
+    // Shortcut links and Photos: iPhone and iPad only (GameAction leaves them out on Apple TV)
     else if ([action isEqualToString:@"copyLink"]) {
         NSString* link = [self launchLinkForApp:app];
         [UIPasteboard generalPasteboard].string = link;
@@ -2710,6 +2650,7 @@ static const NSUInteger kMaxQuickActions = 4;
     else if ([action isEqualToString:@"saveIcon"]) {
         [self saveIconToPhotosForApp:app];
     }
+#endif
     else if ([action isEqualToString:@"hide"]) {
         app.hidden = !app.hidden;
         [self updateAppEntry:app forHost:app.host];
@@ -3397,6 +3338,8 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
     }
 }
 
+#if !TARGET_OS_TV
+// Photos only exist on iPhone and iPad
 // Square, Home Screen-friendly copy of the game's art, saved to Photos so it can be
 // picked as the icon of a shortcut ("Add to Home Screen" → choose photo)
 - (void)saveIconToPhotosForApp:(TemporaryApp*)app {
@@ -3590,9 +3533,7 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
     [hostScrollView removeFromSuperview];
     [self.collectionView reloadData];
     
-#if !TARGET_OS_TV
     [self pushHomeState];
-#endif
 }
 
 - (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
@@ -3632,13 +3573,11 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
 }
 
 - (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
-#if !TARGET_OS_TV
     // On iOS the Starlight SwiftUI home covers Moonlight's grid: don't build cells nobody sees.
     // The grid (and the rest of this classic UI) is still the Apple TV interface.
     if (_home != nil) {
         return 0;
     }
-#endif
     if (_selectedHost != nil && _sortedAppList != nil) {
         return _sortedAppList.count;
     }
