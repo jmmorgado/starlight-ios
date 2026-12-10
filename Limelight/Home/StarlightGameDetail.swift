@@ -105,8 +105,8 @@ struct GameDetailView: View {
     @ObservedObject private var steamArt = SteamOnlyArtwork.shared
     @ObservedObject private var store = SteamStore.shared
     @ObservedObject private var sidebar = SidebarInset.shared
-    /// How far the page is pulled down past its top (stretchy header)
-    @State private var pull: CGFloat = 0
+    /// Connect Early is asked once per page, not again if the page comes back (a pull-to-close let go)
+    @State private var connectedEarly = false
     let game: GameItem
     @State private var page: GameDetailPage?
     @State private var media: GameMediaViewer?
@@ -203,7 +203,6 @@ struct GameDetailView: View {
                 }
             }
             .ignoresSafeArea(.container, edges: [.top, .horizontal])
-            .modifier(TrackPull(pull: $pull))
             .modifier(FollowSidebarInset(leading: geo.safeAreaInsets.leading))
             .onChange(of: focus.focusedID) { _, focused in
                 guard let focused = focused else { return }
@@ -231,8 +230,12 @@ struct GameDetailView: View {
         }
         .onAppear {
             GameFocus.shared.push("detail")
-            // Connect Early: make sure the PC is awake before Play
-            if game.isInstalled { model.onHostAction?("connectEarly", game.host) }
+            // Connect Early: make sure the PC is awake before Play (once: a pull-to-close that's let go
+            // brings the page back, and asking again would change the PC's state mid-gesture)
+            if game.isInstalled, !connectedEarly {
+                connectedEarly = true
+                model.onHostAction?("connectEarly", game.host)
+            }
         }
         .onDisappear { GameFocus.shared.pop("detail") }
         .task(id: game.steamAppId) {
@@ -302,8 +305,7 @@ struct GameDetailView: View {
     }
 
     private func hero(height: CGFloat, side: CGFloat) -> some View {
-        let stretch = height > 0 ? 1 + pull / height : 1
-        return GeometryReader { geo in
+        GeometryReader { geo in
             let width = max(1, geo.size.width - side)
             ZStack(alignment: .topLeading) {
                 // Under the iPad sidebar: the art mirrored at the edge and blurred
@@ -315,7 +317,7 @@ struct GameDetailView: View {
                         .clipped()
                         .blur(radius: 20, opaque: true)
                         .clipped()
-                        .scaleEffect(stretch, anchor: .bottom)
+                        .modifier(HeroStretch(height: height))
                         .accessibilityHidden(true)
                 }
                 // iPhone: centred, in line with the Home carousel and the buttons below
@@ -324,7 +326,7 @@ struct GameDetailView: View {
                     heroArt
                         .frame(width: width, height: height)
                         .clipped()
-                        .scaleEffect(stretch, anchor: .bottom)
+                        .modifier(HeroStretch(height: height))
                     heroText
                 }
                 .frame(width: width, height: height)
@@ -394,6 +396,20 @@ struct GameDetailView: View {
             }
             .padding(.horizontal, isPhone ? 24 : 48)
             .padding(.bottom, 16)
+    }
+}
+
+/// Stretchy header: pulled down past the top, the art grows upwards from its bottom edge so no black shows above.
+/// Done as a visual effect from the scroll position, without updating the page's state on every frame
+/// (that kept cancelling the pull-down that closes the page).
+struct HeroStretch: ViewModifier {
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        content.visualEffect { effect, proxy in
+            let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY)
+            return effect.scaleEffect(height > 0 ? 1 + pull / height : 1, anchor: .bottom)
+        }
     }
 }
 

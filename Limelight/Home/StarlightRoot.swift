@@ -604,83 +604,161 @@ struct TopBarStatus: View {
     }
 }
 
-/// The sidebar's PCs section: each paired PC with its state (tap to switch), Wake / Refresh in its
-/// context menu, and Add PC by Address
+/// The sidebar's PCs section: everything the PC button offers in the tab bar layout. Your PCs with their state
+/// (tap to switch), the chosen PC's Wake / Refresh Games right under it, the PCs on the network ready to pair,
+/// and Add PC by Address.
 struct SidebarPCSection: View {
     @ObservedObject var model: HomeModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("PCs")
-                .slFont(17, weight: .semibold)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
+            heading("PCs")
             ForEach(model.pairedHosts) { host in
-                Button {
-                    model.onSelectHost?(host.id)
-                } label: {
-                    HStack(spacing: 12) {
-                        ZStack(alignment: .bottomTrailing) {
-                            PCStatusSymbol(busy: host.busy)
-                                .foregroundStyle(SL.accent)
-                            if !host.busy {
-                                Circle()
-                                    .fill(host.online ? SL.statusOnline : SL.labelSecondary)
-                                    .frame(width: 8, height: 8)
-                                    .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5))
-                                    .offset(x: 3, y: 2)
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(host.name)
-                                .slFont(17)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Text(host.busy ? "Connecting…" : (host.online ? "Online" : "Offline"))
-                                .slFont(12)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 4)
-                        if host.id == model.selectedHost {
-                            Image(systemName: "checkmark")
-                                .slFont(13, weight: .bold)
-                                .foregroundStyle(SL.accent)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+                hostRow(host)
+                if host.id == model.selectedHost {
+                    hostActions(host)
                 }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    if !host.online {
-                        Button { model.hostAction("wake", host) } label: {
-                            Label("Wake \(host.name)", systemImage: "power")
-                        }
-                    } else {
-                        Button { model.hostAction("refresh", host) } label: {
-                            Label("Refresh Games", systemImage: "arrow.clockwise")
-                        }
-                    }
-                }
-                .accessibilityLabel("\(host.name), \(host.busy ? "connecting" : (host.online ? "online" : "offline"))")
             }
-            Button {
+            if !model.networkHosts.isEmpty {
+                heading("On Your Network")
+                ForEach(model.networkHosts) { host in
+                    networkRow(host)
+                }
+            }
+            row(title: "Add PC by Address…", symbol: "plus", tint: SL.accent) {
                 model.command("addHost")
-            } label: {
-                Label("Add PC by Address…", systemImage: "plus")
-                    .slFont(17)
-                    .foregroundStyle(SL.accent)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            .slFont(17, weight: .semibold)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.top, 18)
+            .padding(.bottom, 6)
+    }
+
+    private func hostRow(_ host: HostItem) -> some View {
+        Button {
+            model.onSelectHost?(host.id)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack(alignment: .bottomTrailing) {
+                    PCStatusSymbol(busy: host.busy)
+                        .foregroundStyle(SL.accent)
+                    if !host.busy {
+                        Circle()
+                            .fill(host.online ? SL.statusOnline : SL.labelSecondary)
+                            .frame(width: 8, height: 8)
+                            .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5))
+                            .offset(x: 3, y: 2)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(host.name)
+                        .slFont(17)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(host.busy ? "Connecting…" : (host.online ? "Online" : "Offline"))
+                        .slFont(12)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if host.id == model.selectedHost {
+                    Image(systemName: "checkmark")
+                        .slFont(13, weight: .bold)
+                        .foregroundStyle(SL.accent)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { hostMenu(host) }
+        .accessibilityLabel("\(host.name), \(host.busy ? "connecting" : (host.online ? "online" : "offline"))")
+        .accessibilityAddTraits(host.id == model.selectedHost ? .isSelected : [])
+    }
+
+    /// The chosen PC's actions, indented under it: Wake while it's off, Refresh Games while it's on
+    @ViewBuilder
+    private func hostActions(_ host: HostItem) -> some View {
+        Group {
+            if !host.online {
+                row(title: "Wake \(host.name)", symbol: "power", tint: .primary) { model.hostAction("wake", host) }
+                    .disabled(host.busy)
+            } else {
+                row(title: "Refresh Games", symbol: "arrow.clockwise", tint: .primary) { model.hostAction("refresh", host) }
+                    .disabled(host.refreshing)
+            }
+        }
+        .padding(.leading, 30)
+    }
+
+    /// Another paired PC: the same actions in its context menu
+    @ViewBuilder
+    private func hostMenu(_ host: HostItem) -> some View {
+        if !host.online {
+            Button { model.hostAction("wake", host) } label: {
+                Label("Wake \(host.name)", systemImage: "power")
+            }
+        } else {
+            Button { model.hostAction("refresh", host) } label: {
+                Label("Refresh Games", systemImage: "arrow.clockwise")
+            }
+        }
+    }
+
+    /// A PC found on the network that isn't paired: Pair starts pairing (the PIN shows as usual)
+    private func networkRow(_ host: HostItem) -> some View {
+        HStack(spacing: 12) {
+            ZStack(alignment: .bottomTrailing) {
+                PCStatusSymbol(busy: host.busy)
+                    .foregroundStyle(SL.accent)
+                Circle()
+                    .fill(SL.statusWarn)
+                    .frame(width: 8, height: 8)
+                    .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1.5))
+                    .offset(x: 3, y: 2)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(host.name)
+                    .slFont(17)
+                    .lineLimit(1)
+                Text("Not paired")
+                    .slFont(12)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button("Pair") { model.onSelectHost?(host.id) }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .tint(SL.accent)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(host.name), not paired")
+        .accessibilityAction(named: "Pair") { model.onSelectHost?(host.id) }
+    }
+
+    private func row(title: String, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .slFont(17)
+                .foregroundStyle(tint)
+                .lineLimit(2)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

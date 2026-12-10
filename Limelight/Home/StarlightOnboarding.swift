@@ -67,7 +67,7 @@ struct OnboardingView: View {
                     if step == .welcome {
                         welcome(compact: geo.size.height < 500)
                     } else if landscape {
-                        landscapeLayout
+                        landscapeLayout(size: geo.size)
                     } else {
                         portraitLayout
                     }
@@ -171,25 +171,32 @@ struct OnboardingView: View {
         }
     }
 
-    /// Copy and actions on the left, the step's card on the right
-    private var landscapeLayout: some View {
-        HStack(alignment: .top, spacing: 32) {
+    /// Copy and actions on the left, the step's card on the right. On a big screen (iPad) both columns are
+    /// wider and centred on the screen's height, instead of sitting at the top with the bottom half empty.
+    private func landscapeLayout(size: CGSize) -> some View {
+        let large = size.height >= 700
+        let verticalPadding: CGFloat = 24
+        return HStack(alignment: .top, spacing: large ? 56 : 32) {
             VStack(alignment: .leading, spacing: 12) {
                 header
+                if large { Spacer(minLength: 12) }
                 copy
                 Spacer(minLength: 12)
                 actions
             }
-            .frame(maxWidth: 420, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: large ? 480 : 420, maxHeight: .infinity, alignment: .topLeading)
 
             ScrollView(showsIndicators: false) {
                 card
+                    // Centred in the column while it fits; scrolls from the top when it doesn't
+                    .frame(minHeight: large ? size.height - verticalPadding * 2 : nil, alignment: .center)
             }
-            .frame(maxWidth: 460)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxWidth: large ? 620 : 460)
         }
-        .padding(.horizontal, 36)
-        .padding(.vertical, 24)
-        .frame(maxWidth: 1040)
+        .padding(.horizontal, large ? 56 : 36)
+        .padding(.vertical, verticalPadding)
+        .frame(maxWidth: large ? 1240 : 1040)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
