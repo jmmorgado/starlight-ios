@@ -115,6 +115,9 @@ jobs:
           echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
           echo "Team $TEAM_ID"
 
+      - name: Settings definition and Apple TV Settings page in step
+        run: python3 tools/gen_tv_settings.py --check
+
       - name: Archive
         # Unsigned: the export below signs it with the cloud-managed Apple Distribution certificate, so no
         # certificate or private key has to live on the runner (each runner is a new machine)

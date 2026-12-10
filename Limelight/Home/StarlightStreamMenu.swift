@@ -146,6 +146,8 @@ final class StreamMenuState: ObservableObject {
         /// Audio channels: 2 Stereo, 6 5.1 Surround, 8 7.1 Surround
         var audioConfig = 2
         var audioOnPC = false
+        var optimizeGames = true
+        var btMouse = false
     }
 
     /// These apply right away
@@ -174,7 +176,7 @@ final class StreamMenuState: ObservableObject {
     var resolutions: [Resolution] = []
     /// What this screen and device support (frame rate, codecs, HDR): the same rules as Settings
     var options = StreamOptions()
-    /// The settings as last read: the ones this menu doesn't show (Optimize Games, mouse, statistics) are saved back as they were
+    /// The settings as last read: what the menu doesn't edit itself is saved back as it was
     private var others = StreamSettings()
     var onSettings: (([String: Any], Bool) -> Void)?
     @Published var statsVisible: Bool
@@ -571,50 +573,82 @@ final class StreamMenuState: ObservableObject {
         return resolutions + [Resolution(label: "Custom", width: video.width, height: video.height)]
     }
 
-    var videoRows: [SettingRow] {
-        let res = resolutionOptions.first { $0.width == video.width && $0.height == video.height }
-        return [
-            SettingRow(id: "res", title: "Resolution", value: "\(res?.label ?? "Custom") · \(video.width)×\(video.height)"),
-            SettingRow(id: "fps", title: "Frame Rate", value: "\(video.framerate) FPS"),
-            SettingRow(id: "bitrate", title: "Bitrate", value: StreamOptions.bitrateLabel(video.bitrate),
-                       detail: "Recommended: " + StreamOptions.bitrateLabel(recommendedBitrate)),
-            SettingRow(id: "codec", title: "Video Codec", value: StreamOptions.codecName(video.codec)),
-            SettingRow(id: "hdr", title: "HDR", value: "", isToggle: true, isOn: video.hdr && hdrAvailable,
-                       disabled: !hdrAvailable),
-            SettingRow(id: "pacing", title: "Smoothest Video", value: "", isToggle: true, isOn: video.framePacing)
-        ]
+    // Rows, sections and order come from the settings definition (Core/Settings), the same on every device
+
+    private var schema: SettingsSchema { .shared }
+
+    /// The sections on a page of the menu: "settings" (Stream Settings) or "controls" (Controls)
+    func sections(_ page: String) -> [SettingsSchema.Section] { schema.sections(page: page) }
+
+    func rows(_ section: SettingsSchema.Section) -> [SettingRow] { section.items.map(row) }
+
+    func footer(_ page: String) -> String? { schema.page(page)?.footer }
+
+    private func row(_ key: SettingKey) -> SettingRow {
+        let id = key.rawValue
+        let title = schema.title(key)
+        func toggle(_ on: Bool, disabled: Bool = false) -> SettingRow {
+            SettingRow(id: id, title: title, value: "", isToggle: true, isOn: on, disabled: disabled)
+        }
+        switch key {
+        case .resolution:
+            let res = resolutionOptions.first { $0.width == video.width && $0.height == video.height }
+            return SettingRow(id: id, title: title, value: "\(res?.label ?? "Custom") · \(video.width)×\(video.height)")
+        case .framerate:
+            return SettingRow(id: id, title: title, value: schema.label(.framerate, video.framerate) ?? "\(video.framerate) FPS")
+        case .bitrate:
+            return SettingRow(id: id, title: title, value: StreamOptions.bitrateLabel(video.bitrate),
+                              detail: "Recommended: " + StreamOptions.bitrateLabel(recommendedBitrate))
+        case .codec: return SettingRow(id: id, title: title, value: StreamOptions.codecName(video.codec))
+        case .hdr: return toggle(video.hdr && hdrAvailable, disabled: !hdrAvailable)
+        case .framePacing: return toggle(video.framePacing)
+        case .audioChannels: return SettingRow(id: id, title: title, value: StreamOptions.audioName(video.audioConfig))
+        case .audioOnPC: return toggle(video.audioOnPC)
+        case .optimizeGames: return toggle(video.optimizeGames)
+        case .statsOverlay: return toggle(statsVisible)
+        case .controllerLayout: return SettingRow(id: id, title: title, value: StreamOptions.layoutName(controls.onscreenControls))
+        case .touchMode:
+            return SettingRow(id: id, title: title, value: schema.label(.touchMode, controls.absoluteTouch ? 1 : 0) ?? "")
+        case .onScreenGamepad: return toggle(controls.onScreenGamepad)
+        case .multiController: return toggle(video.multiController)
+        case .swapABXY: return toggle(controls.swapABXY)
+        case .btMouse: return toggle(video.btMouse)
+        case .alwaysShowMenuButton: return toggle(controls.alwaysShowButton)
+        }
     }
 
-    var controlRows: [SettingRow] {
-        [
-            SettingRow(id: "touch", title: "Touch Mode", value: controls.absoluteTouch ? "Touchscreen" : "Touchpad"),
-            SettingRow(id: "osc", title: "Controller Layout", value: StreamOptions.layoutName(controls.onscreenControls)),
-            SettingRow(id: "gamepad", title: "On-Screen Gamepad", value: "", isToggle: true, isOn: controls.onScreenGamepad),
-            SettingRow(id: "swap", title: "Swap A/B and X/Y", value: "", isToggle: true, isOn: controls.swapABXY),
-            SettingRow(id: "multi", title: "Multi-Controller Mode", value: "", isToggle: true, isOn: video.multiController),
-            SettingRow(id: "menubutton", title: "Always Show Menu Button", value: "", isToggle: true, isOn: controls.alwaysShowButton)
-        ]
+    /// Changed here and not applied yet (only the settings that reconnect wait for Apply)
+    private func differs(_ key: SettingKey) -> Bool {
+        switch key {
+        case .resolution: return video.width != savedVideo.width || video.height != savedVideo.height
+        case .framerate: return video.framerate != savedVideo.framerate
+        case .bitrate: return video.bitrate != savedVideo.bitrate
+        case .codec: return video.codec != savedVideo.codec
+        case .hdr: return video.hdr != savedVideo.hdr
+        case .framePacing: return video.framePacing != savedVideo.framePacing
+        case .audioChannels: return video.audioConfig != savedVideo.audioConfig
+        case .audioOnPC: return video.audioOnPC != savedVideo.audioOnPC
+        case .optimizeGames: return video.optimizeGames != savedVideo.optimizeGames
+        case .multiController: return video.multiController != savedVideo.multiController
+        case .btMouse: return video.btMouse != savedVideo.btMouse
+        default: return false
+        }
     }
 
-    /// Multi-Controller Mode changed on the Controls page: it needs the stream to reconnect
-    var controlsNeedReconnect: Bool { video.multiController != savedVideo.multiController }
-
-    /// Focus order on the Controls page: the rows, then Apply & Reconnect (when Multi-Controller Mode changed)
-    var controlsFocusIDs: [String] {
-        controlRows.map(\.id) + (controlsNeedReconnect ? ["apply"] : [])
+    /// A page has changes that need Apply and Reconnect
+    func needsReconnect(_ page: String) -> Bool {
+        sections(page).contains { $0.items.contains { schema.reconnects($0) && differs($0) } }
     }
 
-    var audioRows: [SettingRow] {
-        [
-            SettingRow(id: "audio", title: "Audio Channels", value: StreamOptions.audioName(video.audioConfig)),
-            SettingRow(id: "audioPC", title: "Play Audio on PC", value: "", isToggle: true, isOn: video.audioOnPC)
-        ]
+    private func focusIDs(_ page: String) -> [String] {
+        sections(page).flatMap(\.items).map(\.rawValue) + (needsReconnect(page) ? ["apply"] : [])
     }
 
-    /// Focus order on the page: the video rows, the audio rows, then Apply & Reconnect (when there's something to apply)
-    var settingsFocusIDs: [String] {
-        videoRows.map(\.id) + audioRows.map(\.id) + (videoChanged ? ["apply"] : [])
-    }
+    /// Focus order on the Controls page: the rows, then Apply & Reconnect
+    var controlsFocusIDs: [String] { focusIDs("controls") }
+
+    /// Focus order on the Stream Settings page: the rows, then Apply & Reconnect
+    var settingsFocusIDs: [String] { focusIDs("settings") }
 
     func loadSettings(_ settings: [String: Any]) {
         resolutions = StreamResolution.list(from: settings).map { Resolution(label: $0.label, width: $0.width, height: $0.height) }
@@ -627,7 +661,9 @@ final class StreamMenuState: ObservableObject {
                                  framePacing: saved.framePacing,
                                  multiController: saved.multiController,
                                  audioConfig: saved.audioConfig,
-                                 audioOnPC: saved.audioOnPC)
+                                 audioOnPC: saved.audioOnPC,
+                                 optimizeGames: saved.optimizeGames,
+                                 btMouse: saved.btMouse)
         video = savedVideo
         controls = ControlValues(onscreenControls: saved.onscreenControls,
                                  onScreenGamepad: saved.onScreenGamepad,
@@ -650,6 +686,8 @@ final class StreamMenuState: ObservableObject {
         settings.audioConfig = values.audioConfig
         settings.audioOnPC = values.audioOnPC
         settings.multiController = values.multiController
+        settings.optimizeGames = values.optimizeGames
+        settings.btMouse = values.btMouse
         settings.onscreenControls = controls.onscreenControls
         settings.onScreenGamepad = controls.onScreenGamepad
         settings.absoluteTouch = controls.absoluteTouch
@@ -692,63 +730,69 @@ final class StreamMenuState: ObservableObject {
 
     /// ← / → (or a tap on the arrows): previous / next value; toggles: ← off, → on
     func adjust(_ id: String, by delta: Int) {
-        switch id {
-        case "res":
+        guard let key = SettingKey(rawValue: id) else { return }
+        switch key {
+        case .resolution:
             let next = cycle(resolutionOptions.first { $0.width == video.width && $0.height == video.height }
                              ?? resolutionOptions[0], in: resolutionOptions, by: delta)
             video.width = next.width
             video.height = next.height
             // A new resolution or frame rate: the recommended bitrate (one set by hand stays until then)
             video.bitrate = recommendedBitrate
-        case "fps":
+        case .framerate:
             video.framerate = cycle(video.framerate, in: framerates, by: delta)
             video.bitrate = recommendedBitrate
-        case "bitrate": video.bitrate = cycle(video.bitrate, in: bitrateOptions, by: delta)
-        case "codec":
+        case .bitrate: video.bitrate = cycle(video.bitrate, in: bitrateOptions, by: delta)
+        case .codec:
             video.codec = cycle(video.codec, in: codecs, by: delta)
             if !hdrAvailable { video.hdr = false }
-        case "hdr": if hdrAvailable { video.hdr = delta > 0 }
-        case "pacing": video.framePacing = delta > 0
-        case "audio": video.audioConfig = cycle(video.audioConfig, in: StreamOptions.audioChannels, by: delta)
-        case "audioPC": video.audioOnPC = delta > 0
-        case "menubutton":
+        case .hdr: if hdrAvailable { video.hdr = delta > 0 }
+        case .framePacing: video.framePacing = delta > 0
+        case .audioChannels: video.audioConfig = cycle(video.audioConfig, in: StreamOptions.audioChannels, by: delta)
+        case .audioOnPC: video.audioOnPC = delta > 0
+        case .optimizeGames: video.optimizeGames = delta > 0
+        case .statsOverlay:
+            // Saved, and shown or hidden now
+            let on = delta > 0
+            others.statsOverlay = on
+            controlsChanged()
+            if statsVisible != on { onAction?("stats") }
+        case .alwaysShowMenuButton:
             controls.alwaysShowButton = delta > 0
             UserDefaults.standard.set(controls.alwaysShowButton, forKey: "StarlightAlwaysShowMenuButton")
-        case "multi": video.multiController = delta > 0
-        case "touch":
+        case .multiController: video.multiController = delta > 0
+        case .btMouse: video.btMouse = delta > 0
+        case .touchMode:
             controls.absoluteTouch.toggle()
             controlsChanged()
-        case "osc":
+        case .controllerLayout:
             controls.onscreenControls = cycle(controls.onscreenControls, in: StreamOptions.layouts, by: delta)
             controlsChanged()
-        case "gamepad":
+        case .onScreenGamepad:
             controls.onScreenGamepad = delta > 0
             gamepadEdited = true
             controlsChanged()
-        case "swap":
+        case .swapABXY:
             controls.swapABXY = delta > 0
             controlsChanged()
-        default: break
         }
     }
 
     /// ✕ (or a tap on the row): toggles flip, choices go to the next value, Apply applies
     func select(_ id: String) {
-        switch id {
-        case "apply": applyAndReconnect()
-        case "hdr": if hdrAvailable { adjust(id, by: video.hdr ? -1 : 1) }
-        case "pacing": adjust(id, by: video.framePacing ? -1 : 1)
-        case "multi": adjust(id, by: video.multiController ? -1 : 1)
-        case "swap": adjust(id, by: controls.swapABXY ? -1 : 1)
-        case "gamepad": adjust(id, by: controls.onScreenGamepad ? -1 : 1)
-        case "audioPC": adjust(id, by: video.audioOnPC ? -1 : 1)
-        case "menubutton": adjust(id, by: controls.alwaysShowButton ? -1 : 1)
-        default: adjust(id, by: 1)
+        if id == "apply" { applyAndReconnect(); return }
+        guard let key = SettingKey(rawValue: id) else { return }
+        let r = row(key)
+        if r.isToggle {
+            if !r.disabled { adjust(id, by: r.isOn ? -1 : 1) }
+        } else {
+            adjust(id, by: 1)
         }
     }
 
     func leaveControls() {
         video.multiController = savedVideo.multiController
+        video.btMouse = savedVideo.btMouse
         go(to: .main, forward: false, focus: mainFocusIDs.firstIndex(of: "controls") ?? 0)
     }
 
@@ -873,11 +917,11 @@ struct StreamMenuView: View {
             ScrollViewReader { proxy in
                 FittingScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        sectionTitle("Video")
-                        ForEach(state.videoRows) { settingRow($0, focused: focusedID == $0.id) }
-                        sectionTitle("Audio")
-                        ForEach(state.audioRows) { settingRow($0, focused: focusedID == $0.id) }
-                        Text("Changes here reconnect the stream. The game keeps running on your PC.")
+                        ForEach(state.sections("settings")) { section in
+                            sectionTitle(section.title)
+                            ForEach(state.rows(section)) { settingRow($0, focused: focusedID == $0.id) }
+                        }
+                        Text(state.footer("settings") ?? "")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
@@ -891,7 +935,7 @@ struct StreamMenuView: View {
                 }
             }
 
-            if state.videoChanged {
+            if state.needsReconnect("settings") {
                 Button { state.applyAndReconnect() } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
                         .slFont(16, weight: .semibold)
@@ -905,7 +949,7 @@ struct StreamMenuView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(StreamMenuState.pageSpring, value: state.videoChanged)
+        .animation(StreamMenuState.pageSpring, value: state.needsReconnect("settings"))
     }
 
     // MARK: Controls page
@@ -923,8 +967,10 @@ struct StreamMenuView: View {
 
             FittingScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(state.controlRows) { settingRow($0, focused: focusedID == $0.id) }
-                    Text("These apply right away, but Multi-Controller Mode, which reconnects the stream. The game keeps running on your PC.")
+                    ForEach(state.sections("controls")) { section in
+                        ForEach(state.rows(section)) { settingRow($0, focused: focusedID == $0.id) }
+                    }
+                    Text(state.footer("controls") ?? "")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
@@ -932,7 +978,7 @@ struct StreamMenuView: View {
                 .padding(.vertical, 2)
             }
 
-            if state.controlsNeedReconnect {
+            if state.needsReconnect("controls") {
                 Button { state.applyAndReconnect() } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
                         .slFont(16, weight: .semibold)
@@ -946,7 +992,7 @@ struct StreamMenuView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(StreamMenuState.pageSpring, value: state.controlsNeedReconnect)
+        .animation(StreamMenuState.pageSpring, value: state.needsReconnect("controls"))
     }
 
     // MARK: Guests page (Rubylight)

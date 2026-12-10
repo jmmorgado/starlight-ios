@@ -654,126 +654,23 @@ struct StreamSettingsView: View {
             }
 
 
-            if showsStreamValues {
-            Section("Video") {
-                Picker("Resolution", selection: $resolutionIndex) {
-                    ForEach(Array(resolutions.enumerated()), id: \.offset) { index, res in
-                        Text("\(res.label) · \(res.width)×\(res.height)").tag(index)
-                    }
-                    Text("Custom").tag(customIndex)
-                }
-                .settingsFocus("st-res", scope: scope, adjust: { step(&resolutionIndex, in: Array(0...customIndex), by: $0) }) {
-                    step(&resolutionIndex, in: Array(0...customIndex), by: 1, wrap: true)
-                }
-                if resolutionIndex == customIndex {
-                    HStack {
-                        TextField("Width", text: $customWidth).keyboardType(.numberPad)
-                            .focused($customField, equals: 0)
-                        Text("×").foregroundStyle(.secondary)
-                        TextField("Height", text: $customHeight).keyboardType(.numberPad)
-                            .focused($customField, equals: 1)
-                    }
-                    .settingsFocus("st-custom", scope: scope) { customField = 0 }
-                }
-                Picker("Frame Rate", selection: $framerate) {
-                    ForEach(StreamOptions.allFramerates, id: \.self) { fps in
-                        Text("\(fps) FPS").tag(fps).unavailable(!options.supports(framerate: fps))
+            // Sections, order and names come from the settings definition (Core/Settings), the same on every device
+            ForEach(schema.sections()) { section in
+                if sectionVisible(section) {
+                    Section {
+                        ForEach(section.items.filter(itemVisible), id: \.self) { key in
+                            settingRow(key)
+                        }
+                    } header: {
+                        Text(section.title)
+                    } footer: {
+                        if let footer = section.footer {
+                            Text(footer)
+                        } else if section.id == "controls" {
+                            controlsFooter
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .settingsFocus("st-fps", scope: scope, adjust: { step(&framerate, in: framerates, by: $0) }) {
-                    step(&framerate, in: framerates, by: 1, wrap: true)
-                }
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text("Bitrate")
-                        Spacer()
-                        Text(String(format: "%.1f Mbps", bitrateMbps)).foregroundStyle(.secondary)
-                    }
-                    Slider(value: bitrateIndex, in: 0...Double(max(bitrateOptions.count - 1, 1)), step: 1)
-                    if let recommended = recommendedBitrate {
-                        Text(String(format: "Recommended: %g Mbps", Double(recommended) / 1000))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .settingsFocus("st-bitrate", scope: scope, adjust: { delta in
-                    let options = bitrateOptions
-                    let index = options.firstIndex(of: Int(bitrateMbps * 1000)) ?? 0
-                    bitrateMbps = Double(options[min(max(index + delta, 0), options.count - 1)]) / 1000
-                }) {}
-                Picker("Video Codec", selection: $codec) {
-                    ForEach(StreamOptions.allCodecs, id: \.self) { c in
-                        Text(StreamOptions.codecName(c)).tag(c).unavailable(!options.supports(codec: c))
-                    }
-                }
-                .settingsFocus("st-codec", scope: scope, adjust: { step(&codec, in: codecs, by: $0) }) {
-                    step(&codec, in: codecs, by: 1, wrap: true)
-                }
-                if hdrAvailable {
-                    switchRow("HDR", $hdr, id: "st-hdr")
-                } else {
-                    // Greyed out and off: the device can't show HDR, or H.264 is chosen
-                    Toggle("HDR", isOn: .constant(false))
-                        .disabled(true)
-                        .settingsFocus("st-hdr", scope: scope, adjust: { _ in }) {}
-                }
-                switchRow("Smoothest Video (frame pacing)", $framePacing, id: "st-pacing")
-            }
-
-            }
-
-            if selectedHost.isEmpty {
-            Section {
-                Picker("Touch Mode", selection: $absoluteTouch) {
-                    Text("Touchpad").tag(false)
-                    Text("Touchscreen").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .settingsFocus("st-touch", scope: scope, adjust: { absoluteTouch = $0 > 0 }) { absoluteTouch.toggle() }
-                Picker("Controller Layout", selection: $onscreenControls) {
-                    ForEach(StreamOptions.layouts, id: \.self) { Text(StreamOptions.layoutName($0)).tag($0) }
-                }
-                .settingsFocus("st-osc", scope: scope, adjust: { step(&onscreenControls, in: StreamOptions.layouts, by: $0) }) {
-                    step(&onscreenControls, in: StreamOptions.layouts, by: 1, wrap: true)
-                }
-                switchRow("On-Screen Gamepad", Binding(get: { onScreenGamepad }, set: { on in
-                    onScreenGamepad = on
-                    gamepadEdited = true
-                    save()
-                }), id: "st-gamepad")
-                switchRow("Multi-Controller Mode", $multiController, id: "st-multi")
-                switchRow("Swap A/B and X/Y Buttons", $swapABXY, id: "st-swap")
-                switchRow("Bluetooth Mouse Support", $btMouse, id: "st-mouse")
-                switchRow("Always Show Menu Button", $alwaysShowMenuButton, id: "st-menubutton")
-            } header: {
-                Text("Controls")
-            } footer: {
-                Text("Controller Layout follows the last controller you connected, or your choice here, whichever came last. On-Screen Gamepad turns off when a controller, keyboard or mouse connects, and back on when they're all disconnected (in Touchscreen mode it stays off); turned on or off here, it stays so until something is connected or disconnected. Its ••• opens the stream menu; Always Show Menu Button keeps the ••• at the top centre without it. Otherwise, hold the top centre of the screen.")
-            }
-            }
-
-            if showsStreamValues {
-            Section {
-                Picker("Audio Channels", selection: $audioConfig) {
-                    ForEach(StreamOptions.audioChannels, id: \.self) { Text(StreamOptions.audioName($0)).tag($0) }
-                }
-                .settingsFocus("st-channels", scope: scope, adjust: { step(&audioConfig, in: StreamOptions.audioChannels, by: $0) }) {
-                    step(&audioConfig, in: StreamOptions.audioChannels, by: 1, wrap: true)
-                }
-                switchRow("Play Audio on PC", $audioOnPC, id: "st-audio")
-            } header: {
-                Text("Audio")
-            } footer: {
-                Text("Surround needs a sound output with that many channels, like a TV or receiver over HDMI. Otherwise it plays in stereo.")
-            }
-
-            Section("Host") {
-                switchRow("Optimize Game Settings", $optimizeGames, id: "st-optimize")
-                if selectedHost.isEmpty {
-                    switchRow("Statistics Overlay", $statsOverlay, id: "st-stats")
-                }
-            }
             }
         }
         .modifier(FocusScrollFollower(proxy: proxy))
@@ -795,6 +692,139 @@ struct StreamSettingsView: View {
         .onDisappear(perform: save)
         .modifier(SaveOnChange(apply: videoChanges))
         .modifier(SaveOnChange(apply: controlChanges))
+    }
+
+    // MARK: Rows, by setting (Core/Settings/StreamSettings.json says which, in what order)
+
+    private var schema: SettingsSchema { .shared }
+
+    /// Video, Audio and Host show for every PC, or for a PC with its own settings; Controls only for every PC
+    private func sectionVisible(_ section: SettingsSchema.Section) -> Bool {
+        section.id == "controls" ? selectedHost.isEmpty : showsStreamValues
+    }
+
+    /// The statistics overlay is the same for every PC
+    private func itemVisible(_ key: SettingKey) -> Bool {
+        key == .statsOverlay ? selectedHost.isEmpty : true
+    }
+
+    private var controlsFooter: some View {
+                Text("Controller Layout follows the last controller you connected, or your choice here, whichever came last. On-Screen Gamepad turns off when a controller, keyboard or mouse connects, and back on when they're all disconnected (in Touchscreen mode it stays off); turned on or off here, it stays so until something is connected or disconnected. Its ••• opens the stream menu; Always Show Menu Button keeps the ••• at the top centre without it. Otherwise, hold the top centre of the screen.")
+    }
+
+    @ViewBuilder private func settingRow(_ key: SettingKey) -> some View {
+        switch key {
+        case .resolution:
+                Picker(schema.title(.resolution), selection: $resolutionIndex) {
+                    ForEach(Array(resolutions.enumerated()), id: \.offset) { index, res in
+                        Text("\(res.label) · \(res.width)×\(res.height)").tag(index)
+                    }
+                    Text("Custom").tag(customIndex)
+                }
+                .settingsFocus("st-res", scope: scope, adjust: { step(&resolutionIndex, in: Array(0...customIndex), by: $0) }) {
+                    step(&resolutionIndex, in: Array(0...customIndex), by: 1, wrap: true)
+                }
+                if resolutionIndex == customIndex {
+                    HStack {
+                        TextField("Width", text: $customWidth).keyboardType(.numberPad)
+                            .focused($customField, equals: 0)
+                        Text("×").foregroundStyle(.secondary)
+                        TextField("Height", text: $customHeight).keyboardType(.numberPad)
+                            .focused($customField, equals: 1)
+                    }
+                    .settingsFocus("st-custom", scope: scope) { customField = 0 }
+                }
+        case .framerate:
+                Picker(schema.title(.framerate), selection: $framerate) {
+                    ForEach(StreamOptions.allFramerates, id: \.self) { fps in
+                        Text("\(fps) FPS").tag(fps).unavailable(!options.supports(framerate: fps))
+                    }
+                }
+                .pickerStyle(.segmented)
+                .settingsFocus("st-fps", scope: scope, adjust: { step(&framerate, in: framerates, by: $0) }) {
+                    step(&framerate, in: framerates, by: 1, wrap: true)
+                }
+        case .bitrate:
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text(schema.title(.bitrate))
+                        Spacer()
+                        Text(String(format: "%.1f Mbps", bitrateMbps)).foregroundStyle(.secondary)
+                    }
+                    Slider(value: bitrateIndex, in: 0...Double(max(bitrateOptions.count - 1, 1)), step: 1)
+                    if let recommended = recommendedBitrate {
+                        Text(String(format: "Recommended: %g Mbps", Double(recommended) / 1000))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .settingsFocus("st-bitrate", scope: scope, adjust: { delta in
+                    let options = bitrateOptions
+                    let index = options.firstIndex(of: Int(bitrateMbps * 1000)) ?? 0
+                    bitrateMbps = Double(options[min(max(index + delta, 0), options.count - 1)]) / 1000
+                }) {}
+        case .codec:
+                Picker(schema.title(.codec), selection: $codec) {
+                    ForEach(StreamOptions.allCodecs, id: \.self) { c in
+                        Text(StreamOptions.codecName(c)).tag(c).unavailable(!options.supports(codec: c))
+                    }
+                }
+                .settingsFocus("st-codec", scope: scope, adjust: { step(&codec, in: codecs, by: $0) }) {
+                    step(&codec, in: codecs, by: 1, wrap: true)
+                }
+        case .hdr:
+                if hdrAvailable {
+                    switchRow(schema.title(.hdr), $hdr, id: "st-hdr")
+                } else {
+                    // Greyed out and off: the device can't show HDR, or H.264 is chosen
+                    Toggle(schema.title(.hdr), isOn: .constant(false))
+                        .disabled(true)
+                        .settingsFocus("st-hdr", scope: scope, adjust: { _ in }) {}
+                }
+        case .framePacing:
+                switchRow(schema.title(.framePacing), $framePacing, id: "st-pacing")
+        case .audioChannels:
+                Picker(schema.title(.audioChannels), selection: $audioConfig) {
+                    ForEach(StreamOptions.audioChannels, id: \.self) { Text(StreamOptions.audioName($0)).tag($0) }
+                }
+                .settingsFocus("st-channels", scope: scope, adjust: { step(&audioConfig, in: StreamOptions.audioChannels, by: $0) }) {
+                    step(&audioConfig, in: StreamOptions.audioChannels, by: 1, wrap: true)
+                }
+        case .audioOnPC:
+                switchRow(schema.title(.audioOnPC), $audioOnPC, id: "st-audio")
+        case .optimizeGames:
+                switchRow(schema.title(.optimizeGames), $optimizeGames, id: "st-optimize")
+        case .statsOverlay:
+                switchRow(schema.title(.statsOverlay), $statsOverlay, id: "st-stats")
+        case .controllerLayout:
+                Picker(schema.title(.controllerLayout), selection: $onscreenControls) {
+                    ForEach(StreamOptions.layouts, id: \.self) { Text(StreamOptions.layoutName($0)).tag($0) }
+                }
+                .settingsFocus("st-osc", scope: scope, adjust: { step(&onscreenControls, in: StreamOptions.layouts, by: $0) }) {
+                    step(&onscreenControls, in: StreamOptions.layouts, by: 1, wrap: true)
+                }
+        case .touchMode:
+                Picker(schema.title(.touchMode), selection: $absoluteTouch) {
+                    Text(schema.label(.touchMode, 0) ?? "Touchpad").tag(false)
+                    Text(schema.label(.touchMode, 1) ?? "Touchscreen").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .settingsFocus("st-touch", scope: scope, adjust: { absoluteTouch = $0 > 0 }) { absoluteTouch.toggle() }
+        case .onScreenGamepad:
+                switchRow(schema.title(.onScreenGamepad), Binding(get: { onScreenGamepad }, set: { on in
+                    onScreenGamepad = on
+                    gamepadEdited = true
+                    save()
+                }), id: "st-gamepad")
+        case .multiController:
+                switchRow(schema.title(.multiController), $multiController, id: "st-multi")
+        case .swapABXY:
+                switchRow(schema.title(.swapABXY), $swapABXY, id: "st-swap")
+        case .btMouse:
+                switchRow(schema.title(.btMouse), $btMouse, id: "st-mouse")
+        case .alwaysShowMenuButton:
+                switchRow(schema.title(.alwaysShowMenuButton), $alwaysShowMenuButton, id: "st-menubutton")
+        }
     }
 
     // The settings' change handlers, in two groups (one long chain is too much for the compiler)

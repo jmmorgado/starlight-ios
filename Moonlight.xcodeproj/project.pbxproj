@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000D00C0008 /* TVStreamMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */; };
+		5A7A1C0000000000E0040002 /* SettingsSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E0040001 /* SettingsSchema.swift */; };
+		5A7A1C0000000000E0040003 /* SettingsSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E0040001 /* SettingsSchema.swift */; };
+		5A7A1C0000000000E0040005 /* StreamSettings.json in Resources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E0040004 /* StreamSettings.json */; };
+		5A7A1C0000000000E0040006 /* StreamSettings.json in Resources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E0040004 /* StreamSettings.json */; };
 		5A7A1C0000000000E00302 /* StreamMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00300 /* StreamMenu.swift */; };
 		5A7A1C0000000000E00301 /* StreamMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00300 /* StreamMenu.swift */; };
 		5A7A1C0000000000E00202 /* Trailers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E00200 /* Trailers.swift */; };
@@ -222,6 +227,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVStreamMenu.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E0040001 /* SettingsSchema.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SettingsSchema.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E0040004 /* StreamSettings.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = StreamSettings.json; sourceTree = "<group>"; };
 		5A7A1C0000000000E00300 /* StreamMenu.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StreamMenu.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E00200 /* Trailers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Trailers.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E00100 /* StarlightBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightBridge.swift; sourceTree = "<group>"; };
@@ -456,6 +464,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5A7A1C0000000000E0040000 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				5A7A1C0000000000E0040001 /* SettingsSchema.swift */,
+				5A7A1C0000000000E0040004 /* StreamSettings.json */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
 		5A7A1C0000000000D00A0001 /* TV */ = {
 			isa = PBXGroup;
 			children = (
@@ -465,6 +482,7 @@
 				5A7A1C0000000000D00B0004 /* TVGameDetail.swift */,
 				5A7A1C0000000000D00B0005 /* TVRootView.swift */,
 				5A7A1C0000000000D00B0006 /* TVLibrary.swift */,
+				5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */,
 			);
 			path = TV;
 			sourceTree = "<group>";
@@ -524,6 +542,7 @@
 				5A7A1C0000000000C00A000B /* Steam */,
 				5A7A1C0000000000C00A000F /* Artwork */,
 				5A7A1C0000000000C00A0016 /* Stream */,
+				5A7A1C0000000000E0040000 /* Settings */,
 				5A7A1C0000000000C00A0020 /* Sync */,
 			);
 			path = Core;
@@ -1008,6 +1027,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A7A1C0000000000E0040006 /* StreamSettings.json in Resources */,
 				693B3A9B218638CD00982F7B /* Settings.bundle in Resources */,
 				FB1A681E21328A1B00507771 /* Images.xcassets in Resources */,
 				FB1A67622132419A00507771 /* Assets.xcassets in Resources */,
@@ -1019,6 +1039,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A7A1C0000000000E0040005 /* StreamSettings.json in Resources */,
 				FB290E7919B37D81004C83CF /* iPad.storyboard in Resources */,
 				FB290CFE19B2C406004C83CF /* InfoPlist.strings in Resources */,
 				FB290E7B19B38036004C83CF /* iPhone.storyboard in Resources */,
@@ -1035,6 +1056,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5A7A1C0000000000D00C0006 /* TVLibrary.swift in Sources */,
+				5A7A1C0000000000D00C0008 /* TVStreamMenu.swift in Sources */,
 				5A7A1C0000000000D00C0005 /* TVRootView.swift in Sources */,
 				5A7A1C0000000000D00C0004 /* TVGameDetail.swift in Sources */,
 				5A7A1C0000000000D00C0003 /* TVHome.swift in Sources */,
@@ -1045,6 +1067,7 @@
 				5A7A1C0000000000C00D001F /* ServerFeatures.swift in Sources */,
 				5A7A1C0000000000C00D001C /* StreamSettings.swift in Sources */,
 				5A7A1C0000000000C00D0019 /* StreamOptions.swift in Sources */,
+				5A7A1C0000000000E0040003 /* SettingsSchema.swift in Sources */,
 				5A7A1C0000000000E00302 /* StreamMenu.swift in Sources */,
 				5A7A1C0000000000C00D0015 /* Artwork.swift in Sources */,
 				5A7A1C0000000000C00D0012 /* ImageStore.swift in Sources */,
@@ -1110,6 +1133,7 @@
 				5A7A1C0000000000C00C001E /* ServerFeatures.swift in Sources */,
 				5A7A1C0000000000C00C001B /* StreamSettings.swift in Sources */,
 				5A7A1C0000000000C00C0018 /* StreamOptions.swift in Sources */,
+				5A7A1C0000000000E0040002 /* SettingsSchema.swift in Sources */,
 				5A7A1C0000000000E00301 /* StreamMenu.swift in Sources */,
 				5A7A1C0000000000C00C0014 /* Artwork.swift in Sources */,
 				5A7A1C0000000000C00C0011 /* ImageStore.swift in Sources */,

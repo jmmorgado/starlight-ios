@@ -155,6 +155,11 @@
     UIView *_loadingBackground;
 #if !TARGET_OS_TV
     StarlightStreamMenu *_streamMenu;
+#else
+    // Starlight: the stream menu on Apple TV (TVStreamMenu.swift), and reconnecting with new settings
+    StarlightTVStreamMenu *_tvMenu;
+    BOOL _tvConnectionReady;
+    BOOL _tvReconnecting;
 #endif
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
@@ -246,14 +251,23 @@
 }
 
 #if TARGET_OS_TV
-- (void)controllerPauseButtonPressed:(id)sender { }
-- (void)controllerPauseButtonDoublePressed:(id)sender {
-    Log(LOG_I, @"Menu double-pressed -- backing out of stream");
-    [self returnToMainFrame];
+// Starlight: Back and Play/Pause on the Siri Remote open the stream menu instead of leaving the stream
+// (leaving is done from the menu). With the menu open, Back goes back a page or closes it; Play/Pause closes it.
+- (void)controllerPauseButtonPressed:(id)sender {
+    if (_tvMenu.isOpen) {
+        [_tvMenu back];
+    }
+    else {
+        [self openTVMenu];
+    }
 }
 - (void)controllerPlayPauseButtonPressed:(id)sender {
-    Log(LOG_I, @"Play/Pause button pressed -- backing out of stream");
-    [self returnToMainFrame];
+    if (_tvMenu.isOpen) {
+        [_tvMenu close];
+    }
+    else {
+        [self openTVMenu];
+    }
 }
 #endif
 
@@ -310,21 +324,16 @@
 #endif
     
 #if TARGET_OS_TV
-    if (!_menuTapGestureRecognizer || !_menuDoubleTapGestureRecognizer || !_playPauseTapGestureRecognizer) {
+    // Starlight: a single Back press opens the stream menu (no double press to leave: that's in the menu)
+    if (!_menuTapGestureRecognizer || !_playPauseTapGestureRecognizer) {
         _menuTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(controllerPauseButtonPressed:)];
         _menuTapGestureRecognizer.allowedPressTypes = @[@(UIPressTypeMenu)];
 
         _playPauseTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(controllerPlayPauseButtonPressed:)];
         _playPauseTapGestureRecognizer.allowedPressTypes = @[@(UIPressTypePlayPause)];
-        
-        _menuDoubleTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(controllerPauseButtonDoublePressed:)];
-        _menuDoubleTapGestureRecognizer.numberOfTapsRequired = 2;
-        [_menuTapGestureRecognizer requireGestureRecognizerToFail:_menuDoubleTapGestureRecognizer];
-        _menuDoubleTapGestureRecognizer.allowedPressTypes = @[@(UIPressTypeMenu)];
     }
     
     [self.view addGestureRecognizer:_menuTapGestureRecognizer];
-    [self.view addGestureRecognizer:_menuDoubleTapGestureRecognizer];
     [self.view addGestureRecognizer:_playPauseTapGestureRecognizer];
 
 #else
@@ -1976,6 +1985,196 @@
 }
 #endif
 
+#if TARGET_OS_TV
+#pragma mark - Stream menu on Apple TV (Starlight)
+
+// Ready once connected: over the stream, transparent and out of the way until opened
+- (void)prepareTVMenu {
+    if (_tvMenu != nil) {
+        return;
+    }
+    _tvMenu = [[StarlightTVStreamMenu alloc] initWithGameName:self.streamConfig.appName ?: @""
+                                                 statsVisible:(_statsUpdateTimer != nil)];
+    __weak StreamFrameViewController* weakSelf = self;
+    _tvMenu.onAction = ^(NSString* action) {
+        [weakSelf tvMenuAction:action];
+    };
+    _tvMenu.onOpenChanged = ^(BOOL open) {
+        StreamFrameViewController* strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            return;
+        }
+        // Open: the remote and controllers drive the menu (nothing reaches the PC); closed: back to the game
+        strongSelf.controllerUserInteractionEnabled = open;
+        [strongSelf setNeedsFocusUpdate];
+        [strongSelf updateFocusIfNeeded];
+    };
+    UIViewController* menu = _tvMenu.viewController;
+    [self addChildViewController:menu];
+    menu.view.frame = self.view.bounds;
+    menu.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:menu.view];
+    [menu didMoveToParentViewController:self];
+}
+
+- (void)openTVMenu {
+    if (_tvMenu == nil) {
+        // Still connecting: Back leaves, as before the stream started
+        [self returnToMainFrame];
+        return;
+    }
+    [self.view bringSubviewToFront:_tvMenu.viewController.view];
+    [_tvMenu open];
+}
+
+- (NSArray<id<UIFocusEnvironment>>*)preferredFocusEnvironments {
+    if (_tvMenu != nil && _tvMenu.isOpen) {
+        return @[_tvMenu.viewController];
+    }
+    return [super preferredFocusEnvironments];
+}
+
+- (void)tvToggleStats {
+    if (_statsUpdateTimer != nil) {
+        [_statsUpdateTimer invalidate];
+        _statsUpdateTimer = nil;
+        [self updateOverlayText:nil];
+    }
+    else {
+        _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
+                                                             target:self
+                                                           selector:@selector(updateStatsOverlay)
+                                                           userInfo:nil
+                                                            repeats:YES];
+        [self updateStatsOverlay];
+    }
+    [_tvMenu setStatsVisible:(_statsUpdateTimer != nil)];
+}
+
+- (void)tvMenuAction:(NSString*)action {
+    if ([action isEqualToString:@"keyboard"]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self->_streamView toggleKeyboard];
+        });
+    }
+    else if ([action isEqualToString:@"stats"]) {
+        [self tvToggleStats];
+    }
+    else if ([action isEqualToString:@"controls"]) {
+        // Saved in Settings › Starlight's keys: apply what doesn't need a reconnection
+        _settings = [[[DataManager alloc] init] getSettings];
+        self.streamConfig.swapABXYButtons = _settings.swapABXYButtons;
+        [_controllerSupport setSwapABXYButtons:_settings.swapABXYButtons];
+    }
+    else if ([action isEqualToString:@"reconnect"]) {
+        [self tvReconnect];
+    }
+    else if ([action isEqualToString:@"disconnect"]) {
+        [self returnToMainFrame];
+    }
+    else if ([action isEqualToString:@"quit"]) {
+        // The main screen sends the quit request once the stream has closed
+        UIViewController* root = self.navigationController.viewControllers.firstObject;
+        if ([root isKindOfClass:[MainFrameViewController class]]) {
+            [(MainFrameViewController*)root quitAppAfterStreamOnHostAddress:self.streamConfig.host];
+        }
+        [self returnToMainFrame];
+    }
+}
+
+// New stream settings from the menu: reconnect with them (the game keeps running on the PC), as on iPhone
+- (void)tvReconnect {
+    if (!_tvConnectionReady || _tvReconnecting) {
+        return;
+    }
+    _settings = [[[DataManager alloc] init] getSettings];
+    int width = [_settings.width intValue];
+    int height = [_settings.height intValue];
+    int frameRate = [_settings.framerate intValue];
+    if (frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
+        frameRate = (int)[UIScreen mainScreen].maximumFramesPerSecond;
+    }
+    Log(LOG_I, @"Reconnecting the stream at %dx%d %d FPS, %d kbps", width, height, frameRate, [_settings.bitrate intValue]);
+    _tvReconnecting = YES;
+    _tvConnectionReady = NO;
+    if (_statsUpdateTimer != nil) {
+        [_statsUpdateTimer invalidate];
+        _statsUpdateTimer = nil;
+    }
+    [self updateOverlayText:nil];
+    
+    // Black, a spinner and a line, removed by the connection callbacks as on the first connection
+    UIView* overlay = [[UIView alloc] initWithFrame:self.view.bounds];
+    overlay.backgroundColor = [UIColor blackColor];
+    overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    UIActivityIndicatorView* spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
+    spinner.color = [UIColor whiteColor];
+    [spinner startAnimating];
+    UILabel* label = [[UILabel alloc] init];
+    label.textColor = [UIColor whiteColor];
+    label.text = [NSString stringWithFormat:@"Reconnecting %@ at %dx%d...", self.streamConfig.appName ?: @"", width, height];
+    [label sizeToFit];
+    CGPoint middle = CGPointMake(CGRectGetMidX(overlay.bounds), CGRectGetMidY(overlay.bounds));
+    label.center = middle;
+    spinner.center = CGPointMake(middle.x, middle.y - label.frame.size.height - spinner.frame.size.height);
+    [overlay addSubview:spinner];
+    [overlay addSubview:label];
+    [self.view addSubview:overlay];
+    [_loadingBackground removeFromSuperview];
+    _loadingBackground = overlay;
+    [_stageLabel removeFromSuperview];
+    _stageLabel = label;
+    [_spinner removeFromSuperview];
+    _spinner = spinner;
+    
+    StreamManager* oldStream = _streamMan;
+    _streamMan = nil;
+    [oldStream stopStreamWithCompletion:^{
+        // A moment for the PC to close the old session before resuming
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            for (CALayer* layer in [self->_streamView.layer.sublayers copy]) {
+                if ([layer isKindOfClass:[AVSampleBufferDisplayLayer class]]) {
+                    [layer removeFromSuperlayer];
+                }
+            }
+            self.streamConfig.width = width;
+            self.streamConfig.height = height;
+            self.streamConfig.frameRate = frameRate;
+            [MainFrameViewController applyVideoSettings:self->_settings toConfig:self.streamConfig];
+            self.streamConfig.multiController = self->_settings.multiController;
+            self.streamConfig.gamepadMask = [ControllerSupport getConnectedGamepadMask:self.streamConfig];
+            [self->_controllerSupport setMultiController:self.streamConfig.multiController];
+            [self->_streamView updateStreamAspectRatio:(float)width / (float)height];
+            
+            self->_tvReconnecting = NO;
+            UIApplication.sharedApplication.idleTimerDisabled = YES;
+            self->_streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
+                                                          renderView:self->_streamView
+                                                 connectionCallbacks:self];
+            NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
+            [opQueue addOperation:self->_streamMan];
+        });
+    }];
+}
+
+// ControllerSupportDelegate: holding Start opens or closes the menu; while it's open the system focus moves
+// through it (controllerUserInteractionEnabled), so nothing else to do with the controller here
+- (void)streamMenuRequested {
+    if (_tvMenu.isOpen) {
+        [_tvMenu close];
+    }
+    else {
+        [self openTVMenu];
+    }
+}
+
+- (BOOL)streamMenuVisible {
+    return _tvMenu.isOpen;
+}
+
+- (void)streamMenuNavigate:(NSString*)action { }
+#endif
+
 - (void) connectionStarted {
     Log(LOG_I, @"Connection started");
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -2021,6 +2220,12 @@
         [self checkStreamResolution];
 #endif
         
+#if TARGET_OS_TV
+        self->_tvConnectionReady = YES;
+        self->_tvReconnecting = NO;
+        [self prepareTVMenu];
+#endif
+        
         if (self->_settings.statsOverlay) {
             self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
                                                                        target:self
@@ -2028,6 +2233,9 @@
                                                                      userInfo:nil
                                                                       repeats:YES];
         }
+#if TARGET_OS_TV
+        [self->_tvMenu setStatsVisible:(self->_statsUpdateTimer != nil)];
+#endif
     });
 }
 
@@ -2036,6 +2244,10 @@
 #if !TARGET_OS_TV
     if (_reconnecting) {
         // The old connection, stopped to reconnect
+        return;
+    }
+#else
+    if (_tvReconnecting) {
         return;
     }
 #endif

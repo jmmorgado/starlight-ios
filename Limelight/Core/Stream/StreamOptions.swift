@@ -3,7 +3,8 @@
 //  Starlight
 //
 //  The stream choices this device can use (resolution, frame rate, bitrate, codec, HDR, audio, layout),
-//  shared by every screen that shows them: Settings and the stream menu, on every platform.
+//  shared by every screen that shows them: Settings and the stream menu, on every platform. The lists and
+//  names come from the settings definition (Core/Settings/StreamSettings.json); the rules for this device are here.
 //
 
 import Foundation
@@ -38,7 +39,7 @@ enum StreamBitrate {
     /// The bitrates to choose from: 5 Mbps, then 10 to 300 in steps of 10, plus the recommended one and any
     /// other value in use. In kbps.
     static func options(recommended: Int, keeping others: [Int] = []) -> [Int] {
-        let steps = [5000] + Array(stride(from: 10_000, through: 300_000, by: 10_000))
+        let steps = SettingsSchema.shared.bitrateSteps
         return Array(Set(steps + [recommended] + others.filter { $0 > 0 })).sorted()
     }
 }
@@ -76,7 +77,7 @@ struct StreamOptions: Equatable {
 
     // MARK: Frame rate
 
-    static let allFramerates = [30, 60, 120]
+    static var allFramerates: [Int] { SettingsSchema.shared.values(.framerate) }
     /// 120 FPS only on a screen that goes above 60 Hz
     var framerates: [Int] { Self.allFramerates.filter { $0 <= max(maxFramerate, 60) } }
     func supports(framerate: Int) -> Bool { framerates.contains(framerate) }
@@ -85,10 +86,8 @@ struct StreamOptions: Equatable {
 
     // MARK: Video codec (0 Automatic, 1 H.264, 2 HEVC, 3 AV1)
 
-    static let allCodecs = [0, 1, 2, 3]
-    static func codecName(_ codec: Int) -> String {
-        ["Automatic", "H.264", "HEVC", "AV1"][min(max(codec, 0), 3)]
-    }
+    static var allCodecs: [Int] { SettingsSchema.shared.values(.codec) }
+    static func codecName(_ codec: Int) -> String { SettingsSchema.shared.label(.codec, codec) ?? "Automatic" }
     /// Automatic and H.264 always; HEVC and AV1 when decoded in hardware
     var codecs: [Int] { [0, 1] + (hevcSupported ? [2] : []) + (av1Supported ? [3] : []) }
     func supports(codec: Int) -> Bool { codecs.contains(codec) }
@@ -113,18 +112,14 @@ struct StreamOptions: Equatable {
 
     // MARK: Audio channels
 
-    static let audioChannels = [2, 6, 8]
-    static func audioName(_ channels: Int) -> String {
-        [2: "Stereo", 6: "5.1 Surround", 8: "7.1 Surround"][channels] ?? "Stereo"
-    }
+    static var audioChannels: [Int] { SettingsSchema.shared.values(.audioChannels) }
+    static func audioName(_ channels: Int) -> String { SettingsSchema.shared.label(.audioChannels, channels) ?? "Stereo" }
     static func valid(audioChannels channels: Int) -> Int { audioChannels.contains(channels) ? channels : 2 }
 
     // MARK: Controller Layout (1 Xbox, 2 DualSense, 3 Nintendo Switch)
 
-    static let layouts = [1, 2, 3]
-    static func layoutName(_ layout: Int) -> String {
-        [1: "Xbox", 2: "DualSense", 3: "Nintendo Switch"][layout] ?? "Xbox"
-    }
+    static var layouts: [Int] { SettingsSchema.shared.values(.controllerLayout) }
+    static func layoutName(_ layout: Int) -> String { SettingsSchema.shared.label(.controllerLayout, layout) ?? "Xbox" }
     static func valid(layout: Int) -> Int { layouts.contains(layout) ? layout : 1 }
 }
 

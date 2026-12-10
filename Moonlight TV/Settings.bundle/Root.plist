@@ -6,7 +6,7 @@
 	<array>
 		<dict>
 			<key>Title</key>
-			<string>Basic Configuration</string>
+			<string>Video</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 		</dict>
@@ -16,7 +16,7 @@
 			<key>Key</key>
 			<string>streamResolution</string>
 			<key>Title</key>
-			<string>Stream Resolution</string>
+			<string>Resolution</string>
 			<key>Titles</key>
 			<array>
 				<string>720p</string>
@@ -65,126 +65,44 @@
 			<string>Bitrate</string>
 			<key>Titles</key>
 			<array>
-				<string>0.5 Mbps</string>
-				<string>1 Mbps</string>
-				<string>2 Mbps</string>
 				<string>5 Mbps</string>
 				<string>10 Mbps</string>
 				<string>20 Mbps</string>
-				<string>25 Mbps</string>
+				<string>30 Mbps</string>
+				<string>40 Mbps</string>
 				<string>50 Mbps</string>
+				<string>60 Mbps</string>
 				<string>70 Mbps</string>
 				<string>80 Mbps</string>
+				<string>90 Mbps</string>
 				<string>100 Mbps</string>
+				<string>110 Mbps</string>
+				<string>120 Mbps</string>
+				<string>130 Mbps</string>
+				<string>140 Mbps</string>
 				<string>150 Mbps</string>
 			</array>
 			<key>Type</key>
 			<string>PSMultiValueSpecifier</string>
 			<key>Values</key>
 			<array>
-				<string>500</string>
-				<string>1000</string>
-				<string>2000</string>
 				<string>5000</string>
 				<string>10000</string>
 				<string>20000</string>
-				<string>25000</string>
+				<string>30000</string>
+				<string>40000</string>
 				<string>50000</string>
+				<string>60000</string>
 				<string>70000</string>
 				<string>80000</string>
+				<string>90000</string>
 				<string>100000</string>
+				<string>110000</string>
+				<string>120000</string>
+				<string>130000</string>
+				<string>140000</string>
 				<string>150000</string>
 			</array>
-		</dict>
-		<dict>
-			<key>DefaultValue</key>
-			<string>2</string>
-			<key>Key</key>
-			<string>audioConfig</string>
-			<key>Title</key>
-			<string>Audio Configuration</string>
-			<key>Titles</key>
-			<array>
-				<string>Stereo</string>
-				<string>LPCM 5.1</string>
-				<string>LPCM 7.1</string>
-			</array>
-			<key>Type</key>
-			<string>PSMultiValueSpecifier</string>
-			<key>Values</key>
-			<array>
-				<string>2</string>
-				<string>6</string>
-				<string>8</string>
-			</array>
-		</dict>
-		<dict>
-			<key>Title</key>
-			<string>Host Options</string>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
-		</dict>
-		<dict>
-			<key>DefaultValue</key>
-			<false/>
-			<key>Key</key>
-			<string>audioOnPC</string>
-			<key>Title</key>
-			<string>Play Audio on Host PC</string>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-		</dict>
-		<dict>
-			<key>DefaultValue</key>
-			<true/>
-			<key>Key</key>
-			<string>optimizeGames</string>
-			<key>Title</key>
-			<string>Optimize Game Settings</string>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-		</dict>
-		<dict>
-			<key>Title</key>
-			<string>Input Options</string>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
-		</dict>
-		<dict>
-			<key>DefaultValue</key>
-			<true/>
-			<key>Key</key>
-			<string>multipleControllers</string>
-			<key>Title</key>
-			<string>Automatic Game Controller Detection</string>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-		</dict>
-		<dict>
-			<key>DefaultValue</key>
-			<false/>
-			<key>Key</key>
-			<string>swapABXYButtons</string>
-			<key>Title</key>
-			<string>Swap A/B and X/Y Buttons</string>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-		</dict>
-		<dict>
-			<key>DefaultValue</key>
-			<false/>
-			<key>Key</key>
-			<string>btMouseSupport</string>
-			<key>Title</key>
-			<string>Citrix X1 Mouse Support</string>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-		</dict>
-		<dict>
-			<key>Title</key>
-			<string>Video Options</string>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
 		</dict>
 		<dict>
 			<key>DefaultValue</key>
@@ -192,7 +110,7 @@
 			<key>Key</key>
 			<string>preferredCodec</string>
 			<key>Title</key>
-			<string>Preferred Codec</string>
+			<string>Video Codec</string>
 			<key>Titles</key>
 			<array>
 				<string>Automatic</string>
@@ -212,39 +130,79 @@
 		</dict>
 		<dict>
 			<key>DefaultValue</key>
-			<string>0</string>
+			<false/>
+			<key>Key</key>
+			<string>enableHdr</string>
+			<key>Title</key>
+			<string>HDR</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
 			<key>Key</key>
 			<string>useFramePacing</string>
 			<key>Title</key>
-			<string>Frame Pacing Preference</string>
+			<string>Smoothest Video (Frame Pacing)</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Surround needs a sound output with that many channels, like a TV or receiver over HDMI. Otherwise it plays in stereo.</string>
+			<key>Title</key>
+			<string>Audio</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>2</string>
+			<key>Key</key>
+			<string>audioConfig</string>
+			<key>Title</key>
+			<string>Audio Channels</string>
 			<key>Titles</key>
 			<array>
-				<string>Lowest Latency</string>
-				<string>Smoothest Video</string>
+				<string>Stereo</string>
+				<string>5.1 Surround</string>
+				<string>7.1 Surround</string>
 			</array>
 			<key>Type</key>
 			<string>PSMultiValueSpecifier</string>
 			<key>Values</key>
 			<array>
-				<string>0</string>
-				<string>1</string>
+				<string>2</string>
+				<string>6</string>
+				<string>8</string>
 			</array>
 		</dict>
 		<dict>
 			<key>DefaultValue</key>
 			<false/>
 			<key>Key</key>
-			<string>enableHdr</string>
+			<string>audioOnPC</string>
 			<key>Title</key>
-			<string>Request HDR Video</string>
+			<string>Play Audio on PC</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 		</dict>
 		<dict>
 			<key>Title</key>
-			<string>Troubleshooting</string>
+			<string>Host</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>optimizeGames</string>
+			<key>Title</key>
+			<string>Optimize Game Settings</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
 		</dict>
 		<dict>
 			<key>DefaultValue</key>
@@ -253,6 +211,42 @@
 			<string>statsOverlay</string>
 			<key>Title</key>
 			<string>Statistics Overlay</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>Title</key>
+			<string>Controls</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>multipleControllers</string>
+			<key>Title</key>
+			<string>Multi-Controller Mode</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>swapABXYButtons</string>
+			<key>Title</key>
+			<string>Swap A/B and X/Y Buttons</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>btMouseSupport</string>
+			<key>Title</key>
+			<string>Bluetooth Mouse Support</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 		</dict>

@@ -1,0 +1,73 @@
+{
+  "comment": "Starlight's stream and controller settings: the one place that says which options exist, what they are called, the values they take, how they are grouped and in what order. Read by Settings and the stream menu on iPhone, iPad and Apple TV (Core/Settings/SettingsSchema.swift), and turned into the Apple TV's Settings app page by tools/gen_tv_settings.py. Each device keeps its own values.",
+  "pages": [
+    { "id": "settings", "title": "Stream Settings", "footer": "Changes here reconnect the stream. The game keeps running on your PC." },
+    { "id": "controls", "title": "Controls", "footer": "These apply right away, but those that reconnect the stream (Multi-Controller Mode, Bluetooth Mouse Support). The game keeps running on your PC." }
+  ],
+  "sections": [
+    { "id": "video", "title": "Video", "page": "settings",
+      "items": ["resolution", "framerate", "bitrate", "codec", "hdr", "framePacing"] },
+    { "id": "audio", "title": "Audio", "page": "settings",
+      "footer": "Surround needs a sound output with that many channels, like a TV or receiver over HDMI. Otherwise it plays in stereo.",
+      "items": ["audioChannels", "audioOnPC"] },
+    { "id": "host", "title": "Host", "page": "settings",
+      "items": ["optimizeGames", "statsOverlay"] },
+    { "id": "controls", "title": "Controls", "page": "controls",
+      "items": ["controllerLayout", "touchMode", "onScreenGamepad", "multiController", "swapABXY", "btMouse", "alwaysShowMenuButton"] }
+  ],
+  "items": {
+    "resolution":   { "title": "Resolution", "type": "choice", "reconnect": true,
+                      "tv": { "key": "streamResolution", "default": 1,
+                              "choices": [[0, "720p"], [1, "1080p"], [3, "1440p"], [2, "4K"]] } },
+    "framerate":    { "title": "Frame Rate", "type": "choice", "reconnect": true, "default": 60,
+                      "choices": [[30, "30 FPS"], [60, "60 FPS"], [120, "120 FPS"]],
+                      "tv": { "key": "framerate" } },
+    "bitrate":      { "title": "Bitrate", "type": "choice", "reconnect": true, "default": 20000,
+                      "steps": { "first": 5000, "from": 10000, "through": 300000, "by": 10000 },
+                      "tv": { "key": "bitrate", "through": 150000 } },
+    "codec":        { "title": "Video Codec", "type": "choice", "reconnect": true, "default": 0,
+                      "choices": [[0, "Automatic"], [1, "H.264"], [2, "HEVC"], [3, "AV1"]],
+                      "tv": { "key": "preferredCodec" } },
+    "hdr":          { "title": "HDR", "type": "toggle", "reconnect": true, "default": false,
+                      "tv": { "key": "enableHdr" } },
+    "framePacing":  { "title": "Smoothest Video (Frame Pacing)", "type": "toggle", "reconnect": true, "default": false,
+                      "tv": { "key": "useFramePacing" } },
+    "audioChannels":{ "title": "Audio Channels", "type": "choice", "reconnect": true, "default": 2,
+                      "choices": [[2, "Stereo"], [6, "5.1 Surround"], [8, "7.1 Surround"]],
+                      "tv": { "key": "audioConfig" } },
+    "audioOnPC":    { "title": "Play Audio on PC", "type": "toggle", "reconnect": true, "default": false,
+                      "tv": { "key": "audioOnPC" } },
+    "optimizeGames":{ "title": "Optimize Game Settings", "type": "toggle", "reconnect": true, "default": true,
+                      "tv": { "key": "optimizeGames" } },
+    "statsOverlay": { "title": "Statistics Overlay", "type": "toggle", "reconnect": false, "default": false,
+                      "tv": { "key": "statsOverlay" } },
+    "controllerLayout": { "title": "Controller Layout", "type": "choice", "reconnect": false, "default": 1,
+                      "choices": [[1, "Xbox"], [2, "DualSense"], [3, "Nintendo Switch"]], "needs": "touch" },
+    "touchMode":    { "title": "Touch Mode", "type": "choice", "reconnect": false, "default": 0,
+                      "choices": [[0, "Touchpad"], [1, "Touchscreen"]], "needs": "touch" },
+    "onScreenGamepad": { "title": "On-Screen Gamepad", "type": "toggle", "reconnect": false, "default": true, "needs": "touch" },
+    "multiController": { "title": "Multi-Controller Mode", "type": "toggle", "reconnect": true, "default": true,
+                      "tv": { "key": "multipleControllers" } },
+    "swapABXY":     { "title": "Swap A/B and X/Y Buttons", "type": "toggle", "reconnect": false, "default": false,
+                      "tv": { "key": "swapABXYButtons" } },
+    "btMouse":      { "title": "Bluetooth Mouse Support", "type": "toggle", "reconnect": true, "default": false,
+                      "tv": { "key": "btMouseSupport" } },
+    "alwaysShowMenuButton": { "title": "Always Show Menu Button", "type": "toggle", "reconnect": false, "default": false, "needs": "touch" }
+  },
+  "tvExtras": [
+    { "title": "Library", "footer": "Trailers play with sound on the Home carousel. Starlight downloads the artwork again the next time it opens.",
+      "items": [
+        { "type": "choice", "title": "Autoplay Trailers", "key": "StarlightTrailerAutoplay", "default": "always", "choices": [["always", "On"], ["off", "Off"]] },
+        { "type": "toggle", "title": "Download Artwork Again", "key": "StarlightRedownloadArtwork", "default": false }
+      ] },
+    { "title": "Reset", "footer": "The next time Starlight opens, it erases what it keeps on this Apple TV: PCs and pairing, settings and downloaded artwork. With iCloud data also on, it erases what follows your Apple ID too, on all your devices.",
+      "items": [
+        { "type": "toggle", "title": "Reset Starlight", "key": "StarlightResetApp", "default": false },
+        { "type": "toggle", "title": "Also Erase iCloud Data", "key": "StarlightResetCloud", "default": false }
+      ] },
+    { "title": "About", "footer": "Starlight is based on Moonlight by the Moonlight Game Streaming Project, licensed under the GNU GPL v3.",
+      "items": [
+        { "type": "value", "title": "Version", "key": "StarlightVersion", "default": "" }
+      ] }
+  ]
+}
