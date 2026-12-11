@@ -48,10 +48,10 @@ extension View {
 /// buttons (the carousel's Next arrow)
 struct TVRevealCircleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration)
+        Reveal(configuration: configuration)
     }
 
-    private struct Body: View {
+    struct Reveal: View {
         let configuration: Configuration
         @Environment(\.isFocused) private var focused
 
