@@ -28,12 +28,12 @@ final class ArtworkRequests: NSObject {
                 reply(options != nil ? ["options": options!] : ["error": true])
             }
         case "setMatch":
-            sgdb.setMatch(forAppName: name, gameId: params["gameId"] as? String ?? "",
+            sgdb.setMatch(appName: name, gameId: params["gameId"] as? String ?? "",
                                     gameName: params["gameName"] as? String ?? "") { ok in
                 reply(["ok": ok])
             }
         case "setImage":
-            sgdb.setArtwork(forAppName: name, kind: params["kind"] as? String ?? SteamGridDBKindGrid,
+            sgdb.setArtwork(appName: name, kind: params["kind"] as? String ?? SteamGridDBKindGrid,
                                       url: params["url"] as? String ?? "") { ok in
                 reply(["ok": ok])
             }

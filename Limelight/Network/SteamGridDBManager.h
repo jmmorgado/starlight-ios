@@ -72,10 +72,10 @@ extern NSString* const SteamGridDBKindIcon;   // square icon
 - (void)artworkOptionsForAppName:(NSString*)name kind:(NSString*)kind completion:(void (^)(NSArray<NSDictionary*>* _Nullable options))completion;
 
 // Matches the name to a specific SteamGridDB game (kept for future downloads) and downloads its artwork
-- (void)setMatchForAppName:(NSString*)name gameId:(NSString*)gameId gameName:(NSString*)gameName completion:(nullable void (^)(BOOL ok))completion;
+- (void)setMatchForAppName:(NSString*)name gameId:(NSString*)gameId gameName:(NSString*)gameName completion:(nullable void (^)(BOOL ok))completion NS_SWIFT_NAME(setMatch(appName:gameId:gameName:completion:));
 
 // Uses a specific image for one kind (kept for future downloads)
-- (void)setArtworkForAppName:(NSString*)name kind:(NSString*)kind url:(NSString*)url completion:(nullable void (^)(BOOL ok))completion;
+- (void)setArtworkForAppName:(NSString*)name kind:(NSString*)kind url:(NSString*)url completion:(nullable void (^)(BOOL ok))completion NS_SWIFT_NAME(setArtwork(appName:kind:url:completion:));
 
 @end
 
