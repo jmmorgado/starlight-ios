@@ -93,6 +93,8 @@ enum TVTab: Hashable {
 struct TVReturn: Equatable {
     let row: String
     let game: String
+    /// Where the chosen card was when the cards opened
+    var frame: CGRect = .zero
 }
 
 /// The Apple TV screens' state. The data is the shared LibraryStore; this only adds navigation.
@@ -103,9 +105,30 @@ final class TVModel: ObservableObject {
     @Published var detail: GameItem?
     /// The game page as cards with the games beside it (a Home row): drawn over the Home, which zooms into it
     @Published var pagedDetail: GameItem?
-    /// The Home row it opened from, and where on the screen the chosen card was (the zoom's centre)
+    /// The Home row it opened from, and where on the screen the chosen card was
     private(set) var pagedRow: String?
-    private(set) var zoomAnchor: UnitPoint = .center
+    private(set) var zoomFrame: CGRect = .zero
+    /// The transition, as on the Apple TV app: the Home zooms in until the chosen card is where the game's card
+    /// will be, then fades as the cards fade in (and the other way back)
+    @Published private(set) var homeZoomed = false
+    @Published private(set) var homeFaded = false
+    @Published private(set) var cardsShown = false
+
+    /// How much the Home grows so the chosen card becomes the game's card
+    var zoomScale: CGFloat {
+        zoomFrame.width > 0 ? TVGameDetailView.cardSize.width / zoomFrame.width : 1.4
+    }
+
+    /// The point the Home grows from, so the chosen card lands exactly on the game's card
+    var zoomAnchor: UnitPoint {
+        let s = zoomScale
+        guard zoomFrame.width > 0, s != 1 else { return .center }
+        let target = CGPoint(x: TV.screen.width / 2,
+                             y: TVGameDetailView.topInset + TVGameDetailView.cardSize.height / 2)
+        let x = (target.x - s * zoomFrame.midX) / (1 - s)
+        let y = (target.y - s * zoomFrame.midY) / (1 - s)
+        return UnitPoint(x: x / TV.screen.width, y: y / TV.screen.height)
+    }
     /// Back on the Home: the row and the game to select (the game that was in front on the cards)
     @Published var returnTo: TVReturn?
     /// The games the page moves through left and right (the row or grid it was opened from)
@@ -134,26 +157,36 @@ final class TVModel: ObservableObject {
         }
         // The row moves forward into the cards, as on the Apple TV app
         pagedRow = row
-        if let frame, frame.width > 0 {
-            zoomAnchor = UnitPoint(x: frame.midX / TV.screen.width, y: frame.midY / TV.screen.height)
-        }
-        withAnimation(TV.pageAnimation) { pagedDetail = game }
+        zoomFrame = frame ?? .zero
+        cardsShown = false
+        pagedDetail = game
+        withAnimation(.smooth(duration: 0.8)) { homeZoomed = true }
+        withAnimation(.easeIn(duration: 0.35).delay(0.3)) { homeFaded = true }
+        withAnimation(.easeOut(duration: 0.45).delay(0.35)) { cardsShown = true }
     }
 
-    /// Back from the cards: the row comes back with the game that was in front selected
+    /// Back from the cards: the row comes back with the game that was in front selected, put where the chosen
+    /// card was, so the Home shrinks back from the game's card into it
     func closePagedDetail(front: String) {
         if let row = pagedRow {
-            returnTo = TVReturn(row: row, game: front)
-            // Into the row where that game is (it's selected there, in view)
-            zoomAnchor = UnitPoint(x: 0.5, y: zoomAnchor.y)
+            returnTo = TVReturn(row: row, game: front, frame: zoomFrame)
         }
-        withAnimation(TV.pageAnimation) { pagedDetail = nil }
+        withAnimation(.easeIn(duration: 0.3)) { cardsShown = false }
+        withAnimation(.easeOut(duration: 0.4).delay(0.1)) { homeFaded = false }
+        withAnimation(.smooth(duration: 0.8)) { homeZoomed = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, !self.cardsShown else { return }
+            self.pagedDetail = nil
+        }
     }
 
     /// Play from a card or the carousel: the streaming layer shows its start screen and the stream
     func play(_ game: GameItem) {
         detail = nil
         pagedDetail = nil
+        homeZoomed = false
+        homeFaded = false
+        cardsShown = false
         library.launch(game)
     }
 

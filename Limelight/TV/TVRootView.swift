@@ -24,11 +24,12 @@ struct TVRootView: View {
                 // Out of reach while the cards are up (the focus stays on them)
                 .disabled(model.pagedDetail != nil)
             if let game = model.pagedDetail {
-                // A Home row opens into the cards: they come forward from the chosen card as the Home zooms
-                // past and fades (and go back the same way)
+                // A Home row opens into the cards: the Home zooms in until the chosen card is the game's card,
+                // then fades into the cards (and back the same way, TVModel.showDetail)
                 TVGameDetailView(game: game, model: model)
                     .ignoresSafeArea()
-                    .transition(.scale(scale: 0.82, anchor: model.zoomAnchor).combined(with: .opacity))
+                    // Never fully transparent: a view at 0 can't take the focus, and the cards need it from the start
+                    .opacity(model.cardsShown ? 1 : 0.02)
                     .zIndex(1)
             }
         }

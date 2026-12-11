@@ -205,7 +205,10 @@ struct TVGameCard: View {
             .frame(width: width, height: width * 9 / 16)
         }
         .buttonStyle(.card)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { newFrame in
+            // Only where it sits on the Home (not while the Home is zoomed into the cards)
+            if model.pagedDetail == nil { frame = newFrame }
+        }
         .contextMenu { TVGameMenuItems(game: game, model: model) }
         .accessibilityLabel(game.name)
     }
@@ -248,9 +251,16 @@ struct TVGameRow: View {
             // animation, since the row is coming back into place)
             .onChange(of: model.returnTo) { _, target in
                 guard let target, target.row == title, games.contains(where: { $0.id == target.game }) else { return }
+                // Where the chosen card was, so the Home shrinks back into it (the row's ends can't go further)
+                let width = TV.screen.width - 400
+                let x = target.frame.width > 0 ? min(max(target.frame.minX / width, 0), 1) : 0.5
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
-                withTransaction(transaction) { proxy.scrollTo(target.game) }
+                withTransaction(transaction) { proxy.scrollTo(target.game, anchor: UnitPoint(x: x, y: 0.5)) }
+            }
+            // The focus once the Home can take it again (the cards are gone)
+            .onChange(of: model.pagedDetail == nil) { _, closed in
+                guard closed, let target = model.returnTo, target.row == title else { return }
                 DispatchQueue.main.async {
                     focused = target.game
                     model.returnTo = nil

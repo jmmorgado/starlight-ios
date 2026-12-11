@@ -34,7 +34,7 @@ Starlight's own interface on Apple TV.
 - **Rubylight on Apple TV**: the launch curtain (the game's art until it's in front, with Show PC Screen when the PC needs you), launcher notices, Guests (let in, deny, change what they can do, kick, block) and Quick Suspend in the stream menu, with Quick Suspend in Settings › Connection. Only with a Rubylight PC that offers them.
 - **Top Shelf on Apple TV**: with Starlight in the top row of the Home Screen, your Continue Playing and Pinned games show above it. Play on the remote starts a game; selecting one opens its page.
 - **Patches, News and Achievements on the Apple TV game page**, as on iPhone and iPad: open any patch or news item to read it full screen.
-- **Opening a game from a Home row on Apple TV**: the row moves forward into the game's cards (with the games beside it), and goes back the same way, with the game you ended on selected in the row. The carousel's ⓘ opens the game's full page on its own.
+- **Opening a game from a Home row on Apple TV**: the Home zooms in until the chosen card fills the place of the game's card, then fades into the game's cards (with the games beside it); Back goes the same way in reverse, with the game you ended on selected in the row. The carousel's ⓘ opens the game's full page on its own.
 - **Apple TV sidebar**: Settings comes right after Library. Buttons and values on Settings and Library are white, without the gold.
 
 ### Fixed

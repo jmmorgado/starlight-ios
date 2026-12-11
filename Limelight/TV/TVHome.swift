@@ -73,8 +73,8 @@ struct TVHomeView: View {
         }
         // A row's game opens into the cards: the Home moves forward from the chosen card and fades, and comes
         // back the same way
-        .scaleEffect(model.pagedDetail != nil ? 1.4 : 1, anchor: model.zoomAnchor)
-        .opacity(model.pagedDetail != nil ? 0 : 1)
+        .scaleEffect(model.homeZoomed ? model.zoomScale : 1, anchor: model.zoomAnchor)
+        .opacity(model.homeFaded ? 0 : 1)
         .ignoresSafeArea()
     }
 

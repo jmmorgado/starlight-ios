@@ -97,6 +97,10 @@ struct TVGameDetailView: View {
         .onAppear {
             centred = game.id
             if paged { focusedCard = game.id }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                // Opening from a Home row, the cards fade in: make sure the game's card has the focus
+                if paged && focusedCard == nil && overlay == nil { focusedCard = front }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { settled = true }
         }
         // The trailer of the game in front, a few seconds after it settles
