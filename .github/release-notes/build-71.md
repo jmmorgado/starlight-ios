@@ -32,7 +32,7 @@ Starlight's own interface on Apple TV.
 - **Smoother Apple TV transitions**: moving between games on the game page and from the carousel down to the rows is slower and the same everywhere, and the pictures' parallax is stronger.
 - **Trailer full screen on Apple TV**: press up on the game page's card (Siri Remote or controller) to watch the trailer full screen; a hint at the top of the card says so. Up on the Home carousel does the same, without restarting the trailer. Only while a trailer plays (not on a still picture). Back or down leaves the full screen, back to the card or the carousel, with the video staying where it is.
 - **Rubylight on Apple TV**: the launch curtain (the game's art until it's in front, with Show PC Screen when the PC needs you), launcher notices, Guests (let in, deny, change what they can do, kick, block) and Quick Suspend in the stream menu, with Quick Suspend in Settings › Connection. Only with a Rubylight PC that offers them.
-- **Top Shelf on Apple TV**: with Starlight in the top row of the Home Screen, your Continue Playing and Pinned games show above it. Play on the remote starts a game; selecting one opens Starlight.
+- **Top Shelf on Apple TV**: with Starlight in the top row of the Home Screen, your Continue Playing and Pinned games show above it. Play on the remote starts a game; selecting one opens its page.
 - **Patches, News and Achievements on the Apple TV game page**, as on iPhone and iPad: open any patch or news item to read it full screen.
 - **Apple TV sidebar**: Settings comes right after Library. Buttons and values on Settings and Library are white, without the gold.
 

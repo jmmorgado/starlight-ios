@@ -4,7 +4,7 @@
 //
 //  The games on the Apple TV's Top Shelf, when Starlight is in the top row of the Home Screen: Continue
 //  Playing and Pinned, as the app last saw them (TVTopShelf in the app writes them to a Keychain item the
-//  two share). Play starts the game; selecting it opens Starlight.
+//  two share). Play starts the game; selecting it opens its page.
 //
 
 import Foundation

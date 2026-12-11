@@ -19,7 +19,7 @@ enum TVTopShelf {
             let image: String?
             /// Play on the remote: starts the game (starlight://launch)
             let play: String
-            /// Select: opens Starlight
+            /// Select: opens the game's page (starlight://game)
             let open: String
         }
         struct Section: Encodable, Equatable {
@@ -44,7 +44,12 @@ enum TVTopShelf {
                 let image = game.steamAppId.map {
                     "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/\($0)/capsule_616x353.jpg"
                 }
-                return Shelf.Item(id: game.id, title: game.name, image: image, play: play, open: "starlight://")
+                var page = URLComponents()
+                page.scheme = "starlight"
+                page.host = "game"
+                page.queryItems = [URLQueryItem(name: "id", value: game.id)]
+                return Shelf.Item(id: game.id, title: game.name, image: image, play: play,
+                                  open: page.url?.absoluteString ?? "starlight://")
             }
         }
         var sections: [Shelf.Section] = []

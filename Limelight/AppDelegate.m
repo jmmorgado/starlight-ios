@@ -77,6 +77,16 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 }
 
 - (BOOL)queueLaunchFromURL:(NSURL*)url {
+    // Starlight: starlight://game?id=<game ID> opens the game's page (the Apple TV's Top Shelf), as Spotlight does
+    if ([[url.scheme lowercaseString] isEqualToString:@"starlight"] && [[url.host lowercaseString] isEqualToString:@"game"]) {
+        NSString* gameId = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems.firstObject.value;
+        if (gameId.length == 0) {
+            return NO;
+        }
+        [[NSUserDefaults standardUserDefaults] setObject:gameId forKey:@"StarlightPendingOpenGame"];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"StarlightOpenGame" object:nil];
+        return YES;
+    }
     if (![[url.scheme lowercaseString] isEqualToString:@"starlight"] ||
         ![[url.host lowercaseString] isEqualToString:@"launch"]) {
         return NO;

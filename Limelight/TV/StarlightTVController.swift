@@ -36,9 +36,25 @@ final class TVScreens: StarlightScreens {
         // The Top Shelf follows Continue Playing and Pinned
         topShelf = library.$games
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
-            .sink { [weak library] _ in
+            .sink { [weak self, weak library] _ in
                 if let library { TVTopShelf.update(library) }
+                self?.openPendingGame()
             }
+        // A game chosen on the Top Shelf (AppDelegate stores it and posts this): its page
+        NotificationCenter.default.addObserver(forName: Notification.Name("StarlightOpenGame"), object: nil,
+                                               queue: .main) { [weak self] _ in
+            self?.openPendingGame()
+        }
+    }
+
+    /// Opens the game the Top Shelf asked for, once the library has it (at launch it may not have it yet)
+    private func openPendingGame() {
+        let key = "StarlightPendingOpenGame"
+        guard let id = UserDefaults.standard.string(forKey: key),
+              let game = model.library.games.first(where: { $0.id == id }) else { return }
+        UserDefaults.standard.removeObject(forKey: key)
+        model.tab = .home
+        model.showDetail(game, in: [game], paged: false)
     }
 
     /// The Starlight screens are in front (no stream): trailers may play
