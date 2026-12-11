@@ -30,6 +30,8 @@ enum TVTopShelf {
     }
 
     private static var last: Shelf?
+    /// How the last update went, in Settings › About (games shared with the Top Shelf, or what went wrong)
+    private(set) static var status = "Not Updated Yet"
 
     static func update(_ library: LibraryStore) {
         // Which games: Core (GameExports); the links: Core (DeepLink)
@@ -44,14 +46,20 @@ enum TVTopShelf {
         guard shelf != last else { return }
         last = shelf
         guard let data = try? JSONEncoder().encode(shelf) else { return }
-        if write(data) {
+        let count = shelf.sections.reduce(0) { $0 + $1.items.count }
+        let result = write(data)
+        if result == errSecSuccess {
+            status = count == 0 ? "No Games" : "\(count) Games"
             TVTopShelfContentProvider.topShelfContentDidChange()
+        } else {
+            status = "Not Shared (\(result))"
+            last = nil
         }
     }
 
-    private static func write(_ data: Data) -> Bool {
+    private static func write(_ data: Data) -> OSStatus {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "StarlightSharedKeychainGroup") as? String,
-              !group.isEmpty, !group.hasPrefix(".") else { return false }
+              !group.isEmpty, !group.hasPrefix(".") else { return errSecMissingEntitlement }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "StarlightTopShelf",
@@ -66,6 +74,6 @@ enum TVTopShelf {
         if status == errSecItemNotFound {
             status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
         }
-        return status == errSecSuccess
+        return status
     }
 }

@@ -196,8 +196,10 @@ struct TVGameCard: View {
                         .font(.caption2.weight(.bold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(TV.online, in: Capsule())
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
+                        // A native grey glass, not a colour (as the Apple TV app's badges)
+                        .background(.thinMaterial, in: Capsule())
+                        .environment(\.colorScheme, .dark)
                         .padding(14)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }

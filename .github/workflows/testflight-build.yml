@@ -306,15 +306,20 @@ jobs:
           </plist>
           EXT
               security cms -D -i "$EXT_PROFILE" > "$SIGN_DIR/ext-profile.plist"
+              # Like the app, so the two see the same user's Keychain (the shared Top Shelf item)
               if /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.user-management" "$SIGN_DIR/ext-profile.plist" >/dev/null 2>&1; then
                 /usr/libexec/PlistBuddy -c "Add :com.apple.developer.user-management array" \
                   -c "Add :com.apple.developer.user-management:0 string runs-as-current-user" "$SIGN_DIR/ext-entitlements.plist"
+                echo "$EXT_ID runs as the current Apple TV user"
+              else
+                echo "::warning::$EXT_ID's profile has no user-management: it can't read the app's Keychain item"
               fi
               plutil -lint "$SIGN_DIR/ext-entitlements.plist"
               codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp=none \
                 --entitlements "$SIGN_DIR/ext-entitlements.plist" --generate-entitlement-der \
                 --requirements "$(requirement "$EXT_ID")" "$appex"
               echo "Signed $EXT_ID"
+              codesign -d --entitlements :- "$appex" 2>/dev/null | grep -A1 -E "keychain|user-management" || true
             done
           fi
 

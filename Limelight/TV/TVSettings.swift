@@ -117,6 +117,10 @@ struct TVSettingsView: View {
                     Button {} label: {
                         TVValueRow(title: "Version", symbol: "info.circle", value: version)
                     }
+                    // What the Top Shelf shows above Starlight on the Home Screen (when it's in the top row)
+                    Button {} label: {
+                        TVValueRow(title: "Top Shelf", symbol: "rectangle.stack", value: TVTopShelf.status)
+                    }
                 } header: {
                     Text("About")
                 } footer: {
