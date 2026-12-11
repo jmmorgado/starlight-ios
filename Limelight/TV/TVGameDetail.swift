@@ -112,7 +112,9 @@ struct TVGameDetailView: View {
             LazyHStack(spacing: Self.spacing) {
                 ForEach(games) { item in
                     TVGamePage(game: item, model: model, trailer: trailer, mode: .card, size: Self.cardSize,
-                               grown: false, isCurrent: item.id == current.id && overlay == nil,
+                               // Stays current under the grown page, so its trailer is already showing when the
+                               // page shrinks back (the art doesn't flash over the video)
+                               grown: false, isCurrent: item.id == current.id,
                                animateText: true)
                         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
                         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
@@ -125,7 +127,8 @@ struct TVGameDetailView: View {
                         // Up (remote or controller): the trailer full screen; down: the full page
                         .onMoveCommand { direction in
                             switch direction {
-                            case .up: open(.trailer)
+                            // Only while the trailer plays (not on a still picture)
+                            case .up where trailer.playing: open(.trailer)
                             case .down: open(.full)
                             default: break
                             }
@@ -429,8 +432,8 @@ struct TVGamePage: View {
             .offset(y: textShown ? 0 : 16)
             .padding(.leading, leading)
             .padding(.bottom, bottom)
-            if mode == .card && isCurrent && info?.mainTrailerURL != nil {
-                // As on the Apple TV app: the trailer full screen is a press up away
+            if mode == .card && showsTrailer {
+                // As on the Apple TV app: while the trailer plays, it is a press up away from full screen
                 VStack(spacing: 4) {
                     Image(systemName: "chevron.compact.up")
                         .font(.system(size: 30, weight: .semibold))

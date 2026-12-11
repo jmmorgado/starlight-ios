@@ -58,8 +58,8 @@ struct TVHomeView: View {
                                 .padding(.bottom, inRows ? -24 : -330)
                             rows
                                 .id(Self.firstRow)
+                                // Fades out and back in place (nothing moves, the video stays where it is)
                                 .opacity(carouselFull ? 0 : 1)
-                                .offset(y: carouselFull ? 200 : 0)
                                 // Out of reach while hidden: down from the full screen goes back to the carousel
                                 .disabled(carouselFull)
                         }
@@ -195,12 +195,14 @@ struct TVCarousel: View {
             // Hidden buttons can't take the focus (down must leave the full screen)
             .disabled(fullScreen)
             if fullScreen {
-                // Holds the focus while the trailer is full screen (Back brings the Home back)
+                // Holds the focus while the trailer is full screen (Back brings the Home back). At the top, so
+                // taking the focus doesn't scroll the Home
                 Color.clear
                     .frame(width: 10, height: 10)
                     .focusable()
                     .focusEffectDisabled()
                     .focused($focused, equals: .video)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -211,7 +213,8 @@ struct TVCarousel: View {
         // Up from the buttons: the picture and trailer on the whole screen, as on the Apple TV app
         .onMoveCommand { direction in
             switch direction {
-            case .up where !fullScreen: setFullScreen(true)
+            // Only while a trailer plays (not on a still picture)
+            case .up where !fullScreen && trailer.playing: setFullScreen(true)
             case .down where fullScreen: setFullScreen(false)
             default: break
             }
