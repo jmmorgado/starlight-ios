@@ -87,6 +87,9 @@ jobs:
       - name: Apple TV Settings page matches the settings definition
         run: python3 tools/gen_tv_settings.py --check
 
+      - name: The shared Core is built by every app target
+        run: python3 tools/core_files.py --check
+
       - name: Build (Release, appletvos, unsigned)
         run: |
           xcodebuild -project Moonlight.xcodeproj \
