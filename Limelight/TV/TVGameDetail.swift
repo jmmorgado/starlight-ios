@@ -261,6 +261,12 @@ struct TVGamePage: View {
         }
         .background(Color(white: 0.06))
         .defaultFocus($focus, mode == .trailer ? .video : (current.isInstalled ? .play : .menu))
+        // The full page opens on Play (or the menu, for a game that isn't on the PC)
+        .onAppear {
+            if mode == .full {
+                DispatchQueue.main.async { focus = current.isInstalled ? .play : .menu }
+            }
+        }
         .onAppear { if !animateText { textShown = true } }
         .task(id: game.id) {
             guard animateText else { return }
@@ -404,6 +410,9 @@ struct TVGamePage: View {
                     .opacity(showsTrailer ? 1 : 0)
                     .animation(.easeInOut(duration: 0.8), value: showsTrailer)
             }
+            // The picture stays where it is on the screen while the card grows: only the part the card hid
+            // shows up around it (the card isn't centred vertically on the screen)
+            .offset(y: TV.screen.height / 2 - (grown ? 0 : TVGameDetailView.topInset) - size.height / 2)
             .frame(width: size.width, height: size.height)
             .visualEffect { content, proxy in
                 content.offset(x: mode == .card ? -(proxy.frame(in: .scrollView(axis: .horizontal)).minX

@@ -45,7 +45,8 @@ Starlight's own interface on Apple TV.
 - Apple TV game page: leaving the trailer full screen after moving to another game went back to the first game.
 - Apple TV Home: leaving the carousel's full-screen trailer scrolled down to the first row instead of staying on the carousel.
 - Apple TV game page: in the trailer full screen, down didn't leave it and Back closed the page (with the trailer still playing).
-- Apple TV game page: moving between games sometimes left the game in front dimmed.
+- Apple TV game page: moving between games sometimes left the game in front dimmed; the trailer no longer shifts as it grows to full screen (it stays in place and the rest of the picture shows around it); the full page opens with Play selected.
+- Apple TV Home: the carousel's Next arrow shows the white circle only when selected, and the "Press up" hint no longer moves the trailer.
 - Apple TV stream menu: Quit Game and Cancel showed to the left of the game's name.
 
 ### Under the hood

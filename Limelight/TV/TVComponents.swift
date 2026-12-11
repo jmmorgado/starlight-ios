@@ -44,6 +44,31 @@ extension View {
     }
 }
 
+/// A circle button that is just its symbol until it's selected, then the white circle of the Apple TV app's
+/// buttons (the carousel's Next arrow)
+struct TVRevealCircleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Body(configuration: configuration)
+    }
+
+    private struct Body: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .frame(width: 66, height: 66)
+                .background(Circle().fill(focused ? Color.white : Color.clear))
+                .scaleEffect(focused ? (configuration.isPressed ? 1.0 : 1.1) : 1)
+                .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 14, y: 8)
+                .animation(.easeOut(duration: 0.18), value: focused)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
+}
+
 /// A game's artwork file (cover, background or logo), from the cache; a quiet placeholder while there's none
 struct TVArtwork: View {
     let path: String?

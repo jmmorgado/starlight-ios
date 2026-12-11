@@ -153,9 +153,10 @@ struct TVCarousel: View {
                 }
                 .foregroundStyle(.white.opacity(0.85))
                 .shadow(color: .black.opacity(0.5), radius: 8)
-                .frame(width: size.width, height: size.height, alignment: .top)
-                // As low as on the game page (the card's top inset plus the same margin)
+                // As low as on the game page (the card's top inset plus the same margin). Inside the frame, so
+                // the carousel keeps its size and nothing else moves
                 .padding(.top, TVGameDetailView.topInset + 24)
+                .frame(width: size.width, height: size.height, alignment: .top)
                 .allowsHitTesting(false)
                 .transition(.opacity)
             }
@@ -275,10 +276,8 @@ struct TVCarousel: View {
                     } label: {
                         Image(systemName: "chevron.right")
                     }
-                    // Just the arrow; the circle shows when it's selected
-                    .buttonStyle(.borderless)
-                    .buttonBorderShape(.circle)
-                    .font(.system(size: 26, weight: .semibold))
+                    // Just the arrow; the white circle shows when it's selected
+                    .buttonStyle(TVRevealCircleButtonStyle())
                     .focused($focused, equals: .next)
                     .accessibilityLabel("Next Game")
                 }
