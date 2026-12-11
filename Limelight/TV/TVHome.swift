@@ -35,7 +35,8 @@ struct TVHomeView: View {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 56) {
                             TVCarousel(games: carouselGames, model: model,
-                                       active: model.screenActive && model.detail == nil && model.tab == .home
+                                       active: model.screenActive && model.detail == nil && model.pagedDetail == nil
+                                           && model.tab == .home
                                            && app.active,
                                        onFocusInside: { inside in
                                            withAnimation(TV.pageAnimation) {
@@ -70,6 +71,10 @@ struct TVHomeView: View {
                 }
             }
         }
+        // A row's game opens into the cards: the Home moves forward from the chosen card and fades, and comes
+        // back the same way
+        .scaleEffect(model.pagedDetail != nil ? 1.4 : 1, anchor: model.zoomAnchor)
+        .opacity(model.pagedDetail != nil ? 0 : 1)
         .ignoresSafeArea()
     }
 
@@ -262,7 +267,8 @@ struct TVCarousel: View {
                 .accessibilityLabel("More")
 
                 Button {
-                    model.showDetail(game, in: games)
+                    // The game page on its own, full page (no games beside it)
+                    model.showDetail(game, in: [game], paged: false)
                 } label: {
                     Image(systemName: "info")
                 }

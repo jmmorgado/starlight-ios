@@ -19,6 +19,22 @@ struct TVRootView: View {
     private var library: LibraryStore { model.library }
 
     var body: some View {
+        ZStack {
+            tabs
+                // Out of reach while the cards are up (the focus stays on them)
+                .disabled(model.pagedDetail != nil)
+            if let game = model.pagedDetail {
+                // A Home row opens into the cards: they come forward from the chosen card as the Home zooms
+                // past and fades (and go back the same way)
+                TVGameDetailView(game: game, model: model)
+                    .ignoresSafeArea()
+                    .transition(.scale(scale: 0.82, anchor: model.zoomAnchor).combined(with: .opacity))
+                    .zIndex(1)
+            }
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $model.tab) {
             // Who's using it, at the top as a heading (not selectable): Starlight runs as the current Apple TV
             // user (switch users in Control Center, by holding the TV button), and each user's Steam account

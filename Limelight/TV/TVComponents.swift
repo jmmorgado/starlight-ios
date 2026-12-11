@@ -169,10 +169,14 @@ struct TVGameCard: View {
     /// Home rows open the game page as cards that move to the games beside it; the Library and Search open
     /// it full screen, on its own
     var paged = true
+    /// The row's name (the Home goes back to it with this game selected)
+    var rowTitle: String? = nil
+    /// Where the card is on the screen: the zoom into the cards starts there
+    @State private var frame: CGRect = .zero
 
     var body: some View {
         Button {
-            model.showDetail(game, in: row, paged: paged)
+            model.showDetail(game, in: row, paged: paged, row: rowTitle, from: frame)
         } label: {
             ZStack(alignment: .bottomLeading) {
                 TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"), fallback: game.name,
@@ -201,6 +205,7 @@ struct TVGameCard: View {
             .frame(width: width, height: width * 9 / 16)
         }
         .buttonStyle(.card)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
         .contextMenu { TVGameMenuItems(game: game, model: model) }
         .accessibilityLabel(game.name)
     }
@@ -211,6 +216,7 @@ struct TVGameRow: View {
     let title: String
     let games: [GameItem]
     @ObservedObject var model: TVModel
+    @FocusState private var focused: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -218,23 +224,39 @@ struct TVGameRow: View {
                 .font(TV.rowTitleFont)
                 .foregroundStyle(.secondary)
                 .padding(.leading, TV.margin)
+            ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 40) {
                     ForEach(games) { game in
                         VStack(alignment: .leading, spacing: 10) {
-                            TVGameCard(game: game, model: model, row: games)
+                            TVGameCard(game: game, model: model, row: games, rowTitle: title)
+                                .focused($focused, equals: game.id)
                             Text(game.name)
                                 .font(TV.cardTitleFont)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .frame(width: 400, alignment: .leading)
                         }
+                        .id(game.id)
                     }
                 }
                 .padding(.horizontal, TV.margin)
                 .padding(.vertical, 24)
             }
             .scrollClipDisabled()
+            // Back from the cards: the game that was in front is selected here (in view, without a scroll
+            // animation, since the row is coming back into place)
+            .onChange(of: model.returnTo) { _, target in
+                guard let target, target.row == title, games.contains(where: { $0.id == target.game }) else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { proxy.scrollTo(target.game) }
+                DispatchQueue.main.async {
+                    focused = target.game
+                    model.returnTo = nil
+                }
+            }
+            }
         }
         .focusSection()
     }

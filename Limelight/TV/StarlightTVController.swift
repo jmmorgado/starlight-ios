@@ -89,12 +89,25 @@ enum TVTab: Hashable {
     case pc(String)
 }
 
+/// Where the Home goes back to after the cards: this row, with this game selected
+struct TVReturn: Equatable {
+    let row: String
+    let game: String
+}
+
 /// The Apple TV screens' state. The data is the shared LibraryStore; this only adds navigation.
 final class TVModel: ObservableObject {
     let library: LibraryStore
     @Published var tab: TVTab = .home
-    /// The game page, shown full screen over the sidebar
+    /// The game page on its own (full page: Library, Search, the carousel's ⓘ, the Top Shelf), shown full screen
     @Published var detail: GameItem?
+    /// The game page as cards with the games beside it (a Home row): drawn over the Home, which zooms into it
+    @Published var pagedDetail: GameItem?
+    /// The Home row it opened from, and where on the screen the chosen card was (the zoom's centre)
+    private(set) var pagedRow: String?
+    private(set) var zoomAnchor: UnitPoint = .center
+    /// Back on the Home: the row and the game to select (the game that was in front on the cards)
+    @Published var returnTo: TVReturn?
     /// The games the page moves through left and right (the row or grid it was opened from)
     var detailGames: [GameItem] = []
     @Published var pairing: TVPairing?
@@ -111,15 +124,36 @@ final class TVModel: ObservableObject {
     /// The game page opens as cards that move to the games beside it (Home), or full screen on its own (Library)
     var detailPaged = true
 
-    func showDetail(_ game: GameItem, in games: [GameItem], paged: Bool = true) {
+    func showDetail(_ game: GameItem, in games: [GameItem], paged: Bool = true, row: String? = nil,
+                    from frame: CGRect? = nil) {
         detailGames = games.contains(where: { $0.id == game.id }) ? games : [game]
         detailPaged = paged && detailGames.count > 1
-        detail = game
+        guard detailPaged else {
+            detail = game
+            return
+        }
+        // The row moves forward into the cards, as on the Apple TV app
+        pagedRow = row
+        if let frame, frame.width > 0 {
+            zoomAnchor = UnitPoint(x: frame.midX / TV.screen.width, y: frame.midY / TV.screen.height)
+        }
+        withAnimation(TV.pageAnimation) { pagedDetail = game }
+    }
+
+    /// Back from the cards: the row comes back with the game that was in front selected
+    func closePagedDetail(front: String) {
+        if let row = pagedRow {
+            returnTo = TVReturn(row: row, game: front)
+            // Into the row where that game is (it's selected there, in view)
+            zoomAnchor = UnitPoint(x: 0.5, y: zoomAnchor.y)
+        }
+        withAnimation(TV.pageAnimation) { pagedDetail = nil }
     }
 
     /// Play from a card or the carousel: the streaming layer shows its start screen and the stream
     func play(_ game: GameItem) {
         detail = nil
+        pagedDetail = nil
         library.launch(game)
     }
 

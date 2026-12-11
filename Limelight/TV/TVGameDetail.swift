@@ -150,6 +150,8 @@ struct TVGameDetailView: View {
         }
         // Out of reach while a card is grown: the focus belongs to the grown page (Back and down shrink it)
         .disabled(overlay != nil)
+        // Back on the cards: to the Home row, with the game in front selected there
+        .onExitCommand(perform: overlay == nil ? { model.closePagedDetail(front: current.id) } : nil)
         .scrollPosition(id: $centred, anchor: .center)
         .scrollTargetBehavior(.viewAligned)
         .contentMargins(.horizontal, Self.sideInset, for: .scrollContent)
