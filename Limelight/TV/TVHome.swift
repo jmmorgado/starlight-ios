@@ -107,6 +107,9 @@ struct TVCarousel: View {
     @State private var elapsed: TimeInterval = 0
     @State private var trailerStarted = false
     @State private var fullScreen = false
+    /// Going in or out of the full screen: the focus is between the buttons and the video for a moment, which
+    /// isn't leaving the carousel (that would scroll down to the rows)
+    @State private var switching = false
     @FocusState private var focused: Field?
 
     private enum Field: Hashable { case play, menu, info, next, video }
@@ -140,6 +143,21 @@ struct TVCarousel: View {
             .opacity(fullScreen ? 0 : 1)
             // Hidden buttons can't take the focus (down must leave the full screen)
             .disabled(fullScreen)
+            if trailer.playing && !fullScreen {
+                // As on the game page: while the trailer plays, it is a press up away from full screen
+                VStack(spacing: 4) {
+                    Image(systemName: "chevron.compact.up")
+                        .font(.system(size: 30, weight: .semibold))
+                    Text("Press up to watch in full screen")
+                        .font(.system(size: 22, weight: .semibold))
+                }
+                .foregroundStyle(.white.opacity(0.85))
+                .shadow(color: .black.opacity(0.5), radius: 8)
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .padding(.top, 24)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
             if fullScreen {
                 // Holds the focus while the trailer is full screen (Back brings the Home back). At the top, so
                 // taking the focus doesn't scroll the Home
@@ -153,9 +171,13 @@ struct TVCarousel: View {
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+        .animation(.easeInOut(duration: 0.6), value: trailer.playing && !fullScreen)
         .focusSection()
         .defaultFocus($focused, .play)
-        .onChange(of: focused) { _, field in onFocusInside(field != nil) }
+        .onChange(of: focused) { _, field in
+            if switching && field == nil { return }
+            onFocusInside(field != nil)
+        }
         // Up from the buttons: the picture and trailer on the whole screen, as on the Apple TV app
         .onMoveCommand { direction in
             switch direction {
@@ -322,9 +344,21 @@ struct TVCarousel: View {
     }
 
     private func setFullScreen(_ full: Bool) {
-        withAnimation(TV.pageAnimation) { fullScreen = full }
-        onFullScreen(full)
-        DispatchQueue.main.async { focused = full ? .video : .play }
+        switching = true
+        if full {
+            withAnimation(TV.pageAnimation) { fullScreen = true }
+            onFullScreen(true)
+            DispatchQueue.main.async { focused = .video }
+        } else {
+            // Back on Play first; the rows come back (and become reachable) once it has the focus
+            withAnimation(TV.pageAnimation) { fullScreen = false }
+            focused = .play
+            DispatchQueue.main.async { focused = .play }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if !full { onFullScreen(false) }
+            switching = false
+        }
     }
 
     private func advance() {

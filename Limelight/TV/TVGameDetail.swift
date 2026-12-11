@@ -72,8 +72,9 @@ struct TVGameDetailView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if paged {
+                // Stays under the grown page: the games beside it slide out to their sides as it grows, and
+                // back in as it shrinks
                 cards
-                    .opacity(overlay == nil ? 1 : 0)
             }
             if let mode = overlay ?? (paged ? nil : .full) {
                 let full = grown || !paged
@@ -118,8 +119,12 @@ struct TVGameDetailView: View {
                                animateText: true)
                         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
                         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-                        // The games beside it, dimmed (with black, so nothing behind shows through)
-                        .overlay(Color.black.opacity(item.id == current.id ? 0 : 0.5).allowsHitTesting(false))
+                        // The games beside it, dimmed (with black, so nothing behind shows through). The one in front
+                        // is the one with the focus (the scroll position can lag behind it)
+                        .overlay(Color.black.opacity(item.id == (focusedCard ?? current.id) ? 0 : 0.5)
+                            .animation(TV.pageAnimation, value: focusedCard)
+                            .allowsHitTesting(false))
+                        .offset(x: slide(item))
                         // The card itself takes the focus (nothing in it is selected)
                         .focusable(overlay == nil)
                         .focusEffectDisabled()
@@ -154,6 +159,14 @@ struct TVGameDetailView: View {
             }
             withAnimation(TV.pageAnimation) { centred = id }
         }
+    }
+
+    /// While the card in front is grown, the games beside it are off the screen on their side
+    private func slide(_ item: GameItem) -> CGFloat {
+        guard overlay != nil, grown, item.id != current.id,
+              let index = games.firstIndex(where: { $0.id == item.id }),
+              let front = games.firstIndex(where: { $0.id == current.id }) else { return 0 }
+        return index < front ? -TV.screen.width : TV.screen.width
     }
 
     /// The card in front grows from its frame to the whole screen
@@ -400,7 +413,8 @@ struct TVGamePage: View {
                                startPoint: .bottom, endPoint: .center)
                 LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .leading, endPoint: .center)
             }
-            .opacity(mode == .trailer ? 0 : 1)
+            // Fade as the card grows into the trailer, and back as it shrinks
+            .opacity(mode == .trailer && grown ? 0 : 1)
             VStack(alignment: .leading, spacing: 16) {
                 if let logo = current.artPath("logo"), ArtworkCache.shared.image(logo) != nil {
                     TVArtwork(path: logo, contentMode: .fit)
@@ -424,7 +438,7 @@ struct TVGamePage: View {
                 buttons
                     .padding(.top, 10)
             }
-            .opacity(textShown && mode != .trailer ? 1 : 0)
+            .opacity(textShown && !(mode == .trailer && grown) ? 1 : 0)
             .offset(y: textShown ? 0 : 16)
             .padding(.leading, leading)
             .padding(.bottom, bottom)

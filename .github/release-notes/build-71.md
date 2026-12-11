@@ -30,7 +30,7 @@ Starlight's own interface on Apple TV.
 - **Steam and SteamGridDB keys reach the Apple TV through iCloud**: set them up once on iPhone or iPad and the Apple TV gets them, with your full Steam collection in the Library. Removing a key removes it everywhere.
 - **Apple TV profiles**: Starlight runs as the current Apple TV user, each with their own PCs, settings and iCloud (switch users in Control Center by holding the TV button). The sidebar shows the profile's name at the top.
 - **Smoother Apple TV transitions**: moving between games on the game page and from the carousel down to the rows is slower and the same everywhere, and the pictures' parallax is stronger.
-- **Trailer full screen on Apple TV**: press up on the game page's card (Siri Remote or controller) to watch the trailer full screen; a hint at the top of the card says so. Up on the Home carousel does the same, without restarting the trailer. Only while a trailer plays (not on a still picture). Back or down leaves the full screen, back to the card or the carousel, with the video staying where it is.
+- **Trailer full screen on Apple TV**: press up on the game page's card (Siri Remote or controller) to watch the trailer full screen; a hint at the top of the card says so. Up on the Home carousel does the same, without restarting the trailer. Only while a trailer plays (not on a still picture). Back or down leaves the full screen, back to the card or the carousel, with the video staying where it is. On the game page the text fades and the games beside it slide out to their sides as the trailer grows, and back in as it shrinks; the carousel shows the same "Press up" hint while its trailer plays.
 - **Rubylight on Apple TV**: the launch curtain (the game's art until it's in front, with Show PC Screen when the PC needs you), launcher notices, Guests (let in, deny, change what they can do, kick, block) and Quick Suspend in the stream menu, with Quick Suspend in Settings › Connection. Only with a Rubylight PC that offers them.
 - **Top Shelf on Apple TV**: with Starlight in the top row of the Home Screen, your Continue Playing and Pinned games show above it. Play on the remote starts a game; selecting one opens its page.
 - **Patches, News and Achievements on the Apple TV game page**, as on iPhone and iPad: open any patch or news item to read it full screen.
@@ -43,6 +43,8 @@ Starlight's own interface on Apple TV.
 - Apple TV game page: opening a game from a Home row no longer slides on to the next game; the card no longer dips when you move between games; the Home no longer shows through the cards.
 - Apple TV: Steam games that aren't on your PC showed only their names in the Library, on Home and on the game page; they now show Steam's artwork, as on iPhone. Steam data also loads by itself on launch (no Refresh needed).
 - Apple TV game page: leaving the trailer full screen after moving to another game went back to the first game.
+- Apple TV Home: leaving the carousel's full-screen trailer scrolled down to the first row instead of staying on the carousel.
+- Apple TV game page: moving between games sometimes left the game in front dimmed.
 - Apple TV stream menu: Quit Game and Cancel showed to the left of the game's name.
 
 ### Under the hood
