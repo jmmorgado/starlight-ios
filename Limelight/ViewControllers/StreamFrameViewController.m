@@ -14,9 +14,8 @@
 #import "ControllerSupport.h"
 #import "DataManager.h"
 #import "AppDelegate.h"
-#if !TARGET_OS_TV
+// The game's art on Rubylight's launch curtain (every device)
 #import "SteamGridDBManager.h"
-#endif
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -2095,11 +2094,6 @@ static const CGFloat kRubyScale = 1.0;
         return @[_curtainButton];
     }
     return [super preferredFocusEnvironments];
-}
-
-// Where alerts show (a guest action that failed)
-- (UIViewController*)alertPresenter {
-    return self;
 }
 
 - (void)tvToggleStats {

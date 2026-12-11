@@ -71,6 +71,38 @@ def ensure_capabilities(auth, bundle_resource_id):
         print(f"Turned on {capability} for the App ID")
 
 
+def extra_profiles(auth, main_bundle, certificate_id, out_dir, name, ids):
+    """Profiles for the app's extensions: one per suffix in EXTRA_BUNDLE_SUFFIXES (".topshelf" makes
+    <bundle id>.topshelf), registering the bundle ID the first time. Writes profile<suffix>.mobileprovision."""
+    suffixes = [x.strip() for x in os.environ.get("EXTRA_BUNDLE_SUFFIXES", "").split(",") if x.strip()]
+    for suffix in suffixes:
+        identifier = main_bundle["attributes"]["identifier"] + suffix
+        query = urllib.parse.urlencode({"filter[identifier]": identifier})
+        found = [b for b in call(auth, "GET", f"/bundleIds?{query}")["data"]
+                 if b["attributes"]["identifier"] == identifier]
+        if found:
+            bundle = found[0]
+        else:
+            bundle = call(auth, "POST", "/bundleIds", {"data": {
+                "type": "bundleIds",
+                "attributes": {"identifier": identifier, "name": "Starlight" + suffix.replace(".", " "),
+                               "platform": main_bundle["attributes"].get("platform", "IOS")}}})["data"]
+            print(f"Registered the bundle ID {identifier}")
+        ensure_capabilities(auth, bundle["id"])
+        profile = call(auth, "POST", "/profiles", {"data": {
+            "type": "profiles",
+            "attributes": {"name": f"{name}{suffix}", "profileType": os.environ.get("PROFILE_TYPE", "IOS_APP_STORE")},
+            "relationships": {
+                "bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}},
+                "certificates": {"data": [{"type": "certificates", "id": certificate_id}]}}}})["data"]
+        ids.setdefault("extra_profiles", []).append(profile["id"])
+        with open(os.path.join(out_dir, "ids.json"), "w") as f:
+            json.dump(ids, f)
+        with open(os.path.join(out_dir, f"profile{suffix}.mobileprovision"), "wb") as f:
+            f.write(base64.b64decode(profile["attributes"]["profileContent"]))
+        print(f"Created the profile for {identifier}")
+
+
 def create(bundle_id, key_id, issuer_id, key_path, out_dir, name):
     auth = token(key_id, issuer_id, key_path)
     os.makedirs(out_dir, exist_ok=True)
@@ -111,6 +143,7 @@ def create(bundle_id, key_id, issuer_id, key_path, out_dir, name):
         json.dump(ids, f)
     with open(os.path.join(out_dir, "profile.mobileprovision"), "wb") as f:
         f.write(base64.b64decode(profile["attributes"]["profileContent"]))
+    extra_profiles(auth, bundles[0], certificate["id"], out_dir, name, ids)
     print(f"Created certificate and profile '{name}'")
 
 
@@ -132,6 +165,7 @@ def make_profile(auth, bundle_id, certificate_id, out_dir, name, ids):
         json.dump(ids, f)
     with open(os.path.join(out_dir, "profile.mobileprovision"), "wb") as f:
         f.write(base64.b64decode(profile["attributes"]["profileContent"]))
+    extra_profiles(auth, bundles[0], certificate_id, out_dir, name, ids)
 
 
 def profile_for_fixed(bundle_id, key_id, issuer_id, key_path, out_dir, name, p12_path):
@@ -174,6 +208,9 @@ def cleanup(key_id, issuer_id, key_path, out_dir):
     if "profile" in ids:
         call(auth, "DELETE", f"/profiles/{ids['profile']}")
         print("Deleted the temporary profile")
+    for extra in ids.get("extra_profiles", []):
+        call(auth, "DELETE", f"/profiles/{extra}")
+        print("Deleted an extension's temporary profile")
     if "certificate" in ids:
         call(auth, "DELETE", f"/certificates/{ids['certificate']}")
         print("Revoked the temporary certificate")

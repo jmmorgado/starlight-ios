@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000F1000005 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000F1000001 /* ContentProvider.swift */; };
+		5A7A1C0000000000F1000006 /* StarlightTopShelf.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000F1000003 /* StarlightTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5A7A1C0000000000E07A01 /* TVTopShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07A00 /* TVTopShelf.swift */; };
 		5A7A1C0000000000D00C0009 /* TVSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0009 /* TVSettings.swift */; };
 		5A7A1C0000000000D00C0008 /* TVStreamMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */; };
 		5A7A1C0000000000E0040002 /* SettingsSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E0040001 /* SettingsSchema.swift */; };
@@ -197,6 +200,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		5A7A1C0000000000F100000F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FB290CE619B2C406004C83CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A7A1C0000000000F100000A;
+			remoteInfo = StarlightTopShelf;
+		};
 		98AB2E831CAD46840089BB98 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 98AB2E7F1CAD46830089BB98 /* moonlight-common.xcodeproj */;
@@ -227,7 +237,25 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		5A7A1C0000000000F100000E /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5A7A1C0000000000F1000006 /* StarlightTopShelf.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		5A7A1C0000000000F1000001 /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentProvider.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000F1000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5A7A1C0000000000F1000003 /* StarlightTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StarlightTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A7A1C0000000000E07A00 /* TVTopShelf.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVTopShelf.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000D00B0009 /* TVSettings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVSettings.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVStreamMenu.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E0040001 /* SettingsSchema.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SettingsSchema.swift; sourceTree = "<group>"; };
@@ -424,6 +452,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		5A7A1C0000000000F1000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB1A67502132419700507771 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -466,6 +501,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5A7A1C0000000000F1000004 /* Moonlight TV Top Shelf */ = {
+			isa = PBXGroup;
+			children = (
+				5A7A1C0000000000F1000001 /* ContentProvider.swift */,
+				5A7A1C0000000000F1000002 /* Info.plist */,
+			);
+			path = "Moonlight TV Top Shelf";
+			sourceTree = "<group>";
+		};
 		5A7A1C0000000000E0040000 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
@@ -486,6 +530,7 @@
 				5A7A1C0000000000D00B0006 /* TVLibrary.swift */,
 				5A7A1C0000000000D00B0009 /* TVSettings.swift */,
 				5A7A1C0000000000D00B0008 /* TVStreamMenu.swift */,
+				5A7A1C0000000000E07A00 /* TVTopShelf.swift */,
 			);
 			path = TV;
 			sourceTree = "<group>";
@@ -619,6 +664,7 @@
 				98AB2E7F1CAD46830089BB98 /* moonlight-common.xcodeproj */,
 				FB290CF919B2C406004C83CF /* Moonlight */,
 				FB1A67542132419700507771 /* Moonlight TV */,
+				5A7A1C0000000000F1000004 /* Moonlight TV Top Shelf */,
 				FB290CF019B2C406004C83CF /* Frameworks */,
 				FB290CEF19B2C406004C83CF /* Products */,
 			);
@@ -629,6 +675,7 @@
 			children = (
 				FB290CEE19B2C406004C83CF /* Moonlight.app */,
 				FB1A67532132419700507771 /* Moonlight TV.app */,
+				5A7A1C0000000000F1000003 /* StarlightTopShelf.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -912,6 +959,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		5A7A1C0000000000F100000A /* StarlightTopShelf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A7A1C0000000000F100000B /* Build configuration list for PBXNativeTarget "StarlightTopShelf" */;
+			buildPhases = (
+				5A7A1C0000000000F1000007 /* Sources */,
+				5A7A1C0000000000F1000008 /* Frameworks */,
+				5A7A1C0000000000F1000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = StarlightTopShelf;
+			productName = StarlightTopShelf;
+			productReference = 5A7A1C0000000000F1000003 /* StarlightTopShelf.appex */;
+			productType = "com.apple.product-type.tv-app-extension";
+		};
 		FB1A67522132419700507771 /* Moonlight TV */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = FB1A67682132419A00507771 /* Build configuration list for PBXNativeTarget "Moonlight TV" */;
@@ -919,11 +983,13 @@
 				FB1A674F2132419700507771 /* Sources */,
 				FB1A67502132419700507771 /* Frameworks */,
 				FB1A67512132419700507771 /* Resources */,
+				5A7A1C0000000000F100000E /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				FB1A68172132509800507771 /* PBXTargetDependency */,
+				5A7A1C0000000000F1000010 /* PBXTargetDependency */,
 			);
 			name = "Moonlight TV";
 			packageProductDependencies = (
@@ -1004,6 +1070,7 @@
 			targets = (
 				FB290CED19B2C406004C83CF /* Moonlight */,
 				FB1A67522132419700507771 /* Moonlight TV */,
+				5A7A1C0000000000F100000A /* StarlightTopShelf */,
 			);
 		};
 /* End PBXProject section */
@@ -1026,6 +1093,13 @@
 /* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
+		5A7A1C0000000000F1000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB1A67512132419700507771 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1054,6 +1128,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		5A7A1C0000000000F1000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A7A1C0000000000F1000005 /* ContentProvider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB1A674F2132419700507771 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1061,6 +1143,7 @@
 				5A7A1C0000000000D00C0006 /* TVLibrary.swift in Sources */,
 				5A7A1C0000000000D00C0009 /* TVSettings.swift in Sources */,
 				5A7A1C0000000000D00C0008 /* TVStreamMenu.swift in Sources */,
+				5A7A1C0000000000E07A01 /* TVTopShelf.swift in Sources */,
 				5A7A1C0000000000D00C0005 /* TVRootView.swift in Sources */,
 				5A7A1C0000000000D00C0004 /* TVGameDetail.swift in Sources */,
 				5A7A1C0000000000D00C0003 /* TVHome.swift in Sources */,
@@ -1222,6 +1305,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		5A7A1C0000000000F1000010 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A7A1C0000000000F100000A /* StarlightTopShelf */;
+			targetProxy = 5A7A1C0000000000F100000F /* PBXContainerItemProxy */;
+		};
 		98AB2E861CAD468B0089BB98 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = "moonlight-common";
@@ -1254,6 +1342,60 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		5A7A1C0000000000F100000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Moonlight TV Top Shelf/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 9.0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+				PRODUCT_NAME = StarlightTopShelf;
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Debug;
+		};
+		5A7A1C0000000000F100000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Moonlight TV Top Shelf/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 9.0.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+				PRODUCT_NAME = StarlightTopShelf;
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
 		FB1A67662132419A00507771 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1587,6 +1729,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		5A7A1C0000000000F100000B /* Build configuration list for PBXNativeTarget "StarlightTopShelf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A7A1C0000000000F100000C /* Debug */,
+				5A7A1C0000000000F100000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		FB1A67682132419A00507771 /* Build configuration list for PBXNativeTarget "Moonlight TV" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

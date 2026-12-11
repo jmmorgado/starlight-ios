@@ -173,6 +173,8 @@ jobs:
           PROFILE_TYPE: ${{ inputs.platform == 'tvos' && 'TVOS_APP_STORE' || 'IOS_APP_STORE' }}
           # Apple TV: Starlight runs as the current Apple TV user (each person's own PCs, settings and iCloud)
           CAPABILITIES: ${{ inputs.platform == 'tvos' && 'USER_MANAGEMENT' || '' }}
+          # Apple TV: the Top Shelf extension has its own bundle ID and profile
+          EXTRA_BUNDLE_SUFFIXES: ${{ inputs.platform == 'tvos' && '.topshelf' || '' }}
         run: |
           SIGN_DIR="$RUNNER_TEMP/signing"
           mkdir -p "$SIGN_DIR"
@@ -269,6 +271,52 @@ jobs:
             fi
           fi
           plutil -lint "$SIGN_DIR/entitlements.plist"
+
+          # Apple TV: the Top Shelf extension (signed before the app), and the Keychain group the app shares with it
+          if [ "${{ inputs.platform }}" = "tvos" ]; then
+            /usr/libexec/PlistBuddy -c "Add :keychain-access-groups:1 string $TEAM_ID.$BUNDLE_ID.shared" "$SIGN_DIR/entitlements.plist"
+            for appex in "$APP"/PlugIns/*.appex; do
+              [ -d "$appex" ] || continue
+              EXT_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$appex/Info.plist")
+              SUFFIX="${EXT_ID#$BUNDLE_ID}"
+              EXT_PROFILE="$SIGN_DIR/profile$SUFFIX.mobileprovision"
+              if [ ! -f "$EXT_PROFILE" ]; then
+                echo "::error::No profile for $EXT_ID"
+                exit 1
+              fi
+              cp "$EXT_PROFILE" "$appex/embedded.mobileprovision"
+              cat > "$SIGN_DIR/ext-entitlements.plist" <<EXT
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>application-identifier</key>
+            <string>$TEAM_ID.$EXT_ID</string>
+            <key>com.apple.developer.team-identifier</key>
+            <string>$TEAM_ID</string>
+            <key>get-task-allow</key>
+            <false/>
+            <key>beta-reports-active</key>
+            <true/>
+            <key>keychain-access-groups</key>
+            <array>
+              <string>$TEAM_ID.$EXT_ID</string>
+              <string>$TEAM_ID.$BUNDLE_ID.shared</string>
+            </array>
+          </dict>
+          </plist>
+          EXT
+              security cms -D -i "$EXT_PROFILE" > "$SIGN_DIR/ext-profile.plist"
+              if /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.user-management" "$SIGN_DIR/ext-profile.plist" >/dev/null 2>&1; then
+                /usr/libexec/PlistBuddy -c "Add :com.apple.developer.user-management array" \
+                  -c "Add :com.apple.developer.user-management:0 string runs-as-current-user" "$SIGN_DIR/ext-entitlements.plist"
+              fi
+              plutil -lint "$SIGN_DIR/ext-entitlements.plist"
+              codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp=none \
+                --entitlements "$SIGN_DIR/ext-entitlements.plist" --generate-entitlement-der \
+                --requirements "$(requirement "$EXT_ID")" "$appex"
+              echo "Signed $EXT_ID"
+            done
+          fi
 
           # Frameworks first, then the app
           for framework in "$APP"/Frameworks/*.framework; do

@@ -16,6 +16,7 @@ extension StarlightPlatform {
 /// The Apple TV screens, as the bridge sees them (Core/Library/StarlightBridge.swift)
 final class TVScreens: StarlightScreens {
     private let model: TVModel
+    private var topShelf: AnyCancellable?
     private lazy var hosting: UIHostingController<TVRootView> = {
         let controller = UIHostingController(rootView: TVRootView(model: model))
         controller.view.backgroundColor = .black
@@ -32,6 +33,12 @@ final class TVScreens: StarlightScreens {
                                                queue: .main) { _ in
             Task { @MainActor in SteamManager.shared.refreshIfStale() }
         }
+        // The Top Shelf follows Continue Playing and Pinned
+        topShelf = library.$games
+            .debounce(for: .seconds(2), scheduler: RunLoop.main)
+            .sink { [weak library] _ in
+                if let library { TVTopShelf.update(library) }
+            }
     }
 
     /// The Starlight screens are in front (no stream): trailers may play
