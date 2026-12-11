@@ -198,8 +198,10 @@ struct TVGamePage: View {
     var onBack: () -> Void = {}
 
     @ObservedObject private var store = SteamStore.shared
+    @ObservedObject private var steam = SteamManager.shared
     @State private var openTrailer: SteamMovie?
     @State private var screenshot: SteamScreenshot?
+    @State private var article: SteamNewsItem?
     @State private var textShown = false
     @FocusState private var focus: Field?
 
@@ -253,6 +255,15 @@ struct TVGamePage: View {
             TVVideoPlayer(url: URL(string: movie.hls))
                 .ignoresSafeArea()
         }
+        // Patches, news and achievements, as on iPhone and iPad (achievements need Steam set up)
+        .task(id: mode == .full ? game.id : nil) {
+            guard mode == .full, let appid = current.steamAppId else { return }
+            await store.load(appid)
+            if steam.isConfigured { await steam.loadAchievements(appid) }
+        }
+        .fullScreenCover(item: $article) { item in
+            TVNewsArticleView(item: item)
+        }
         .fullScreenCover(item: $screenshot) { shot in
             TVRemoteImage(url: URL(string: shot.full))
                 .aspectRatio(16 / 9, contentMode: .fit)
@@ -269,9 +280,100 @@ struct TVGamePage: View {
         if let info, !info.screenshots.isEmpty {
             screenshots(info.screenshots)
         }
+        // Steam store order, as on iPhone: patches, news, then achievements
+        if let appid = current.steamAppId, let news = store.news[appid] {
+            if !news.patches.isEmpty {
+                newsRow("Patches", news.patches)
+            }
+            if !news.news.isEmpty {
+                newsRow("News", news.news)
+            }
+        }
+        if let appid = current.steamAppId, let stats = steam.achievements[appid], !stats.achievements.isEmpty {
+            achievementsRow(stats)
+        }
         if let info {
             about(info)
         }
+    }
+
+    private func newsRow(_ title: String, _ items: [SteamNewsItem]) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(title)
+                .font(TV.rowTitleFont)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 180)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 40) {
+                    ForEach(items) { item in
+                        Button {
+                            article = item
+                        } label: {
+                            ZStack(alignment: .bottomLeading) {
+                                if let url = SteamText.imageURLs(inBBCode: item.contents).first {
+                                    TVRemoteImage(url: url)
+                                        .frame(width: 560, height: 315)
+                                        .clipped()
+                                } else {
+                                    LinearGradient(colors: [Color(white: 0.24), Color(white: 0.1)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                                }
+                                LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .bottom, endPoint: .center)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(item.date.formatted(date: .abbreviated, time: .omitted))
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(0.75))
+                                    Text(item.title)
+                                        .font(.system(size: 26, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .padding(22)
+                            }
+                            .frame(width: 560, height: 315)
+                        }
+                        .buttonStyle(.card)
+                        .focused($focus, equals: .item("news-\(item.id)"))
+                    }
+                }
+                .padding(.horizontal, 180)
+                .padding(.vertical, 24)
+            }
+            .scrollClipDisabled()
+        }
+        .focusSection()
+    }
+
+    private func achievementsRow(_ stats: SteamAppStats) -> some View {
+        // Unlocked first (most recent first), then the rest from the most common
+        let unlocked = stats.achievements.filter(\.achieved)
+            .sorted { ($0.unlocked ?? .distantPast) > ($1.unlocked ?? .distantPast) }
+        let locked = stats.achievements.filter { !$0.achieved }
+            .sorted { ($0.percent ?? 0) > ($1.percent ?? 0) }
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline, spacing: 20) {
+                Text("Achievements")
+                    .font(TV.rowTitleFont)
+                    .foregroundStyle(.secondary)
+                Text("\(stats.unlockedCount) of \(stats.achievements.count)")
+                    .font(TV.metaFont)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.leading, 180)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 40) {
+                    ForEach(unlocked + locked) { achievement in
+                        TVAchievementTile(achievement: achievement)
+                            .focused($focus, equals: .item("ach-\(achievement.id)"))
+                    }
+                }
+                .padding(.horizontal, 180)
+                .padding(.vertical, 24)
+            }
+            .scrollClipDisabled()
+        }
+        .focusSection()
     }
 
     private var header: some View {
@@ -490,6 +592,83 @@ struct TVGamePage: View {
                     .font(TV.bodyFont)
             }
         }
+    }
+}
+
+/// One achievement: its icon (grey while locked), name, and what it asks or how rare it is
+private struct TVAchievementTile: View {
+    let achievement: SteamAchievement
+
+    var body: some View {
+        Button {} label: {
+            TVRemoteImage(url: URL(string: achievement.achieved ? achievement.icon : achievement.iconGray))
+                .frame(width: 180, height: 180)
+                .clipped()
+        }
+        .buttonStyle(.card)
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 4) {
+                Text(achievement.hidden && !achievement.achieved ? "Hidden Achievement" : achievement.name)
+                    .font(.system(size: 22, weight: .semibold))
+                    .lineLimit(2)
+                if let percent = achievement.percent {
+                    Text(String(format: "%.1f%% of players", percent))
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(width: 220)
+            .offset(y: 90)
+        }
+        .padding(.bottom, 90)
+        .opacity(achievement.achieved ? 1 : 0.7)
+        .accessibilityLabel("\(achievement.name), \(achievement.achieved ? "unlocked" : "locked")")
+    }
+}
+
+/// A Steam announcement full screen: its picture, title, date and text (the text scrolls with the remote)
+struct TVNewsArticleView: View {
+    let item: SteamNewsItem
+
+    /// The text in paragraphs, each focusable so the remote can scroll through a long article
+    private var paragraphs: [String] {
+        item.contents
+            .components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 28) {
+                if let url = SteamText.imageURLs(inBBCode: item.contents).first {
+                    TVRemoteImage(url: url)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: 1100, maxHeight: 520)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                Text(item.isPatch ? "Patch Notes" : "News")
+                    .font(TV.metaFont)
+                    .foregroundStyle(.secondary)
+                Text(item.title)
+                    .font(.system(size: 52, weight: .bold))
+                Text(item.date.formatted(date: .long, time: .omitted) + (item.author.isEmpty ? "" : " · \(item.author)"))
+                    .font(TV.metaFont)
+                    .foregroundStyle(.secondary)
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(SteamText.attributed(fromBBCode: paragraph))
+                        .font(TV.bodyFont)
+                        .frame(maxWidth: 1300, alignment: .leading)
+                        .focusable()
+                        .focusEffectDisabled()
+                }
+            }
+            .padding(.horizontal, 180)
+            .padding(.vertical, 80)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color(white: 0.06).ignoresSafeArea())
     }
 }
 

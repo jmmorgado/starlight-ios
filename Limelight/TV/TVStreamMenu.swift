@@ -121,6 +121,22 @@ final class TVStreamMenu: NSObject {
     @objc func back() { model.back() }
 
     @objc func setStatsVisible(_ visible: Bool) { model.statsVisible = visible }
+
+    // MARK: Rubylight (the same calls as the iPhone's menu, from the shared Rubylight code)
+
+    /// The PC's guest list (GET /session/guests). A new request to join opens the menu on Guests.
+    @objc func setGuests(_ info: [String: Any]) { model.loadGuests(info) }
+
+    /// Quick Suspend: visible (Bool), enabled (Bool), title (String). Hidden when the game can't be suspended
+    @objc func setQuickSuspend(_ info: [String: Any]) { model.quickSuspend = StreamMenu.quickSuspend(info) }
+
+    /// A short message at the top of the open menu, for a few seconds (why the game wasn't suspended)
+    @objc func showNotice(_ text: String) { model.showNotice(text) }
+
+    /// ("approve" | "deny" | "kick" | "revoke" | "permission", guest id, permission or "")
+    @objc var onGuestAction: ((String, String, String) -> Void)? {
+        didSet { model.onGuestAction = onGuestAction }
+    }
 }
 
 // MARK: - State
@@ -129,6 +145,14 @@ final class TVStreamMenuModel: ObservableObject {
     enum Page: Equatable {
         case main
         case settings(String)   // "settings" or "controls"
+        case guests
+    }
+
+    struct Guest: Identifiable, Equatable {
+        let id: String
+        let name: String
+        var permission: String
+        var streaming: Bool
     }
 
     let gameName: String
@@ -143,6 +167,25 @@ final class TVStreamMenuModel: ObservableObject {
 
     var onAction: ((String) -> Void)?
     var onOpenChanged: ((Bool) -> Void)?
+    var onGuestAction: ((String, String, String) -> Void)?
+
+    // Rubylight
+    @Published var quickSuspend: StreamMenuItem?
+    @Published private(set) var notice: String?
+    @Published private(set) var guestsAvailable = false
+    @Published private(set) var guestRequests: [Guest] = []
+    @Published private(set) var guests: [Guest] = []
+    private var seenRequests = Set<String>()
+    private var noticeWork: DispatchWorkItem?
+
+    static let guestPermissions = ["view", "controller", "controller-keyboard-mouse"]
+    static func permissionName(_ permission: String) -> String {
+        switch permission {
+        case "view": return "View Only"
+        case "controller-keyboard-mouse": return "Controller, Keyboard & Mouse"
+        default: return "Controller"
+        }
+    }
 
     private var schema: SettingsSchema { .shared }
 
@@ -171,6 +214,8 @@ final class TVStreamMenuModel: ObservableObject {
         if case .settings = page {
             edited = saved
             page = .main
+        } else if page == .guests {
+            page = .main
         } else if confirmQuit {
             confirmQuit = false
         } else {
@@ -178,9 +223,11 @@ final class TVStreamMenuModel: ObservableObject {
         }
     }
 
-    /// The menu's items (Core): Rubylight's Guests and Quick Suspend aren't on Apple TV yet
+    /// The menu's items (Core), with Rubylight's Guests and Quick Suspend when the PC offers them
     var items: [StreamMenuItem] {
         StreamMenu.items(StreamMenuContext(confirmQuit: confirmQuit, canChangeSettings: true, settingsLoaded: true,
+                                           guestsAvailable: guestsAvailable, guestsWaiting: guestRequests.count,
+                                           guestCount: guests.count, quickSuspend: quickSuspend,
                                            statsVisible: statsVisible))
     }
 
@@ -188,6 +235,9 @@ final class TVStreamMenuModel: ObservableObject {
         switch id {
         case "settings": page = .settings("settings")
         case "controls": page = .settings("controls")
+        case "guests": page = .guests
+        // Stays open: the game is suspended while the menu is up, and resumes as it closes
+        case "quickSuspend": onAction?(id)
         case "askQuit": confirmQuit = true
         case "cancelQuit": confirmQuit = false
         case "resume":
@@ -195,6 +245,61 @@ final class TVStreamMenuModel: ObservableObject {
         default:
             close()
             onAction?(id)
+        }
+    }
+
+    // MARK: Rubylight
+
+    func showNotice(_ text: String) {
+        noticeWork?.cancel()
+        notice = text
+        let work = DispatchWorkItem { [weak self] in self?.notice = nil }
+        noticeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
+
+    func loadGuests(_ info: [String: Any]) {
+        func id(_ value: Any?) -> String? {
+            if let n = value as? NSNumber { return n.stringValue }
+            if let s = value as? String, !s.isEmpty { return s }
+            return nil
+        }
+        let manage = (info["manage"] as? NSNumber)?.boolValue ?? false
+        let waiting: [Guest] = (info["waiting"] as? [[String: Any]] ?? []).compactMap {
+            guard let gid = id($0["id"]) else { return nil }
+            return Guest(id: gid, name: $0["name"] as? String ?? "A device", permission: "", streaming: false)
+        }
+        let joined: [Guest] = (info["guests"] as? [[String: Any]] ?? []).compactMap {
+            guard let gid = id($0["id"]) else { return nil }
+            return Guest(id: gid, name: $0["name"] as? String ?? "A device",
+                         permission: $0["permission"] as? String ?? "controller",
+                         streaming: ($0["streaming"] as? NSNumber)?.boolValue ?? false)
+        }
+        if manage != guestsAvailable { guestsAvailable = manage }
+        if waiting != guestRequests { guestRequests = waiting }
+        if joined != guests { guests = joined }
+
+        // Someone new asks to join: the menu opens on Guests so the player can answer
+        let newRequests = Set(waiting.map(\.id)).subtracting(seenRequests)
+        seenRequests.formUnion(waiting.map(\.id))
+        if manage && !newRequests.isEmpty {
+            if !isOpen { open() }
+            confirmQuit = false
+            page = .guests
+        }
+    }
+
+    func guestAction(_ action: String, _ guest: Guest) {
+        switch action {
+        case "permission":
+            guard let index = guests.firstIndex(where: { $0.id == guest.id }) else { return }
+            let options = Self.guestPermissions
+            let current = options.firstIndex(of: guests[index].permission) ?? 1
+            let next = options[(current + 1) % options.count]
+            guests[index].permission = next
+            onGuestAction?("permission", guest.id, next)
+        default:
+            onGuestAction?(action, guest.id, "")
         }
     }
 
@@ -262,10 +367,27 @@ struct TVStreamMenuView: View {
                                startPoint: .bottom, endPoint: .top)
                     .ignoresSafeArea()
                     .transition(.opacity)
+                if let notice = model.notice {
+                    // Why the game wasn't suspended, at the top for a few seconds
+                    Label(notice, systemImage: "exclamationmark.circle")
+                        .font(.headline)
+                        .padding(.horizontal, 36)
+                        .padding(.vertical, 20)
+                        .modifier(TVPanelGlass(cornerRadius: 36))
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 60)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 switch model.page {
                 case .main:
                     TVStreamMenuBar(model: model)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                case .guests:
+                    HStack {
+                        Spacer()
+                        TVGuestsPanel(model: model)
+                    }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
                 case .settings(let page):
                     HStack {
                         Spacer()
@@ -278,6 +400,67 @@ struct TVStreamMenuView: View {
         .animation(.smooth(duration: 0.35), value: model.isOpen)
         .animation(.smooth(duration: 0.35), value: model.page)
         .animation(.smooth(duration: 0.25), value: model.confirmQuit)
+        .animation(.smooth(duration: 0.3), value: model.notice)
+    }
+}
+
+/// Rubylight's guests: requests to join (Let In, Deny), and who plays with you (what they can do, Kick, Block)
+private struct TVGuestsPanel: View {
+    @ObservedObject var model: TVStreamMenuModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Guests")
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 20)
+            List {
+                if !model.guestRequests.isEmpty {
+                    Section("Asking to Join") {
+                        ForEach(model.guestRequests) { guest in
+                            Label(guest.name, systemImage: "person.crop.circle.badge.questionmark")
+                            Button { model.guestAction("approve", guest) } label: {
+                                Label("Let In", systemImage: "checkmark.circle")
+                            }
+                            Button(role: .destructive) { model.guestAction("deny", guest) } label: {
+                                Label("Deny", systemImage: "xmark.circle")
+                            }
+                        }
+                    }
+                }
+                Section {
+                    if model.guests.isEmpty {
+                        Text("Nobody yet. Another device can join this game with Join.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(model.guests) { guest in
+                        Label(guest.streaming ? guest.name : "\(guest.name) (Away)",
+                              systemImage: guest.streaming ? "person.fill" : "person")
+                        Button { model.guestAction("permission", guest) } label: {
+                            LabeledContent("Can", value: TVStreamMenuModel.permissionName(guest.permission))
+                        }
+                        Button { model.guestAction("kick", guest) } label: {
+                            Label("Kick", systemImage: "person.badge.minus")
+                        }
+                        Button(role: .destructive) { model.guestAction("revoke", guest) } label: {
+                            Label("Block", systemImage: "hand.raised")
+                        }
+                    }
+                } header: {
+                    Text("Playing with You")
+                } footer: {
+                    Text("Guests see your screen and play with their own controller. Block keeps a device out until the game ends.")
+                }
+            }
+            .listStyle(.grouped)
+        }
+        .padding(.vertical, 40)
+        .padding(.horizontal, 24)
+        .frame(width: 860)
+        .frame(maxHeight: .infinity)
+        .modifier(TVPanelGlass(cornerRadius: 44))
+        .padding(.vertical, 50)
+        .padding(.trailing, 60)
+        .focusSection()
     }
 }
 

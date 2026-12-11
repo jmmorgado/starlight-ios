@@ -160,6 +160,14 @@
     StarlightTVStreamMenu *_tvMenu;
     BOOL _tvConnectionReady;
     BOOL _tvReconnecting;
+    // Rubylight on Apple TV: the shared Rubylight code below talks to "_streamMenu" (the same menu as _tvMenu,
+    // with the same setGuests:, setQuickSuspend:, showNotice:, isOpen and viewController) and uses these too
+    StarlightTVStreamMenu *_streamMenu;
+    BOOL _connectionReady;
+    BOOL _leavingStream;
+    BOOL _quickSuspended;
+    BOOL _quickSuspendBusy;
+    NSUInteger _quickSuspendMenuSession;
 #endif
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
@@ -365,12 +373,10 @@
                                    connectionCallbacks:self];
     NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
-#if !TARGET_OS_TV
     // Rubylight: say so when Steam (or another launcher) holds up the game
     [self startLauncherWatch];
     // Rubylight: the game's art over the stream until the game's window is in front
     [self showLaunchCurtain];
-#endif
     
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(applicationWillResignActive:)
@@ -942,7 +948,11 @@
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
 #if TARGET_OS_TV
+    _leavingStream = YES;
     [self updateOverlayText:nil];
+    [self stopGuestsPolling];
+    [self stopLauncherWatch];
+    [self liftLaunchCurtain:NO];
 #else
     [self hideStatsHUD];
     [self stopGuestsPolling];
@@ -1117,10 +1127,14 @@
 }
 #endif
 
-#if !TARGET_OS_TV
-#pragma mark - Stream menu (Starlight)
-
 #pragma mark - Launch curtain (Rubylight)
+
+// iPhone, iPad and Apple TV (Rubylight's features are on every device). Sizes for the TV's distance:
+#if TARGET_OS_TV
+static const CGFloat kRubyScale = 1.9;
+#else
+static const CGFloat kRubyScale = 1.0;
+#endif
 
 // While a game starts, its art covers the stream (instead of the desktop, store windows and splash
 // screens); the PC says when the game's window is in front, needs attention, or gives up (45 s)
@@ -1183,14 +1197,14 @@
         UIImageView* logoView = [[UIImageView alloc] initWithImage:logo];
         logoView.contentMode = UIViewContentModeScaleAspectFit;
         logoView.translatesAutoresizingMaskIntoConstraints = NO;
-        [logoView.widthAnchor constraintLessThanOrEqualToConstant:360].active = YES;
-        [logoView.heightAnchor constraintLessThanOrEqualToConstant:120].active = YES;
+        [logoView.widthAnchor constraintLessThanOrEqualToConstant:360 * kRubyScale].active = YES;
+        [logoView.heightAnchor constraintLessThanOrEqualToConstant:120 * kRubyScale].active = YES;
         [stack addArrangedSubview:logoView];
     }
     else {
         UILabel* title = [[UILabel alloc] init];
         title.text = appName;
-        title.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+        title.font = [UIFont systemFontOfSize:28 * kRubyScale weight:UIFontWeightBold];
         title.textColor = [UIColor whiteColor];
         title.numberOfLines = 2;
         title.textAlignment = NSTextAlignmentCenter;
@@ -1203,7 +1217,7 @@
     [stack addArrangedSubview:spinner];
 
     _curtainStatus = [[UILabel alloc] init];
-    _curtainStatus.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _curtainStatus.font = [UIFont systemFontOfSize:15 * kRubyScale weight:UIFontWeightSemibold];
     _curtainStatus.textColor = [UIColor colorWithWhite:1 alpha:0.85];
     _curtainStatus.numberOfLines = 3;
     _curtainStatus.textAlignment = NSTextAlignmentCenter;
@@ -1213,13 +1227,18 @@
     // Shows the PC's screen (lifts the curtain); offered when the PC needs you, or any time by tapping
     _curtainButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_curtainButton setTitle:@"Show PC Screen" forState:UIControlStateNormal];
-    _curtainButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _curtainButton.titleLabel.font = [UIFont systemFontOfSize:15 * kRubyScale weight:UIFontWeightSemibold];
     [_curtainButton setTitleColor:[UIColor blackColor] forState:UIControlStateNormal];
     _curtainButton.backgroundColor = [UIColor whiteColor];
     _curtainButton.contentEdgeInsets = UIEdgeInsetsMake(10, 22, 10, 22);
     _curtainButton.layer.cornerRadius = 20;
     _curtainButton.hidden = YES;
+#if TARGET_OS_TV
+    // Chosen with the remote (it takes the focus when it shows: preferredFocusEnvironments)
+    [_curtainButton addTarget:self action:@selector(curtainShowPCTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
+#else
     [_curtainButton addTarget:self action:@selector(curtainShowPCTapped) forControlEvents:UIControlEventTouchUpInside];
+#endif
     [stack addArrangedSubview:_curtainButton];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -1241,7 +1260,11 @@
     if (_curtainView == nil) {
         return;
     }
+#if TARGET_OS_TV
+    UIView* container = self.view;
+#else
     UIView* container = _externalWindow != nil ? _externalWindow.rootViewController.view : self.view;
+#endif
     if (_curtainView.superview == container) {
         // Stay above the stream (it can be added again, e.g. on the TV) but below the stream menu
         UIView* menu = _streamMenu.viewController.view;
@@ -1389,6 +1412,10 @@
     }
     _curtainStatus.text = text;
     _curtainButton.hidden = !([phase isEqualToString:@"attention_needed"] || [state[@"dismissible"] boolValue]);
+#if TARGET_OS_TV
+    [self setNeedsFocusUpdate];
+    [self updateFocusIfNeeded];
+#endif
 }
 
 - (void)curtainShowPCTapped {
@@ -1510,10 +1537,18 @@
         _stageLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2);
         return;
     }
+#if TARGET_OS_TV
+    UIView* container = self.view;
+#else
     UIView* container = _externalWindow != nil ? _externalWindow.rootViewController.view : self.view;
+#endif
     if (_launcherBanner == nil || _launcherBanner.superview != container) {
         [_launcherBanner removeFromSuperview];
+#if TARGET_OS_TV
+        _launcherBanner = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+#else
         _launcherBanner = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+#endif
         _launcherBanner.layer.cornerRadius = 18;
         _launcherBanner.clipsToBounds = YES;
         _launcherBanner.userInteractionEnabled = NO;
@@ -1522,7 +1557,7 @@
         label.numberOfLines = 2;
         label.textAlignment = NSTextAlignmentCenter;
         label.textColor = [UIColor whiteColor];
-        label.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        label.font = [UIFont systemFontOfSize:14 * kRubyScale weight:UIFontWeightSemibold];
         label.translatesAutoresizingMaskIntoConstraints = NO;
         [_launcherBanner.contentView addSubview:label];
         _launcherBanner.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1584,6 +1619,13 @@
                 }
                 return;
             }
+#if TARGET_OS_TV
+            [self prepareTVMenu];
+            if ([info[@"waiting"] isKindOfClass:[NSArray class]] && [info[@"waiting"] count] > 0) {
+                // A request opens the menu (on Guests): above the curtain and everything else
+                [self.view bringSubviewToFront:self->_tvMenu.viewController.view];
+            }
+#else
             // A request opens the menu: make sure it's on the screen you're looking at
             if (![self streamMenuVisible] && [info[@"waiting"] isKindOfClass:[NSArray class]] && [info[@"waiting"] count] > 0) {
                 [self prepareStreamMenuOn:[self streamMenuHost]];
@@ -1591,6 +1633,7 @@
             if (self->_streamMenu == nil) {
                 [self prepareStreamMenuOn:[self streamMenuHost]];
             }
+#endif
             [self->_streamMenu setGuests:info];
         });
     });
@@ -1633,6 +1676,7 @@
     });
 }
 
+#if !TARGET_OS_TV
 - (void)streamMenuRequested {
     if ([self streamMenuVisible]) {
         [self hideStreamMenu];
@@ -1654,6 +1698,7 @@
         [self quickSuspendMenuClosed];
     }
 }
+#endif
 
 #pragma mark - Quick Suspend (Rubylight)
 
@@ -1790,6 +1835,9 @@
         Log(LOG_I, @"Quick Suspend: resume answered %ld %@", (long)code, info[@"state"]);
     }];
 }
+
+#if !TARGET_OS_TV
+#pragma mark - Stream menu (Starlight)
 
 - (BOOL)streamMenuVisible {
     return _streamMenu.isOpen;
@@ -2008,7 +2056,18 @@
         strongSelf.controllerUserInteractionEnabled = open;
         [strongSelf setNeedsFocusUpdate];
         [strongSelf updateFocusIfNeeded];
+        // Rubylight's Quick Suspend: the PC is asked as the menu opens, and the game resumes as it closes
+        if (open) {
+            [strongSelf quickSuspendMenuOpened];
+        }
+        else {
+            [strongSelf quickSuspendMenuClosed];
+        }
     };
+    _tvMenu.onGuestAction = ^(NSString* action, NSString* guestId, NSString* permission) {
+        [weakSelf guestAction:action guest:guestId permission:permission];
+    };
+    _streamMenu = _tvMenu;
     UIViewController* menu = _tvMenu.viewController;
     [self addChildViewController:menu];
     menu.view.frame = self.view.bounds;
@@ -2031,7 +2090,16 @@
     if (_tvMenu != nil && _tvMenu.isOpen) {
         return @[_tvMenu.viewController];
     }
+    // Rubylight's curtain: Show PC Screen, when the PC needs you
+    if (_curtainView != nil && _curtainButton != nil && !_curtainButton.hidden) {
+        return @[_curtainButton];
+    }
     return [super preferredFocusEnvironments];
+}
+
+// Where alerts show (a guest action that failed)
+- (UIViewController*)alertPresenter {
+    return self;
 }
 
 - (void)tvToggleStats {
@@ -2068,6 +2136,9 @@
     }
     else if ([action isEqualToString:@"reconnect"]) {
         [self tvReconnect];
+    }
+    else if ([action isEqualToString:@"quickSuspend"]) {
+        [self quickSuspendNow];
     }
     else if ([action isEqualToString:@"disconnect"]) {
         [self returnToMainFrame];
@@ -2224,6 +2295,12 @@
         self->_tvConnectionReady = YES;
         self->_tvReconnecting = NO;
         [self prepareTVMenu];
+        // Rubylight: the curtain stays over the picture until the game is in front; guests may ask to join
+        self->_connectionReady = YES;
+        self->_curtainFirstFrame = [NSDate date];
+        [self moveCurtainToStreamScreen];
+        [self.view bringSubviewToFront:self->_tvMenu.viewController.view];
+        [self startGuestsPolling];
 #endif
         
         if (self->_settings.statsOverlay) {
