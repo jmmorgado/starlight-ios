@@ -3083,40 +3083,9 @@ static const NSUInteger kMaxQuickActions = 4;
     }
 }
 
-// Manual SteamGridDB choices from the Edit Artwork screen
+// Manual SteamGridDB choices from the Edit Artwork screen (Core/Artwork/ArtworkRequests.swift)
 - (void)homeArtworkRequest:(NSString*)action params:(NSDictionary<NSString*, id>*)params reply:(void (^)(NSDictionary<NSString*, id>*))reply {
-    SteamGridDBManager* sgdb = [SteamGridDBManager sharedManager];
-    NSString* name = [params[@"name"] isKindOfClass:[NSString class]] ? params[@"name"] : @"";
-    
-    if ([action isEqualToString:@"info"]) {
-        NSDictionary* match = [sgdb matchForAppName:name];
-        reply(@{ @"configured": @([sgdb isConfigured]),
-                 @"matchId": match[@"id"] != nil ? [NSString stringWithFormat:@"%@", match[@"id"]] : @"",
-                 @"matchName": match[@"name"] ?: @"" });
-    }
-    else if ([action isEqualToString:@"search"]) {
-        [sgdb searchGames:params[@"term"] ?: @"" completion:^(NSArray<NSDictionary*>* results) {
-            reply(results != nil ? @{ @"results": results } : @{ @"error": @YES });
-        }];
-    }
-    else if ([action isEqualToString:@"options"]) {
-        [sgdb artworkOptionsForAppName:name kind:params[@"kind"] ?: SteamGridDBKindGrid completion:^(NSArray<NSDictionary*>* options) {
-            reply(options != nil ? @{ @"options": options } : @{ @"error": @YES });
-        }];
-    }
-    else if ([action isEqualToString:@"setMatch"]) {
-        [sgdb setMatchForAppName:name gameId:params[@"gameId"] ?: @"" gameName:params[@"gameName"] ?: @"" completion:^(BOOL ok) {
-            reply(@{ @"ok": @(ok) });
-        }];
-    }
-    else if ([action isEqualToString:@"setImage"]) {
-        [sgdb setArtworkForAppName:name kind:params[@"kind"] ?: SteamGridDBKindGrid url:params[@"url"] ?: @"" completion:^(BOOL ok) {
-            reply(@{ @"ok": @(ok) });
-        }];
-    }
-    else {
-        reply(@{});
-    }
+    [StarlightArtworkRequests handle:action params:params ?: @{} reply:reply];
 }
 
 - (NSDictionary<NSString*, id>*)homeStreamSettings {
@@ -3191,20 +3160,15 @@ static const NSUInteger kMaxQuickActions = 4;
 
 #pragma mark - Per-PC stream settings
 
-static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
+// Stored in Core (Core/Settings/HostStreamSettings.swift); these keep the names the rest of the app uses
 
 // The settings a PC can have of its own: the video ones and the Host ones
 + (NSArray<NSString*>*)perHostStreamKeys {
-    return @[ @"width", @"height", @"framerate", @"bitrate", @"codec", @"hdr", @"framePacing", @"optimizeGames", @"audioOnPC", @"audioConfig" ];
+    return StarlightHostStreamSettings.keys;
 }
 
 + (NSDictionary<NSString*, id>*)hostStreamOverrides:(NSString*)hostUUID {
-    if (hostUUID.length == 0) {
-        return nil;
-    }
-    NSDictionary* all = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kHostStreamSettingsKey];
-    NSDictionary* mine = all[hostUUID];
-    return [mine isKindOfClass:[NSDictionary class]] ? mine : nil;
+    return [StarlightHostStreamSettings overrides:hostUUID];
 }
 
 + (BOOL)hostHasOwnStreamSettings:(NSString*)hostUUID {
@@ -3213,31 +3177,11 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
 
 // Turn a PC's own settings on (starting from the shared ones) or off (nil)
 + (void)setHostStreamOverrides:(NSDictionary<NSString*, id>*)values host:(NSString*)hostUUID {
-    if (hostUUID.length == 0) {
-        return;
-    }
-    NSMutableDictionary* all = [[[NSUserDefaults standardUserDefaults] dictionaryForKey:kHostStreamSettingsKey] mutableCopy] ?: [NSMutableDictionary dictionary];
-    if (values == nil) {
-        [all removeObjectForKey:hostUUID];
-    }
-    else {
-        NSMutableDictionary* mine = [NSMutableDictionary dictionary];
-        for (NSString* key in [self perHostStreamKeys]) {
-            if (values[key] != nil) {
-                mine[key] = values[key];
-            }
-        }
-        all[hostUUID] = mine;
-    }
-    [[NSUserDefaults standardUserDefaults] setObject:all forKey:kHostStreamSettingsKey];
+    [StarlightHostStreamSettings setOverrides:values host:hostUUID];
 }
 
 + (NSDictionary<NSString*, id>*)streamSettingsDictionaryForWindow:(UIWindow*)window host:(NSString*)hostUUID {
-    NSMutableDictionary* values = [[self streamSettingsDictionaryForWindow:window] mutableCopy];
-    NSDictionary* mine = [self hostStreamOverrides:hostUUID];
-    [values addEntriesFromDictionary:mine ?: @{}];
-    values[@"hostOwnSettings"] = @(mine != nil);
-    return values;
+    return [StarlightHostStreamSettings merged:[self streamSettingsDictionaryForWindow:window] host:hostUUID];
 }
 
 + (void)saveStreamSettingsDictionary:(NSDictionary<NSString*, id>*)values host:(NSString*)hostUUID {
@@ -3248,13 +3192,7 @@ static NSString* const kHostStreamSettingsKey = @"StarlightHostStreamSettings";
     }
     // The PC's own values go to the PC; the rest (controls, overlay…) stay shared
     [self setHostStreamOverrides:values host:hostUUID];
-    NSMutableDictionary* shared = [[self streamSettingsDictionaryForWindow:nil] mutableCopy];
-    for (NSString* key in values) {
-        if (![[self perHostStreamKeys] containsObject:key]) {
-            shared[key] = values[key];
-        }
-    }
-    [self saveStreamSettingsDictionary:shared];
+    [self saveStreamSettingsDictionary:[StarlightHostStreamSettings sharedPartOf:values into:[self streamSettingsDictionaryForWindow:nil]]];
 }
 
 // The settings to stream with on this PC: the shared ones with the PC's own on top (not saved)

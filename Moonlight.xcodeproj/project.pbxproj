@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000E08102 /* ArtworkRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08100 /* ArtworkRequests.swift */; };
+		5A7A1C0000000000E08101 /* ArtworkRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08100 /* ArtworkRequests.swift */; };
+		5A7A1C0000000000E08002 /* HostStreamSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08000 /* HostStreamSettings.swift */; };
+		5A7A1C0000000000E08001 /* HostStreamSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08000 /* HostStreamSettings.swift */; };
 		5A7A1C0000000000E07F02 /* GameExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07F00 /* GameExports.swift */; };
 		5A7A1C0000000000E07F01 /* GameExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07F00 /* GameExports.swift */; };
 		5A7A1C0000000000E07E02 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07E00 /* DeepLink.swift */; };
@@ -262,6 +266,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5A7A1C0000000000E08100 /* ArtworkRequests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ArtworkRequests.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E08000 /* HostStreamSettings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HostStreamSettings.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E07F00 /* GameExports.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GameExports.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E07E00 /* DeepLink.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DeepLink.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E07D00 /* TrailerPlayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TrailerPlayer.swift; sourceTree = "<group>"; };
@@ -529,6 +535,7 @@
 			isa = PBXGroup;
 			children = (
 				5A7A1C0000000000E0040001 /* SettingsSchema.swift */,
+				5A7A1C0000000000E08000 /* HostStreamSettings.swift */,
 				5A7A1C0000000000E0040004 /* StreamSettings.json */,
 			);
 			path = Settings;
@@ -577,6 +584,7 @@
 			isa = PBXGroup;
 			children = (
 				5A7A1C0000000000C00B0010 /* ImageStore.swift */,
+				5A7A1C0000000000E08100 /* ArtworkRequests.swift */,
 				5A7A1C0000000000C00B0013 /* Artwork.swift */,
 			);
 			path = Artwork;
@@ -1175,11 +1183,13 @@
 				5A7A1C0000000000C00D001C /* StreamSettings.swift in Sources */,
 				5A7A1C0000000000C00D0019 /* StreamOptions.swift in Sources */,
 				5A7A1C0000000000E0040003 /* SettingsSchema.swift in Sources */,
+				5A7A1C0000000000E08002 /* HostStreamSettings.swift in Sources */,
 				5A7A1C0000000000E00302 /* StreamMenu.swift in Sources */,
 				5A7A1C0000000000E07C01 /* StreamGuests.swift in Sources */,
 				5A7A1C0000000000E07B01 /* RubylightSession.swift in Sources */,
 				5A7A1C0000000000C00D0015 /* Artwork.swift in Sources */,
 				5A7A1C0000000000C00D0012 /* ImageStore.swift in Sources */,
+				5A7A1C0000000000E08102 /* ArtworkRequests.swift in Sources */,
 				5A7A1C0000000000C00D000E /* Steam.swift in Sources */,
 				5A7A1C0000000000E00202 /* Trailers.swift in Sources */,
 				5A7A1C0000000000E07D01 /* TrailerPlayer.swift in Sources */,
@@ -1246,11 +1256,13 @@
 				5A7A1C0000000000C00C001B /* StreamSettings.swift in Sources */,
 				5A7A1C0000000000C00C0018 /* StreamOptions.swift in Sources */,
 				5A7A1C0000000000E0040002 /* SettingsSchema.swift in Sources */,
+				5A7A1C0000000000E08001 /* HostStreamSettings.swift in Sources */,
 				5A7A1C0000000000E00301 /* StreamMenu.swift in Sources */,
 				5A7A1C0000000000E07C02 /* StreamGuests.swift in Sources */,
 				5A7A1C0000000000E07B02 /* RubylightSession.swift in Sources */,
 				5A7A1C0000000000C00C0014 /* Artwork.swift in Sources */,
 				5A7A1C0000000000C00C0011 /* ImageStore.swift in Sources */,
+				5A7A1C0000000000E08101 /* ArtworkRequests.swift in Sources */,
 				5A7A1C0000000000C00C000D /* Steam.swift in Sources */,
 				5A7A1C0000000000E00201 /* Trailers.swift in Sources */,
 				5A7A1C0000000000E07D02 /* TrailerPlayer.swift in Sources */,
