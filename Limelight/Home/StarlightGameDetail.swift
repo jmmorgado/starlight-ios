@@ -712,13 +712,7 @@ struct GameAchievementsSummary: View {
     }
 
     /// Unlocked first (most recent first), then locked from most to least common
-    static func sorted(_ list: [SteamAchievement]) -> [SteamAchievement] {
-        list.sorted { a, b in
-            if a.achieved != b.achieved { return a.achieved }
-            if a.achieved { return (a.unlocked ?? .distantPast) > (b.unlocked ?? .distantPast) }
-            return (a.percent ?? 0) > (b.percent ?? 0)
-        }
-    }
+    static func sorted(_ list: [SteamAchievement]) -> [SteamAchievement] { list.inDisplayOrder }
 }
 
 // MARK: Pushed pages

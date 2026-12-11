@@ -188,13 +188,7 @@ final class StreamMenuState: ObservableObject {
 
     // MARK: Guests (Rubylight)
 
-    struct Guest: Identifiable, Equatable {
-        let id: String
-        let name: String
-        var permission: String
-        var waiting: Bool
-        var streaming: Bool
-    }
+    typealias Guest = StreamGuest
 
     /// The PC offers guests and this device may manage them (it plays the game)
     @Published private(set) var guestsAvailable = false
@@ -225,44 +219,19 @@ final class StreamMenuState: ObservableObject {
     }
     @Published private(set) var guestRequests: [Guest] = []
     @Published private(set) var guests: [Guest] = []
-    private var seenRequests = Set<String>()
+    private var requests = StreamGuestRequests()
     var onGuestAction: ((String, String, String) -> Void)?
 
-    static let guestPermissions = ["view", "controller", "controller-keyboard-mouse"]
-    static func permissionName(_ permission: String) -> String {
-        switch permission {
-        case "view": return "View Only"
-        case "controller-keyboard-mouse": return "Controller, Keyboard & Mouse"
-        default: return "Controller"
-        }
-    }
+    static func permissionName(_ permission: String) -> String { StreamGuests.permissionName(permission) }
 
     func loadGuests(_ info: [String: Any]) {
-        func id(_ value: Any?) -> String? {
-            if let n = value as? NSNumber { return n.stringValue }
-            if let s = value as? String, !s.isEmpty { return s }
-            return nil
-        }
-        let manage = (info["manage"] as? NSNumber)?.boolValue ?? false
-        let waiting: [Guest] = (info["waiting"] as? [[String: Any]] ?? []).compactMap {
-            guard let gid = id($0["id"]) else { return nil }
-            return Guest(id: gid, name: $0["name"] as? String ?? "A device", permission: "", waiting: true, streaming: false)
-        }
-        let joined: [Guest] = (info["guests"] as? [[String: Any]] ?? []).compactMap {
-            guard let gid = id($0["id"]) else { return nil }
-            return Guest(id: gid, name: $0["name"] as? String ?? "A device",
-                         permission: $0["permission"] as? String ?? "controller",
-                         waiting: false, streaming: ($0["streaming"] as? NSNumber)?.boolValue ?? false)
-        }
-        let available = manage
-        if available != guestsAvailable { guestsAvailable = available }
-        if waiting != guestRequests { withAnimation(Self.pageSpring) { guestRequests = waiting } }
-        if joined != guests { withAnimation(Self.pageSpring) { guests = joined } }
+        let list = StreamGuests(info)
+        if list.manage != guestsAvailable { guestsAvailable = list.manage }
+        if list.waiting != guestRequests { withAnimation(Self.pageSpring) { guestRequests = list.waiting } }
+        if list.joined != guests { withAnimation(Self.pageSpring) { guests = list.joined } }
 
         // Someone new asks to join: bring up Guests so the player can answer (by touch or controller)
-        let newRequests = Set(waiting.map(\.id)).subtracting(seenRequests)
-        seenRequests.formUnion(waiting.map(\.id))
-        if manage && !newRequests.isEmpty {
+        if requests.arrived(list) {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             if isOpen {
                 if page != .guests { go(to: .guests, forward: true, focus: 0) }
@@ -291,9 +260,7 @@ final class StreamMenuState: ObservableObject {
         case "block": onGuestAction?("revoke", gid, "")
         case "perm":
             guard let index = guests.firstIndex(where: { $0.id == gid }) else { return }
-            let options = Self.guestPermissions
-            let current = options.firstIndex(of: guests[index].permission) ?? 1
-            let next = options[(current + delta + options.count) % options.count]
+            let next = StreamGuests.permission(guests[index].permission, moved: delta)
             guests[index].permission = next
             onGuestAction?("permission", gid, next)
         default: break

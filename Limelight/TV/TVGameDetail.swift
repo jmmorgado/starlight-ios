@@ -21,9 +21,9 @@ import UIKit
 struct TVGameDetailView: View {
     let game: GameItem
     @ObservedObject var model: TVModel
-    @ObservedObject private var app = TVAppState.shared
+    @ObservedObject private var app = AppActivity.shared
     @ObservedObject private var store = SteamStore.shared
-    @StateObject private var trailer = TVTrailerPlayer()
+    @StateObject private var trailer = TrailerPlayer()
     /// The card in the middle
     @State private var centred: String?
     /// The card grown over the screen: the full page or the trailer (nil: the cards)
@@ -188,7 +188,7 @@ struct TVGamePage: View {
 
     let game: GameItem
     @ObservedObject var model: TVModel
-    @ObservedObject var trailer: TVTrailerPlayer
+    @ObservedObject var trailer: TrailerPlayer
     let mode: Mode
     /// The size the page is drawn at (animated while growing)
     let size: CGSize
@@ -349,12 +349,8 @@ struct TVGamePage: View {
     }
 
     private func achievementsRow(_ stats: SteamAppStats) -> some View {
-        // Unlocked first (most recent first), then the rest from the most common
-        let unlocked = stats.achievements.filter(\.achieved)
-            .sorted { ($0.unlocked ?? .distantPast) > ($1.unlocked ?? .distantPast) }
-        let locked = stats.achievements.filter { !$0.achieved }
-            .sorted { ($0.percent ?? 0) > ($1.percent ?? 0) }
-        return VStack(alignment: .leading, spacing: 18) {
+        // Unlocked first (most recent first), then the rest from the most common (Core: inDisplayOrder)
+        VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .firstTextBaseline, spacing: 20) {
                 Text("Achievements")
                     .font(TV.rowTitleFont)
@@ -366,7 +362,7 @@ struct TVGamePage: View {
             .padding(.leading, 180)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
-                    ForEach(unlocked + locked) { achievement in
+                    ForEach(stats.achievements.inDisplayOrder) { achievement in
                         TVAchievementTile(achievement: achievement)
                             .focused($focus, equals: .item("ach-\(achievement.id)"))
                     }
@@ -388,7 +384,7 @@ struct TVGamePage: View {
                           remoteURL: current.isInstalled ? nil : current.steamAppId.flatMap { SteamManager.heroURL($0) })
                     .frame(width: TV.screen.width + 120, height: TV.screen.height)
                     .clipped()
-                TVPlayerLayer(player: trailer.player)
+                TrailerPlayerLayer(player: trailer.player)
                     .frame(width: TV.screen.width, height: TV.screen.height)
                     .opacity(showsTrailer ? 1 : 0)
                     .animation(.easeInOut(duration: 0.8), value: showsTrailer)

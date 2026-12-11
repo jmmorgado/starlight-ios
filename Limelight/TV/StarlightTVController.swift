@@ -76,22 +76,6 @@ final class TVScreens: StarlightScreens {
     }
 }
 
-/// The app is in front (scenePhase stays inactive under UIKit's life cycle, which kept trailers from starting)
-final class TVAppState: ObservableObject {
-    static let shared = TVAppState()
-    @Published private(set) var active = true
-
-    private init() {
-        let center = NotificationCenter.default
-        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.active = true
-        }
-        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.active = false
-        }
-    }
-}
-
 /// A pairing in progress: the PIN to type on the PC, then the result
 struct TVPairing: Equatable {
     let pin: String

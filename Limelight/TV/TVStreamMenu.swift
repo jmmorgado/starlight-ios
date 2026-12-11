@@ -148,12 +148,7 @@ final class TVStreamMenuModel: ObservableObject {
         case guests
     }
 
-    struct Guest: Identifiable, Equatable {
-        let id: String
-        let name: String
-        var permission: String
-        var streaming: Bool
-    }
+    typealias Guest = StreamGuest
 
     let gameName: String
     @Published private(set) var isOpen = false
@@ -175,17 +170,10 @@ final class TVStreamMenuModel: ObservableObject {
     @Published private(set) var guestsAvailable = false
     @Published private(set) var guestRequests: [Guest] = []
     @Published private(set) var guests: [Guest] = []
-    private var seenRequests = Set<String>()
+    private var requests = StreamGuestRequests()
     private var noticeWork: DispatchWorkItem?
 
-    static let guestPermissions = ["view", "controller", "controller-keyboard-mouse"]
-    static func permissionName(_ permission: String) -> String {
-        switch permission {
-        case "view": return "View Only"
-        case "controller-keyboard-mouse": return "Controller, Keyboard & Mouse"
-        default: return "Controller"
-        }
-    }
+    static func permissionName(_ permission: String) -> String { StreamGuests.permissionName(permission) }
 
     private var schema: SettingsSchema { .shared }
 
@@ -259,30 +247,13 @@ final class TVStreamMenuModel: ObservableObject {
     }
 
     func loadGuests(_ info: [String: Any]) {
-        func id(_ value: Any?) -> String? {
-            if let n = value as? NSNumber { return n.stringValue }
-            if let s = value as? String, !s.isEmpty { return s }
-            return nil
-        }
-        let manage = (info["manage"] as? NSNumber)?.boolValue ?? false
-        let waiting: [Guest] = (info["waiting"] as? [[String: Any]] ?? []).compactMap {
-            guard let gid = id($0["id"]) else { return nil }
-            return Guest(id: gid, name: $0["name"] as? String ?? "A device", permission: "", streaming: false)
-        }
-        let joined: [Guest] = (info["guests"] as? [[String: Any]] ?? []).compactMap {
-            guard let gid = id($0["id"]) else { return nil }
-            return Guest(id: gid, name: $0["name"] as? String ?? "A device",
-                         permission: $0["permission"] as? String ?? "controller",
-                         streaming: ($0["streaming"] as? NSNumber)?.boolValue ?? false)
-        }
-        if manage != guestsAvailable { guestsAvailable = manage }
-        if waiting != guestRequests { guestRequests = waiting }
-        if joined != guests { guests = joined }
+        let list = StreamGuests(info)
+        if list.manage != guestsAvailable { guestsAvailable = list.manage }
+        if list.waiting != guestRequests { guestRequests = list.waiting }
+        if list.joined != guests { guests = list.joined }
 
         // Someone new asks to join: the menu opens on Guests so the player can answer
-        let newRequests = Set(waiting.map(\.id)).subtracting(seenRequests)
-        seenRequests.formUnion(waiting.map(\.id))
-        if manage && !newRequests.isEmpty {
+        if requests.arrived(list) {
             if !isOpen { open() }
             confirmQuit = false
             page = .guests
@@ -293,9 +264,7 @@ final class TVStreamMenuModel: ObservableObject {
         switch action {
         case "permission":
             guard let index = guests.firstIndex(where: { $0.id == guest.id }) else { return }
-            let options = Self.guestPermissions
-            let current = options.firstIndex(of: guests[index].permission) ?? 1
-            let next = options[(current + 1) % options.count]
+            let next = StreamGuests.permission(guests[index].permission, moved: 1)
             guests[index].permission = next
             onGuestAction?("permission", guest.id, next)
         default:

@@ -783,3 +783,14 @@ enum SteamControllerSupport: String {
         }
     }
 }
+
+extension Array where Element == SteamAchievement {
+    /// How every device lists them: unlocked first (most recent first), then the rest from the most common
+    var inDisplayOrder: [SteamAchievement] {
+        sorted { a, b in
+            if a.achieved != b.achieved { return a.achieved }
+            if a.achieved { return (a.unlocked ?? .distantPast) > (b.unlocked ?? .distantPast) }
+            return (a.percent ?? 0) > (b.percent ?? 0)
+        }
+    }
+}

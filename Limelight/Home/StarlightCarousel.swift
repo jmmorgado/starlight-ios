@@ -25,14 +25,11 @@ final class HomeTrailerState: ObservableObject {
     /// One shared clock for the carousel (a publisher made in the view would restart on every update)
     static let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
+    private var activity: AnyCancellable?
+
     private init() {
-        let center = NotificationCenter.default
-        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.appActive = true
-        }
-        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.appActive = false
-        }
+        // Follows the shared AppActivity (Core)
+        activity = AppActivity.shared.$active.sink { [weak self] active in self?.appActive = active }
     }
 
     /// Muted trailers mix with other audio; with sound they take over like any video

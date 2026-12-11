@@ -13,7 +13,7 @@ import Combine
 
 struct TVHomeView: View {
     @ObservedObject var model: TVModel
-    @ObservedObject private var app = TVAppState.shared
+    @ObservedObject private var app = AppActivity.shared
     /// Focus is on the rows: the carousel moves up and ends just above the first row, as on the Apple TV app
     @State private var inRows = false
     /// The carousel's trailer full screen (up on the carousel): the rows step aside
@@ -90,60 +90,6 @@ struct TVHomeView: View {
     }
 }
 
-/// The trailer behind the carousel: Steam's first featured trailer, with sound, after a few seconds on a game
-final class TVTrailerPlayer: ObservableObject {
-    let player = AVPlayer()
-    @Published private(set) var playing = false
-    private var endObserver: Any?
-    private var statusObserver: NSKeyValueObservation?
-
-    init() {
-        player.isMuted = false
-        player.actionAtItemEnd = .pause
-        statusObserver = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
-            DispatchQueue.main.async { self?.playing = player.timeControlStatus == .playing }
-        }
-    }
-
-    func play(_ url: URL, onEnd: @escaping () -> Void) {
-        let item = AVPlayerItem(url: url)
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item,
-                                                             queue: .main) { _ in onEnd() }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        player.replaceCurrentItem(with: item)
-        player.play()
-    }
-
-    func stop() {
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        playing = false
-    }
-}
-
-/// The trailer's video layer
-struct TVPlayerLayer: UIViewRepresentable {
-    let player: AVPlayer
-
-    final class PlayerView: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-    }
-
-    func makeUIView(context: Context) -> PlayerView {
-        let view = PlayerView()
-        view.playerLayer.videoGravity = .resizeAspectFill
-        view.playerLayer.player = player
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: PlayerView, context: Context) {
-        view.playerLayer.player = player
-    }
-}
-
 /// The full-screen carousel: background art (or the trailer), the logo, a line about the game and the buttons,
 /// with the page dots just above the first row
 struct TVCarousel: View {
@@ -155,7 +101,7 @@ struct TVCarousel: View {
     /// Up on the carousel: its picture and trailer alone on the whole screen (true); Back: the Home again (false)
     var onFullScreen: (Bool) -> Void = { _ in }
 
-    @StateObject private var trailer = TVTrailerPlayer()
+    @StateObject private var trailer = TrailerPlayer()
     @ObservedObject private var store = SteamStore.shared
     @State private var index = 0
     @State private var elapsed: TimeInterval = 0
@@ -242,7 +188,7 @@ struct TVCarousel: View {
                 .clipped()
                 .id(game.id)
                 .transition(.opacity)
-            TVPlayerLayer(player: trailer.player)
+            TrailerPlayerLayer(player: trailer.player)
                 .frame(width: size.width, height: size.height)
                 .opacity(trailer.playing ? 1 : 0)
                 .animation(.easeInOut(duration: 0.6), value: trailer.playing)
