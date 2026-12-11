@@ -26,6 +26,9 @@ struct TVGameDetailView: View {
     @StateObject private var trailer = TrailerPlayer()
     /// The card in the middle
     @State private var centred: String?
+    /// The game in front: the card with the focus (the scroll position can lag behind it or run ahead of it,
+    /// so it isn't used for the trailer or the dimming)
+    @State private var front: String
     /// The card grown over the screen: the full page or the trailer (nil: the cards)
     @State private var overlay: TVGamePage.Mode?
     /// The grown card has reached the full screen (animated from the card's frame and back)
@@ -39,6 +42,7 @@ struct TVGameDetailView: View {
         self.model = model
         // Opens on its game, without scrolling to it from the first card
         _centred = State(initialValue: game.id)
+        _front = State(initialValue: game.id)
     }
 
     static let sideInset: CGFloat = 110
@@ -61,7 +65,7 @@ struct TVGameDetailView: View {
     }
 
     private var current: GameItem {
-        let id = centred ?? game.id
+        let id = front
         return games.first { $0.id == id } ?? game
     }
 
@@ -121,8 +125,8 @@ struct TVGameDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
                         // The games beside it, dimmed (with black, so nothing behind shows through). The one in front
                         // is the one with the focus (the scroll position can lag behind it)
-                        .overlay(Color.black.opacity(item.id == (focusedCard ?? current.id) ? 0 : 0.5)
-                            .animation(TV.pageAnimation, value: focusedCard)
+                        .overlay(Color.black.opacity(item.id == current.id ? 0 : 0.5)
+                            .animation(TV.pageAnimation, value: front)
                             .allowsHitTesting(false))
                         .offset(x: slide(item))
                         // The card itself takes the focus (nothing in it is selected)
@@ -153,12 +157,13 @@ struct TVGameDetailView: View {
         .frame(width: TV.screen.width, height: TV.screen.height, alignment: .top)
         .defaultFocus($focusedCard, current.id)
         .onChange(of: focusedCard) { _, id in
-            guard let id, id != centred else { return }
+            guard let id, id != front else { return }
             guard settled else {
                 // The focus landed on another card while the page was opening: back to its game
-                focusedCard = centred
+                focusedCard = front
                 return
             }
+            front = id
             withAnimation(TV.pageAnimation) { centred = id }
         }
     }
@@ -221,6 +226,8 @@ struct TVGamePage: View {
     @State private var screenshot: SteamScreenshot?
     @State private var article: SteamNewsItem?
     @State private var textShown = false
+    /// A grown page shows its text from the first frame (it's already on the card under it)
+    private var textVisible: Bool { textShown || !animateText }
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case play, menu, about, video, item(String) }
@@ -261,10 +268,15 @@ struct TVGamePage: View {
         }
         .background(Color(white: 0.06))
         .defaultFocus($focus, mode == .trailer ? .video : (current.isInstalled ? .play : .menu))
-        // The full page opens on Play (or the menu, for a game that isn't on the PC)
-        .onAppear {
-            if mode == .full {
-                DispatchQueue.main.async { focus = current.isInstalled ? .play : .menu }
+        // Once grown, the focus goes where it belongs: Play on the full page (the menu for a game that isn't on
+        // the PC), the video on the trailer
+        .task(id: grown) {
+            guard grown, mode != .card else { return }
+            for _ in 0..<3 {
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                let target: Field = mode == .trailer ? .video : (current.isInstalled ? .play : .menu)
+                if focus == target { break }
+                focus = target
             }
         }
         .onAppear { if !animateText { textShown = true } }
@@ -449,10 +461,10 @@ struct TVGamePage: View {
                 buttons
                     .padding(.top, 10)
             }
-            .opacity(textShown && !(mode == .trailer && grown) ? 1 : 0)
+            .opacity(textVisible && !(mode == .trailer && grown) ? 1 : 0)
             // Nothing to choose while the trailer is full screen (its focus is on the video)
             .disabled(mode == .trailer)
-            .offset(y: textShown ? 0 : 16)
+            .offset(y: textVisible ? 0 : 16)
             .padding(.leading, leading)
             .padding(.bottom, bottom)
             if mode == .card && showsTrailer {
@@ -467,7 +479,7 @@ struct TVGamePage: View {
                 .shadow(color: .black.opacity(0.5), radius: 8)
                 .padding(.top, 24)
                 .frame(width: size.width, height: size.height, alignment: .top)
-                .opacity(textShown ? 1 : 0)
+                .opacity(textVisible ? 1 : 0)
                 .allowsHitTesting(false)
             }
             if mode == .trailer {
