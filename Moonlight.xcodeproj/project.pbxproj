@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000E07F02 /* GameExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07F00 /* GameExports.swift */; };
+		5A7A1C0000000000E07F01 /* GameExports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07F00 /* GameExports.swift */; };
+		5A7A1C0000000000E07E02 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07E00 /* DeepLink.swift */; };
+		5A7A1C0000000000E07E01 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07E00 /* DeepLink.swift */; };
 		5A7A1C0000000000E07D02 /* TrailerPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07D00 /* TrailerPlayer.swift */; };
 		5A7A1C0000000000E07D01 /* TrailerPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07D00 /* TrailerPlayer.swift */; };
 		5A7A1C0000000000E07C02 /* StreamGuests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E07C00 /* StreamGuests.swift */; };
@@ -258,6 +262,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5A7A1C0000000000E07F00 /* GameExports.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GameExports.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E07E00 /* DeepLink.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DeepLink.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E07D00 /* TrailerPlayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TrailerPlayer.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E07C00 /* StreamGuests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StreamGuests.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E07B00 /* RubylightSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RubylightSession.swift; sourceTree = "<group>"; };
@@ -549,6 +555,8 @@
 			children = (
 				5A7A1C0000000000C00B0002 /* LibraryModels.swift */,
 				5A7A1C0000000000C00B0005 /* LibraryStore.swift */,
+				5A7A1C0000000000E07F00 /* GameExports.swift */,
+				5A7A1C0000000000E07E00 /* DeepLink.swift */,
 				5A7A1C0000000000E00100 /* StarlightBridge.swift */,
 				5A7A1C0000000000C00B0008 /* GameActions.swift */,
 			);
@@ -1177,6 +1185,8 @@
 				5A7A1C0000000000E07D01 /* TrailerPlayer.swift in Sources */,
 				5A7A1C0000000000C00D000A /* GameActions.swift in Sources */,
 				5A7A1C0000000000C00D0007 /* LibraryStore.swift in Sources */,
+				5A7A1C0000000000E07F02 /* GameExports.swift in Sources */,
+				5A7A1C0000000000E07E02 /* DeepLink.swift in Sources */,
 				5A7A1C0000000000E00102 /* StarlightBridge.swift in Sources */,
 				5A7A1C0000000000C00D0004 /* LibraryModels.swift in Sources */,
 				9827E7A42514366900F25707 /* HapticContext.m in Sources */,
@@ -1246,6 +1256,8 @@
 				5A7A1C0000000000E07D02 /* TrailerPlayer.swift in Sources */,
 				5A7A1C0000000000C00C0009 /* GameActions.swift in Sources */,
 				5A7A1C0000000000C00C0006 /* LibraryStore.swift in Sources */,
+				5A7A1C0000000000E07F01 /* GameExports.swift in Sources */,
+				5A7A1C0000000000E07E01 /* DeepLink.swift in Sources */,
 				5A7A1C0000000000E00101 /* StarlightBridge.swift in Sources */,
 				5A7A1C0000000000C00C0003 /* LibraryModels.swift in Sources */,
 				5A7A1C0000000000000000C2 /* StarlightHome.swift in Sources */,

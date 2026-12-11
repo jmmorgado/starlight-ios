@@ -520,7 +520,7 @@ enum StarlightSpotlight {
     private static let queue = DispatchQueue(label: "starlight.spotlight", qos: .utility)
 
     static func index(_ games: [GameItem]) {
-        let ready = games.filter { $0.isInstalled && !$0.hidden }
+        let ready = GameExports.searchable(games)
         let newSignature = ready.map { "\($0.id)|\($0.name)|\($0.artStamp)" }.joined(separator: "\n")
         guard newSignature != signature else { return }
         signature = newSignature

@@ -1333,14 +1333,8 @@ static NSMutableSet* hostList;
 #pragma mark - Deep link launch (starlight://launch?host=...&app=...)
 
 - (NSString*)launchLinkForApp:(TemporaryApp*)app {
-    NSURLComponents* components = [[NSURLComponents alloc] init];
-    components.scheme = @"starlight";
-    components.host = @"launch";
-    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"host" value:app.host.uuid],
-                              [NSURLQueryItem queryItemWithName:@"app" value:app.id],
-                              // Informational only, makes links readable in Shortcuts
-                              [NSURLQueryItem queryItemWithName:@"name" value:app.name]];
-    return components.URL.absoluteString;
+    // Core/Library/DeepLink.swift (the name is informational, to make links readable in Shortcuts)
+    return [StarlightDeepLink launchURLWithHost:app.host.uuid app:app.id name:app.name];
 }
 
 - (void)clearPendingLaunch {

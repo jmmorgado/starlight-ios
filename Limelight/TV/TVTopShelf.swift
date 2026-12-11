@@ -32,31 +32,14 @@ enum TVTopShelf {
     private static var last: Shelf?
 
     static func update(_ library: LibraryStore) {
-        func items(_ games: [GameItem]) -> [Shelf.Item] {
-            games.filter(\.isInstalled).prefix(12).compactMap { game in
-                var components = URLComponents()
-                components.scheme = "starlight"
-                components.host = "launch"
-                components.queryItems = [URLQueryItem(name: "host", value: game.host),
-                                         URLQueryItem(name: "app", value: game.app)]
-                guard let play = components.url?.absoluteString else { return nil }
-                // Steam's 16:9 capsule, when the game is on Steam
-                let image = game.steamAppId.map {
-                    "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/\($0)/capsule_616x353.jpg"
-                }
-                var page = URLComponents()
-                page.scheme = "starlight"
-                page.host = "game"
-                page.queryItems = [URLQueryItem(name: "id", value: game.id)]
-                return Shelf.Item(id: game.id, title: game.name, image: image, play: play,
-                                  open: page.url?.absoluteString ?? "starlight://")
-            }
+        // Which games: Core (GameExports); the links: Core (DeepLink)
+        let sections = GameExports.shelf(library).map { section in
+            Shelf.Section(title: section.title, items: section.games.compactMap { game in
+                guard let play = DeepLink.launchURL(host: game.host, app: game.app) else { return nil }
+                return Shelf.Item(id: game.id, title: game.name, image: GameExports.wideImageURL(game), play: play,
+                                  open: DeepLink.gameURL(id: game.id) ?? "starlight://")
+            })
         }
-        var sections: [Shelf.Section] = []
-        let recent = items(library.continueGames)
-        if !recent.isEmpty { sections.append(Shelf.Section(title: "Continue Playing", items: recent)) }
-        let pinned = items(library.pinnedGames)
-        if !pinned.isEmpty { sections.append(Shelf.Section(title: "Pinned", items: pinned)) }
         let shelf = Shelf(sections: sections)
         guard shelf != last else { return }
         last = shelf

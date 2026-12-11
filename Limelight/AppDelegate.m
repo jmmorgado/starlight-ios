@@ -77,34 +77,23 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 }
 
 - (BOOL)queueLaunchFromURL:(NSURL*)url {
-    // Starlight: starlight://game?id=<game ID> opens the game's page (the Apple TV's Top Shelf), as Spotlight does
-    if ([[url.scheme lowercaseString] isEqualToString:@"starlight"] && [[url.host lowercaseString] isEqualToString:@"game"]) {
-        NSString* gameId = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems.firstObject.value;
-        if (gameId.length == 0) {
+    // Starlight: starlight:// links are read in Core (Core/Library/DeepLink.swift)
+    StarlightDeepLink* link = [StarlightDeepLink parse:url];
+    if (link == nil) {
+        return NO;
+    }
+    // starlight://game?id=<game ID> opens the game's page (the Apple TV's Top Shelf), as Spotlight does
+    if (link.kind == StarlightDeepLinkKindGame) {
+        if (link.gameId.length == 0) {
             return NO;
         }
-        [[NSUserDefaults standardUserDefaults] setObject:gameId forKey:@"StarlightPendingOpenGame"];
+        [[NSUserDefaults standardUserDefaults] setObject:link.gameId forKey:@"StarlightPendingOpenGame"];
         [[NSNotificationCenter defaultCenter] postNotificationName:@"StarlightOpenGame" object:nil];
         return YES;
     }
-    if (![[url.scheme lowercaseString] isEqualToString:@"starlight"] ||
-        ![[url.host lowercaseString] isEqualToString:@"launch"]) {
-        return NO;
-    }
     
-    NSString* hostParam = nil;
-    NSString* appParam = nil;
-    NSURLComponents* components = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
-    for (NSURLQueryItem* item in components.queryItems) {
-        NSString* name = [item.name lowercaseString];
-        if ([name isEqualToString:@"host"] || [name isEqualToString:@"pc"]) {
-            hostParam = item.value;
-        }
-        else if ([name isEqualToString:@"app"] || [name isEqualToString:@"game"]) {
-            appParam = item.value;
-        }
-    }
-    
+    NSString* hostParam = link.host;
+    NSString* appParam = link.app;
     if (hostParam.length == 0 || appParam.length == 0) {
         Log(LOG_W, @"Ignoring launch URL without host and app: %@", url);
         return NO;
