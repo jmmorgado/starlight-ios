@@ -144,6 +144,8 @@ struct TVGameDetailView: View {
             .scrollTargetLayout()
             .padding(.top, Self.topInset)
         }
+        // Out of reach while a card is grown: the focus belongs to the grown page (Back and down shrink it)
+        .disabled(overlay != nil)
         .scrollPosition(id: $centred, anchor: .center)
         .scrollTargetBehavior(.viewAligned)
         .contentMargins(.horizontal, Self.sideInset, for: .scrollContent)
@@ -439,6 +441,8 @@ struct TVGamePage: View {
                     .padding(.top, 10)
             }
             .opacity(textShown && !(mode == .trailer && grown) ? 1 : 0)
+            // Nothing to choose while the trailer is full screen (its focus is on the video)
+            .disabled(mode == .trailer)
             .offset(y: textShown ? 0 : 16)
             .padding(.leading, leading)
             .padding(.bottom, bottom)
@@ -468,6 +472,7 @@ struct TVGamePage: View {
                     .onMoveCommand { direction in
                         if direction == .down { onBack() }
                     }
+                    .onAppear { DispatchQueue.main.async { focus = .video } }
             }
         }
         .frame(width: size.width, height: size.height)

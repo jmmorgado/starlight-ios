@@ -44,6 +44,7 @@ Starlight's own interface on Apple TV.
 - Apple TV: Steam games that aren't on your PC showed only their names in the Library, on Home and on the game page; they now show Steam's artwork, as on iPhone. Steam data also loads by itself on launch (no Refresh needed).
 - Apple TV game page: leaving the trailer full screen after moving to another game went back to the first game.
 - Apple TV Home: leaving the carousel's full-screen trailer scrolled down to the first row instead of staying on the carousel.
+- Apple TV game page: in the trailer full screen, down didn't leave it and Back closed the page (with the trailer still playing).
 - Apple TV game page: moving between games sometimes left the game in front dimmed.
 - Apple TV stream menu: Quit Game and Cancel showed to the left of the game's name.
 
