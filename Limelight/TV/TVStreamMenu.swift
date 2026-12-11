@@ -86,7 +86,7 @@ enum TVStreamSettingsStore {
 // MARK: - Bridge used by StreamFrameViewController (Apple TV)
 
 @objc(StarlightTVStreamMenu)
-final class TVStreamMenu: NSObject {
+final class TVStreamMenu: NSObject, RubylightMenu {
     private let model: TVStreamMenuModel
     private lazy var host: UIHostingController<TVStreamMenuView> = {
         let controller = UIHostingController(rootView: TVStreamMenuView(model: model))

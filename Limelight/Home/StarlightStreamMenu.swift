@@ -17,7 +17,7 @@ import Security
 /// top centre, which morphs into the menu panel (and back into the button when closed).
 /// While it's open the game is slightly blurred behind it. Works by touch and with the D-pad / left stick and the face buttons.
 @objc(StarlightStreamMenu)
-final class StarlightStreamMenu: NSObject {
+final class StarlightStreamMenu: NSObject, RubylightMenu {
     private let state: StreamMenuState
     private lazy var host = StreamMenuHostController(state: state)
 

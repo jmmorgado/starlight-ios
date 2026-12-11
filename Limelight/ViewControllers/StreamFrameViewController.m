@@ -115,29 +115,18 @@
 @end
 #endif
 
+// Starlight: Rubylight's features ask this screen for the PC, the menu and where to draw (RubylightSession)
+@interface StreamFrameViewController () <StarlightRubylightHost>
+@end
+
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
     StreamManager *_streamMan;
     TemporarySettings *_settings;
     NSTimer *_inactivityTimer;
     NSTimer *_statsUpdateTimer;
-    NSTimer *_guestsTimer;
-    NSTimer *_launcherTimer;
-    UIView *_curtainView;
-    UILabel *_curtainStatus;
-    UIButton *_curtainButton;
-    NSTimer *_curtainTimer;
-    BOOL _curtainSeenActive;
-    BOOL _curtainRequestInFlight;
-    NSDate *_curtainStart;
-    NSDate *_curtainFirstFrame;
-    NSDate *_curtainLastAnswer;
-    NSDate *_curtainAttentionSince;
-    NSDate *_launcherWatchUntil;
-    BOOL _launcherNoteShown;
-    BOOL _launcherRequestInFlight;
-    UIVisualEffectView *_launcherBanner;
-    BOOL _guestsRequestInFlight;
+    // Rubylight: curtain, launcher notice, guests and Quick Suspend (Core/Stream/RubylightSession.swift)
+    StarlightRubylightSession *_ruby;
     UITapGestureRecognizer *_menuTapGestureRecognizer;
     UITapGestureRecognizer *_menuDoubleTapGestureRecognizer;
     UITapGestureRecognizer *_playPauseTapGestureRecognizer;
@@ -159,14 +148,9 @@
     StarlightTVStreamMenu *_tvMenu;
     BOOL _tvConnectionReady;
     BOOL _tvReconnecting;
-    // Rubylight on Apple TV: the shared Rubylight code below talks to "_streamMenu" (the same menu as _tvMenu,
-    // with the same setGuests:, setQuickSuspend:, showNotice:, isOpen and viewController) and uses these too
-    StarlightTVStreamMenu *_streamMenu;
+    // Rubylight on Apple TV (RubylightSession asks for these)
     BOOL _connectionReady;
     BOOL _leavingStream;
-    BOOL _quickSuspended;
-    BOOL _quickSuspendBusy;
-    NSUInteger _quickSuspendMenuSession;
 #endif
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
@@ -177,10 +161,6 @@
     UILongPressGestureRecognizer *_menuPressRecognizer;
     CADisplayLink *_menuPressLink;
     CFTimeInterval _menuPressStart;
-    // Starlight: Rubylight's Quick Suspend (the game frozen on the PC while the menu is open)
-    BOOL _quickSuspended;
-    BOOL _quickSuspendBusy;
-    NSUInteger _quickSuspendMenuSession;
     // Where the on-screen controller wants the menu's ••• ball (in the stream view)
     BOOL _menuAnchorShown;
     CGPoint _menuAnchor;
@@ -373,9 +353,15 @@
     NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
     // Rubylight: say so when Steam (or another launcher) holds up the game
-    [self startLauncherWatch];
+    _ruby = [[StarlightRubylightSession alloc] initWithHost:self
+                                                    appName:self.streamConfig.appName
+                                                    curtain:self.streamConfig.launchCurtain
+                                                     guests:self.streamConfig.nativeGuests
+                                                   launcher:self.streamConfig.nativeLauncher
+                                               quickSuspend:self.streamConfig.nativeQuickSuspend];
+    [_ruby startLauncherWatch];
     // Rubylight: the game's art over the stream until the game's window is in front
-    [self showLaunchCurtain];
+    [_ruby showLaunchCurtain];
     
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(applicationWillResignActive:)
@@ -949,14 +935,14 @@
 #if TARGET_OS_TV
     _leavingStream = YES;
     [self updateOverlayText:nil];
-    [self stopGuestsPolling];
-    [self stopLauncherWatch];
-    [self liftLaunchCurtain:NO];
+    [_ruby stopGuestsPolling];
+    [_ruby stopLauncherWatch];
+    [_ruby liftLaunchCurtain:NO];
 #else
     [self hideStatsHUD];
-    [self stopGuestsPolling];
-    [self stopLauncherWatch];
-    [self liftLaunchCurtain:NO];
+    [_ruby stopGuestsPolling];
+    [_ruby stopLauncherWatch];
+    [_ruby liftLaunchCurtain:NO];
 #endif
     
     [self.navigationController popToRootViewControllerAnimated:YES];
@@ -1126,553 +1112,115 @@
 }
 #endif
 
-#pragma mark - Launch curtain (Rubylight)
+#pragma mark - Rubylight (RubylightSession in Core/Stream)
 
-// iPhone, iPad and Apple TV (Rubylight's features are on every device). Sizes for the TV's distance:
-#if TARGET_OS_TV
-static const CGFloat kRubyScale = 1.9;
-#else
-static const CGFloat kRubyScale = 1.0;
-#endif
-
-// While a game starts, its art covers the stream (instead of the desktop, store windows and splash
-// screens); the PC says when the game's window is in front, needs attention, or gives up (45 s)
-- (void)showLaunchCurtain {
-    if (!self.streamConfig.launchCurtain || _curtainView != nil) {
-        return;
-    }
-    _curtainStart = [NSDate date];
-    _curtainSeenActive = NO;
-    NSString* appName = self.streamConfig.appName ?: @"";
-
-    UIView* curtain = [[UIView alloc] init];
-    curtain.backgroundColor = [UIColor blackColor];
-    curtain.translatesAutoresizingMaskIntoConstraints = NO;
-    curtain.accessibilityLabel = [NSString stringWithFormat:@"Starting %@", appName];
-
-    SteamGridDBManager* sgdb = [SteamGridDBManager sharedManager];
-    NSString* heroPath = [sgdb cachedPathForAppName:appName kind:SteamGridDBKindHero]
-        ?: [sgdb cachedPathForAppName:appName kind:SteamGridDBKindGrid];
-    UIImage* hero = heroPath != nil ? [UIImage imageWithContentsOfFile:heroPath] : nil;
-    if (hero != nil) {
-        UIImageView* art = [[UIImageView alloc] initWithImage:hero];
-        art.contentMode = UIViewContentModeScaleAspectFill;
-        art.clipsToBounds = YES;
-        art.translatesAutoresizingMaskIntoConstraints = NO;
-        [curtain addSubview:art];
-        [NSLayoutConstraint activateConstraints:@[
-            [art.leadingAnchor constraintEqualToAnchor:curtain.leadingAnchor],
-            [art.trailingAnchor constraintEqualToAnchor:curtain.trailingAnchor],
-            [art.topAnchor constraintEqualToAnchor:curtain.topAnchor],
-            [art.bottomAnchor constraintEqualToAnchor:curtain.bottomAnchor],
-        ]];
-        // Darker towards the bottom, where the status sits
-        CAGradientLayer* shade = [CAGradientLayer layer];
-        shade.colors = @[ (id)[UIColor colorWithWhite:0 alpha:0.15].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.75].CGColor ];
-        UIView* shadeView = [[UIView alloc] init];
-        shadeView.translatesAutoresizingMaskIntoConstraints = NO;
-        shadeView.userInteractionEnabled = NO;
-        [shadeView.layer addSublayer:shade];
-        [curtain addSubview:shadeView];
-        [NSLayoutConstraint activateConstraints:@[
-            [shadeView.leadingAnchor constraintEqualToAnchor:curtain.leadingAnchor],
-            [shadeView.trailingAnchor constraintEqualToAnchor:curtain.trailingAnchor],
-            [shadeView.topAnchor constraintEqualToAnchor:curtain.topAnchor],
-            [shadeView.bottomAnchor constraintEqualToAnchor:curtain.bottomAnchor],
-        ]];
-        shade.frame = CGRectMake(0, 0, 4000, 4000);
-    }
-
-    UIStackView* stack = [[UIStackView alloc] init];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.alignment = UIStackViewAlignmentCenter;
-    stack.spacing = 14;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [curtain addSubview:stack];
-
-    NSString* logoPath = [sgdb cachedPathForAppName:appName kind:SteamGridDBKindLogo];
-    UIImage* logo = logoPath != nil ? [UIImage imageWithContentsOfFile:logoPath] : nil;
-    if (logo != nil) {
-        UIImageView* logoView = [[UIImageView alloc] initWithImage:logo];
-        logoView.contentMode = UIViewContentModeScaleAspectFit;
-        logoView.translatesAutoresizingMaskIntoConstraints = NO;
-        [logoView.widthAnchor constraintLessThanOrEqualToConstant:360 * kRubyScale].active = YES;
-        [logoView.heightAnchor constraintLessThanOrEqualToConstant:120 * kRubyScale].active = YES;
-        [stack addArrangedSubview:logoView];
-    }
-    else {
-        UILabel* title = [[UILabel alloc] init];
-        title.text = appName;
-        title.font = [UIFont systemFontOfSize:28 * kRubyScale weight:UIFontWeightBold];
-        title.textColor = [UIColor whiteColor];
-        title.numberOfLines = 2;
-        title.textAlignment = NSTextAlignmentCenter;
-        [stack addArrangedSubview:title];
-    }
-
-    UIActivityIndicatorView* spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-    spinner.color = [UIColor whiteColor];
-    [spinner startAnimating];
-    [stack addArrangedSubview:spinner];
-
-    _curtainStatus = [[UILabel alloc] init];
-    _curtainStatus.font = [UIFont systemFontOfSize:15 * kRubyScale weight:UIFontWeightSemibold];
-    _curtainStatus.textColor = [UIColor colorWithWhite:1 alpha:0.85];
-    _curtainStatus.numberOfLines = 3;
-    _curtainStatus.textAlignment = NSTextAlignmentCenter;
-    _curtainStatus.text = [NSString stringWithFormat:@"Starting %@...", appName];
-    [stack addArrangedSubview:_curtainStatus];
-
-    // Shows the PC's screen (lifts the curtain); offered when the PC needs you, or any time by tapping
-    _curtainButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_curtainButton setTitle:@"Show PC Screen" forState:UIControlStateNormal];
-    _curtainButton.titleLabel.font = [UIFont systemFontOfSize:15 * kRubyScale weight:UIFontWeightSemibold];
-    [_curtainButton setTitleColor:[UIColor blackColor] forState:UIControlStateNormal];
-    _curtainButton.backgroundColor = [UIColor whiteColor];
-    _curtainButton.contentEdgeInsets = UIEdgeInsetsMake(10, 22, 10, 22);
-    _curtainButton.layer.cornerRadius = 20;
-    _curtainButton.hidden = YES;
-#if TARGET_OS_TV
-    // Chosen with the remote (it takes the focus when it shows: preferredFocusEnvironments)
-    [_curtainButton addTarget:self action:@selector(curtainShowPCTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
-#else
-    [_curtainButton addTarget:self action:@selector(curtainShowPCTapped) forControlEvents:UIControlEventTouchUpInside];
-#endif
-    [stack addArrangedSubview:_curtainButton];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [stack.centerXAnchor constraintEqualToAnchor:curtain.centerXAnchor],
-        [stack.bottomAnchor constraintEqualToAnchor:curtain.safeAreaLayoutGuide.bottomAnchor constant:-36],
-        [stack.widthAnchor constraintLessThanOrEqualToAnchor:curtain.widthAnchor multiplier:0.85],
-    ]];
-    _curtainView = curtain;
-    [self moveCurtainToStreamScreen];
-
-    __weak StreamFrameViewController* weakSelf = self;
-    _curtainTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer* timer) {
-        [weakSelf refreshLaunchCurtain];
-    }];
-}
-
-// Over the stream wherever it shows: the device, or the TV (below the stream menu)
-- (void)moveCurtainToStreamScreen {
-    if (_curtainView == nil) {
-        return;
-    }
-#if TARGET_OS_TV
-    UIView* container = self.view;
-#else
-    UIView* container = _externalWindow != nil ? _externalWindow.rootViewController.view : self.view;
-#endif
-    if (_curtainView.superview == container) {
-        // Stay above the stream (it can be added again, e.g. on the TV) but below the stream menu
-        UIView* menu = _streamMenu.viewController.view;
-        [container bringSubviewToFront:_curtainView];
-        if (menu != nil && menu.superview == container) {
-            [container bringSubviewToFront:menu];
-        }
-        if (_launcherBanner != nil && _launcherBanner.superview == container) {
-            [container bringSubviewToFront:_launcherBanner];
-        }
-        return;
-    }
-    [_curtainView removeFromSuperview];
-    UIView* menu = _streamMenu.viewController.view;
-    if (menu != nil && menu.superview == container) {
-        [container insertSubview:_curtainView belowSubview:menu];
-    }
-    else {
-        [container addSubview:_curtainView];
-    }
-    [NSLayoutConstraint activateConstraints:@[
-        [_curtainView.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
-        [_curtainView.trailingAnchor constraintEqualToAnchor:container.trailingAnchor],
-        [_curtainView.topAnchor constraintEqualToAnchor:container.topAnchor],
-        [_curtainView.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
-    ]];
-}
-
-- (void)refreshLaunchCurtain {
-    if (_curtainView == nil) {
-        [_curtainTimer invalidate];
-        _curtainTimer = nil;
-        return;
-    }
-    [self moveCurtainToStreamScreen];
-    // Never longer than the PC's own 45 s limit (plus a little), nor 10 s of silence once the picture is there
-    if (-[_curtainStart timeIntervalSinceNow] > 50 ||
-        (_curtainFirstFrame != nil && -[(_curtainLastAnswer ?: _curtainFirstFrame) timeIntervalSinceNow] > 10)) {
-        [self liftLaunchCurtain:YES];
-        return;
-    }
-    // When the PC needs you (sign in, update, Windows' prompt), say so, then show its screen
-    if (_curtainAttentionSince != nil && -[_curtainAttentionSince timeIntervalSinceNow] > 4) {
-        [self liftLaunchCurtain:YES];
-        return;
-    }
-    if (_curtainRequestInFlight) {
-        return;
-    }
-    _curtainRequestInFlight = YES;
-    HttpManager* hMan = [self streamHttpManager];
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSInteger code = 0;
-        NSDictionary* state = [hMan nativeRequest:@"GET" path:@"/session/curtain" body:nil timeout:3 statusCode:&code errorMessage:nil];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self->_curtainRequestInFlight = NO;
-            if (self->_curtainView == nil) {
-                return;
-            }
-            if (code == 404) {
-                // The PC turned the curtain off
-                [self liftLaunchCurtain:YES];
-                return;
-            }
-            if (code != 200 || state == nil) {
-                return;
-            }
-            self->_curtainLastAnswer = [NSDate date];
-            [self applyCurtainState:state];
-        });
-    });
-}
-
-- (void)applyCurtainState:(NSDictionary*)state {
-    BOOL active = [state[@"active"] boolValue];
-    NSString* phase = [state[@"phase"] isKindOfClass:[NSString class]] ? state[@"phase"] : @"ready";
-    if (active) {
-        _curtainSeenActive = YES;
-    }
-    NSSet* known = [NSSet setWithArray:@[ @"preparing", @"starting_app", @"waiting_window", @"focusing_window", @"attention_needed" ]];
-    BOOL up = active && [known containsObject:phase];
-    if (!up) {
-        // Before the launch reaches the PC, an answer can still say "nothing to wait for": only
-        // believe it after the curtain was up, or once the picture has been there a moment
-        if (_curtainSeenActive || (_curtainFirstFrame != nil && -[_curtainFirstFrame timeIntervalSinceNow] > 2)) {
-            NSString* reason = [state[@"reason"] isKindOfClass:[NSString class]] ? state[@"reason"] : nil;
-            if (([phase isEqualToString:@"timed_out"] || [phase isEqualToString:@"failed"]) && reason.length > 0) {
-                [self showLauncherNote:reason];
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    if (self->_launcherTimer == nil) {
-                        [self showLauncherNote:nil];
-                    }
-                });
-            }
-            Log(LOG_I, @"Launch curtain: %@, lifting", phase);
-            [self liftLaunchCurtain:YES];
-        }
-        return;
-    }
-    NSString* appName = self.streamConfig.appName ?: @"the game";
-    NSString* text;
-    if ([phase isEqualToString:@"preparing"]) {
-        text = @"Getting your PC ready...";
-    }
-    else if ([phase isEqualToString:@"starting_app"]) {
-        text = [NSString stringWithFormat:@"Starting %@...", appName];
-    }
-    else if ([phase isEqualToString:@"waiting_window"]) {
-        text = [NSString stringWithFormat:@"Waiting for %@ to open...", appName];
-    }
-    else if ([phase isEqualToString:@"focusing_window"]) {
-        text = [NSString stringWithFormat:@"Bringing %@ to the front...", appName];
-    }
-    else {
-        NSDictionary* prompt = [state[@"prompt"] isKindOfClass:[NSDictionary class]] ? state[@"prompt"] : @{};
-        NSDictionary* names = @{ @"steam": @"Steam", @"epic": @"Epic Games", @"ea": @"EA app", @"ubisoft": @"Ubisoft Connect",
-                                 @"xbox": @"Xbox app", @"battlenet": @"Battle.net", @"gog": @"GOG Galaxy", @"riot": @"Riot Client",
-                                 @"windows": @"Windows" };
-        NSString* key = [prompt[@"launcher"] isKindOfClass:[NSString class]] ? prompt[@"launcher"] : @"";
-        NSString* launcher = names[key] ?: @"The launcher";
-        NSString* kind = [prompt[@"kind"] isKindOfClass:[NSString class]] ? prompt[@"kind"] : @"prompt";
-        NSString* title = [prompt[@"window_title"] isKindOfClass:[NSString class]] ? prompt[@"window_title"] : @"";
-        if ([kind isEqualToString:@"update"]) {
-            text = [NSString stringWithFormat:@"%@ is updating before the game starts", launcher];
-        }
-        else if ([kind isEqualToString:@"sign_in"]) {
-            text = [NSString stringWithFormat:@"%@ is asking you to sign in", launcher];
-        }
-        else if ([kind isEqualToString:@"uac"]) {
-            text = @"Windows is asking for permission on the PC";
-        }
-        else {
-            text = [NSString stringWithFormat:@"%@ is waiting for you", launcher];
-        }
-        if (title.length > 0) {
-            text = [NSString stringWithFormat:@"%@\n%@", text, title];
-        }
-        if (_curtainAttentionSince == nil) {
-            _curtainAttentionSince = [NSDate date];
-            Log(LOG_I, @"Launch curtain: the PC needs attention (%@ %@)", key, kind);
-        }
-    }
-    if ([phase isEqualToString:@"attention_needed"] == NO) {
-        _curtainAttentionSince = nil;
-    }
-    _curtainStatus.text = text;
-    _curtainButton.hidden = !([phase isEqualToString:@"attention_needed"] || [state[@"dismissible"] boolValue]);
-#if TARGET_OS_TV
-    [self setNeedsFocusUpdate];
-    [self updateFocusIfNeeded];
-#endif
-}
-
-- (void)curtainShowPCTapped {
-    // Tell the PC too, so it stops waiting for the game's window
-    HttpManager* hMan = [self streamHttpManager];
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSInteger code = 0;
-        [hMan nativeRequest:@"POST" path:@"/session/curtain/dismiss" body:@{} timeout:4 statusCode:&code errorMessage:nil];
-    });
-    [self liftLaunchCurtain:YES];
-}
-
-- (void)liftLaunchCurtain:(BOOL)animated {
-    [_curtainTimer invalidate];
-    _curtainTimer = nil;
-    _curtainAttentionSince = nil;
-    UIView* curtain = _curtainView;
-    _curtainView = nil;
-    if (curtain == nil) {
-        return;
-    }
-    if (!animated) {
-        [curtain removeFromSuperview];
-        return;
-    }
-    [UIView animateWithDuration:0.45 animations:^{ curtain.alpha = 0; } completion:^(BOOL finished) {
-        [curtain removeFromSuperview];
-    }];
-}
-
-#pragma mark - Launcher notice (Rubylight)
-
-// While the game hasn't shown up (up to 10 minutes after the launch), the PC may say a launcher
-// is in the way: Steam updating, asking to sign in, or another window waiting
-- (void)startLauncherWatch {
-    if (!self.streamConfig.nativeLauncher || _launcherTimer != nil) {
-        return;
-    }
-    _launcherWatchUntil = [NSDate dateWithTimeIntervalSinceNow:600];
-    __weak StreamFrameViewController* weakSelf = self;
-    _launcherTimer = [NSTimer scheduledTimerWithTimeInterval:2.5 repeats:YES block:^(NSTimer* timer) {
-        [weakSelf refreshLauncherNote];
-    }];
-}
-
-- (void)stopLauncherWatch {
-    [_launcherTimer invalidate];
-    _launcherTimer = nil;
-    [self showLauncherNote:nil];
-}
-
-- (void)refreshLauncherNote {
-    if (_launcherRequestInFlight) {
-        return;
-    }
-    if ([_launcherWatchUntil timeIntervalSinceNow] < 0) {
-        [self stopLauncherWatch];
-        return;
-    }
-    _launcherRequestInFlight = YES;
-    HttpManager* hMan = [self streamHttpManager];
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSInteger code = 0;
-        NSDictionary* session = [hMan nativeRequest:@"GET" path:@"/session" body:nil timeout:4 statusCode:&code errorMessage:nil];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self->_launcherRequestInFlight = NO;
-            if (self->_launcherTimer == nil || code != 200 || session == nil) {
-                if (code == 404) {
-                    [self stopLauncherWatch];
-                }
-                return;
-            }
-            NSDictionary* note = [session[@"launcher"] isKindOfClass:[NSDictionary class]] ? session[@"launcher"] : nil;
-            if (note != nil) {
-                self->_launcherNoteShown = YES;
-                [self showLauncherNote:[self launcherNoteText:note]];
-            }
-            else if (self->_launcherNoteShown) {
-                // The game showed up (or the launcher window closed): done watching
-                [self stopLauncherWatch];
-            }
-        });
-    });
-}
-
-- (NSString*)launcherNoteText:(NSDictionary*)note {
-    NSDictionary* names = @{ @"steam": @"Steam", @"epic": @"Epic Games", @"ea": @"EA app", @"ubisoft": @"Ubisoft Connect" };
-    NSString* key = [note[@"launcher"] isKindOfClass:[NSString class]] ? note[@"launcher"] : @"";
-    NSString* launcher = names[key] ?: (key.length > 0 ? key : @"The launcher");
-    NSString* kind = [note[@"kind"] isKindOfClass:[NSString class]] ? note[@"kind"] : @"prompt";
-    NSString* title = [note[@"window_title"] isKindOfClass:[NSString class]] ? note[@"window_title"] : @"";
-    NSString* line;
-    if ([kind isEqualToString:@"update"]) {
-        line = [NSString stringWithFormat:@"%@ is updating or installing before the game starts", launcher];
-    }
-    else if ([kind isEqualToString:@"sign_in"]) {
-        line = [NSString stringWithFormat:@"%@ is asking you to sign in", launcher];
-    }
-    else {
-        line = [NSString stringWithFormat:@"%@ is waiting for you", launcher];
-    }
-    return title.length > 0 ? [NSString stringWithFormat:@"%@\n%@", line, title] : line;
-}
-
-// The note: on the start screen while connecting, as a banner at the top once the stream shows
-- (void)showLauncherNote:(NSString*)text {
-    if (text == nil) {
-        if (_launcherBanner != nil) {
-            UIView* banner = _launcherBanner;
-            _launcherBanner = nil;
-            [UIView animateWithDuration:0.3 animations:^{ banner.alpha = 0; } completion:^(BOOL finished) { [banner removeFromSuperview]; }];
-        }
-        return;
-    }
-    if (!_connectionReady && _stageLabel.superview != nil) {
-        _stageLabel.numberOfLines = 0;
-        [_stageLabel setText:text];
-        [_stageLabel sizeToFit];
-        _stageLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2);
-        return;
-    }
-#if TARGET_OS_TV
-    UIView* container = self.view;
-#else
-    UIView* container = _externalWindow != nil ? _externalWindow.rootViewController.view : self.view;
-#endif
-    if (_launcherBanner == nil || _launcherBanner.superview != container) {
-        [_launcherBanner removeFromSuperview];
-#if TARGET_OS_TV
-        _launcherBanner = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
-#else
-        _launcherBanner = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
-#endif
-        _launcherBanner.layer.cornerRadius = 18;
-        _launcherBanner.clipsToBounds = YES;
-        _launcherBanner.userInteractionEnabled = NO;
-        UILabel* label = [[UILabel alloc] init];
-        label.tag = 1;
-        label.numberOfLines = 2;
-        label.textAlignment = NSTextAlignmentCenter;
-        label.textColor = [UIColor whiteColor];
-        label.font = [UIFont systemFontOfSize:14 * kRubyScale weight:UIFontWeightSemibold];
-        label.translatesAutoresizingMaskIntoConstraints = NO;
-        [_launcherBanner.contentView addSubview:label];
-        _launcherBanner.translatesAutoresizingMaskIntoConstraints = NO;
-        [container addSubview:_launcherBanner];
-        [NSLayoutConstraint activateConstraints:@[
-            [label.leadingAnchor constraintEqualToAnchor:_launcherBanner.contentView.leadingAnchor constant:16],
-            [label.trailingAnchor constraintEqualToAnchor:_launcherBanner.contentView.trailingAnchor constant:-16],
-            [label.topAnchor constraintEqualToAnchor:_launcherBanner.contentView.topAnchor constant:10],
-            [label.bottomAnchor constraintEqualToAnchor:_launcherBanner.contentView.bottomAnchor constant:-10],
-            [_launcherBanner.centerXAnchor constraintEqualToAnchor:container.centerXAnchor],
-            [_launcherBanner.topAnchor constraintEqualToAnchor:container.safeAreaLayoutGuide.topAnchor constant:12],
-            [_launcherBanner.widthAnchor constraintLessThanOrEqualToAnchor:container.widthAnchor multiplier:0.8],
-        ]];
-        _launcherBanner.alpha = 0;
-        [UIView animateWithDuration:0.3 animations:^{ self->_launcherBanner.alpha = 1; }];
-    }
-    UILabel* label = [_launcherBanner.contentView viewWithTag:1];
-    label.text = text;
-}
-
-#pragma mark - Guests (Rubylight)
+// The launch curtain, the launcher notice, guests and Quick Suspend live in RubylightSession (every device);
+// this screen only answers what it asks (StarlightRubylightHost)
 
 - (HttpManager*)streamHttpManager {
     return [[HttpManager alloc] initWithAddress:self.streamConfig.host httpsPort:self.streamConfig.httpsPort
                                      serverCert:self.streamConfig.serverCert];
 }
 
-// Every 2 s while this device streams a game on a Rubylight PC that offers guests
-- (void)startGuestsPolling {
-    if (!self.streamConfig.nativeGuests || _guestsTimer != nil) {
-        return;
-    }
-    __weak StreamFrameViewController* weakSelf = self;
-    _guestsTimer = [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer* timer) {
-        [weakSelf refreshGuests];
-    }];
-    [self refreshGuests];
-}
-
-- (void)stopGuestsPolling {
-    [_guestsTimer invalidate];
-    _guestsTimer = nil;
-}
-
-- (void)refreshGuests {
-    if (_guestsRequestInFlight || !_connectionReady) {
-        return;
-    }
-    _guestsRequestInFlight = YES;
-    HttpManager* hMan = [self streamHttpManager];
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSInteger code = 0;
-        NSDictionary* info = [hMan nativeRequest:@"GET" path:@"/session/guests" body:nil timeout:4 statusCode:&code errorMessage:nil];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self->_guestsRequestInFlight = NO;
-            if (code != 200 || info == nil || self->_guestsTimer == nil) {
-                if (code == 404) {
-                    [self stopGuestsPolling];
-                }
-                return;
-            }
-#if TARGET_OS_TV
-            [self prepareTVMenu];
-            if ([info[@"waiting"] isKindOfClass:[NSArray class]] && [info[@"waiting"] count] > 0) {
-                // A request opens the menu (on Guests): above the curtain and everything else
-                [self.view bringSubviewToFront:self->_tvMenu.viewController.view];
-            }
-#else
-            // A request opens the menu: make sure it's on the screen you're looking at
-            if (![self streamMenuVisible] && [info[@"waiting"] isKindOfClass:[NSArray class]] && [info[@"waiting"] count] > 0) {
-                [self prepareStreamMenuOn:[self streamMenuHost]];
-            }
-            if (self->_streamMenu == nil) {
-                [self prepareStreamMenuOn:[self streamMenuHost]];
-            }
-#endif
-            [self->_streamMenu setGuests:info];
-        });
-    });
-}
-
-- (void)guestAction:(NSString*)action guest:(NSString*)guestId permission:(NSString*)permission {
-    NSString* path = [NSString stringWithFormat:@"/session/guests/%@", action];
-    NSMutableDictionary* body = [NSMutableDictionary dictionary];
-    // Guest ids are numbers on the wire when they look like numbers
-    NSScanner* scanner = [NSScanner scannerWithString:guestId];
-    long long numeric = 0;
-    if ([scanner scanLongLong:&numeric] && scanner.isAtEnd) {
-        body[@"id"] = @(numeric);
-    }
-    else {
-        body[@"id"] = guestId;
-    }
-    if (permission.length > 0) {
-        body[@"permission"] = permission;
-    }
-    Log(LOG_I, @"Guests: %@ %@ %@", action, guestId, permission);
+- (void)rubyRequest:(NSString*)method path:(NSString*)path body:(NSDictionary<NSString*, id>*)body timeout:(int32_t)timeout
+         completion:(void (^)(NSDictionary<NSString*, id>* _Nullable, NSInteger, NSString* _Nullable))completion {
     HttpManager* hMan = [self streamHttpManager];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSInteger code = 0;
         NSString* message = nil;
-        NSDictionary* info = [hMan nativeRequest:@"POST" path:path body:body timeout:6 statusCode:&code errorMessage:&message];
+        NSDictionary* info = [hMan nativeRequest:method path:path body:body timeout:timeout statusCode:&code errorMessage:&message];
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (code >= 200 && code < 300 && info != nil) {
-                [self->_streamMenu setGuests:info];
-            }
-            else {
-                Log(LOG_W, @"Guest action %@ failed (%ld): %@", action, (long)code, message ?: @"no answer");
-                UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Couldn't Do That"
-                                                                               message:message.length > 0 ? message : @"The PC didn't answer. Try again."
-                                                                        preferredStyle:UIAlertControllerStyleAlert];
-                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-                [[self alertPresenter] presentViewController:alert animated:YES completion:nil];
-            }
+            completion(info, code, message);
         });
     });
+}
+
+- (UIView*)rubyContainerView {
+#if TARGET_OS_TV
+    return self.view;
+#else
+    return _externalWindow != nil ? _externalWindow.rootViewController.view : self.view;
+#endif
+}
+
+- (id<StarlightRubyMenu>)rubyMenu {
+#if TARGET_OS_TV
+    return _tvMenu;
+#else
+    return _streamMenu;
+#endif
+}
+
+- (BOOL)rubyMenuVisible {
+    return [self streamMenuVisible];
+}
+
+- (BOOL)rubyConnectionReady {
+    return _connectionReady;
+}
+
+- (BOOL)rubyLeavingStream {
+    return _leavingStream;
+}
+
+- (void)rubyPrepareMenuForGuests:(BOOL)waiting {
+#if TARGET_OS_TV
+    [self prepareTVMenu];
+    if (waiting) {
+        // A request opens the menu (on Guests): above the curtain and everything else
+        [self.view bringSubviewToFront:_tvMenu.viewController.view];
+    }
+#else
+    // A request opens the menu: make sure it's on the screen you're looking at
+    if (![self streamMenuVisible] && waiting) {
+        [self prepareStreamMenuOn:[self streamMenuHost]];
+    }
+    if (_streamMenu == nil) {
+        [self prepareStreamMenuOn:[self streamMenuHost]];
+    }
+#endif
+}
+
+- (BOOL)rubyShowStageText:(NSString*)text {
+    if (_stageLabel.superview == nil) {
+        return NO;
+    }
+    _stageLabel.numberOfLines = 0;
+    [_stageLabel setText:text];
+    [_stageLabel sizeToFit];
+    _stageLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2);
+    return YES;
+}
+
+- (void)rubyPresentAlert:(UIAlertController*)alert {
+    [[self alertPresenter] presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)rubyCurtainButtonChanged {
+#if TARGET_OS_TV
+    [self setNeedsFocusUpdate];
+    [self updateFocusIfNeeded];
+#endif
+}
+
+- (void)rubyLog:(NSString*)text warning:(BOOL)warning {
+    Log(warning ? LOG_W : LOG_I, @"%@", text);
+}
+
+- (void)guestAction:(NSString*)action guest:(NSString*)guestId permission:(NSString*)permission {
+    [_ruby guestAction:action guest:guestId permission:permission];
+}
+
+- (void)quickSuspendNow {
+    [_ruby quickSuspendNow];
+}
+
+- (void)quickSuspendMenuOpened {
+    [_ruby menuOpened];
+}
+
+- (void)quickSuspendMenuClosed {
+    [_ruby menuClosed];
 }
 
 #if !TARGET_OS_TV
@@ -1698,142 +1246,6 @@ static const CGFloat kRubyScale = 1.0;
     }
 }
 #endif
-
-#pragma mark - Quick Suspend (Rubylight)
-
-// Plain English for why the PC won't suspend (Rubylight's message when it sends one)
-- (NSString*)quickSuspendReasonText:(NSDictionary*)info {
-    NSString* message = [info[@"message"] isKindOfClass:[NSString class]] ? info[@"message"] : nil;
-    if (message.length > 0) {
-        return message;
-    }
-    NSString* reason = [info[@"reason"] isKindOfClass:[NSString class]] ? info[@"reason"] : @"";
-    NSDictionary* texts = @{
-        @"anti_cheat_detected": @"Not with anti-cheat running",
-        @"guests_active": @"Not while guests are playing",
-        @"coop_session": @"Not in a co-op session",
-        @"disabled_for_app": @"Turned off for this game on the PC",
-        @"no_owned_process": @"The PC didn't start this game, so it can't suspend it",
-        @"protected_process": @"The game runs as a protected process",
-        @"denylisted_process": @"The PC never suspends this game",
-        @"not_owner": @"Only the device that started the game can suspend it",
-        @"session_busy": @"The PC is busy, try again in a moment",
-        @"no_session": @"No game to suspend",
-    };
-    return texts[reason] ?: @"The PC can't suspend this game right now";
-}
-
-// The button in ••• follows what the PC says: Quick Suspend, Suspended, or greyed with the reason
-- (void)applyQuickSuspendStatus:(NSDictionary*)info {
-    NSString* state = [info[@"state"] isKindOfClass:[NSString class]] ? info[@"state"] : @"";
-    if ([state isEqualToString:@"suspended"] || [state isEqualToString:@"resuming"]) {
-        _quickSuspended = [state isEqualToString:@"suspended"];
-        [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @NO,
-                                        @"title": _quickSuspended ? @"Suspended" : @"Resuming…" }];
-    }
-    else if ([state isEqualToString:@"ready"]) {
-        _quickSuspended = NO;
-        [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @YES, @"title": @"Quick Suspend" }];
-    }
-    else {
-        // unavailable, or refused (the state is unchanged, so not suspended by this request): no button
-        if (![state isEqualToString:@"refused"]) {
-            _quickSuspended = NO;
-        }
-        [_streamMenu setQuickSuspend:@{ @"visible": @NO }];
-    }
-}
-
-- (void)quickSuspendRequest:(NSString*)method path:(NSString*)path completion:(void (^)(NSDictionary* info, NSInteger code))completion {
-    HttpManager* hMan = [self streamHttpManager];
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSInteger code = 0;
-        NSDictionary* info = [hMan nativeRequest:method path:path body:([method isEqualToString:@"POST"] ? @{} : nil)
-                                         timeout:6 statusCode:&code errorMessage:nil];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            completion(info, code);
-        });
-    });
-}
-
-// Opening ••• asks the PC how the game stands; with Quick Suspend on in Settings, it suspends it
-- (void)quickSuspendMenuOpened {
-    if (!self.streamConfig.nativeQuickSuspend || _streamMenu == nil) {
-        [_streamMenu setQuickSuspend:@{ @"visible": @NO }];
-        return;
-    }
-    NSUInteger session = ++_quickSuspendMenuSession;
-    BOOL automatic = [[NSUserDefaults standardUserDefaults] boolForKey:@"StarlightQuickSuspendAuto"];
-    [self quickSuspendRequest:@"GET" path:@"/session/suspend" completion:^(NSDictionary* info, NSInteger code) {
-        if (session != self->_quickSuspendMenuSession || ![self streamMenuVisible]) {
-            return;
-        }
-        if (code != 200 || info == nil) {
-            [self->_streamMenu setQuickSuspend:@{ @"visible": @NO }];
-            return;
-        }
-        [self applyQuickSuspendStatus:info];
-        NSString* state = info[@"state"];
-        if (automatic && [state isEqual:@"ready"]) {
-            Log(LOG_I, @"Quick Suspend: suspending as the menu opens");
-            [self quickSuspendNow];
-        }
-        else if (automatic && ![state isEqual:@"suspended"] && ![state isEqual:@"resuming"]) {
-            // The menu opens as usual; a card says why the game keeps running
-            Log(LOG_I, @"Quick Suspend: not suspending (%@)", info[@"reason"]);
-            [self->_streamMenu showNotice:[NSString stringWithFormat:@"Game not suspended: %@", [self quickSuspendReasonText:info]]];
-        }
-    }];
-}
-
-- (void)quickSuspendNow {
-    if (_quickSuspendBusy) {
-        return;
-    }
-    _quickSuspendBusy = YES;
-    [_streamMenu setQuickSuspend:@{ @"visible": @YES, @"enabled": @NO, @"title": @"Suspending…" }];
-    NSUInteger session = _quickSuspendMenuSession;
-    [self quickSuspendRequest:@"POST" path:@"/session/suspend" completion:^(NSDictionary* info, NSInteger code) {
-        self->_quickSuspendBusy = NO;
-        if (info == nil) {
-            info = @{ @"state": @"refused", @"reason": code == 403 ? @"not_owner" : @"" };
-        }
-        Log(LOG_I, @"Quick Suspend: suspend answered %ld %@ %@", (long)code, info[@"state"], info[@"reason"]);
-        BOOL suspended = [info[@"state"] isEqual:@"suspended"];
-        if (suspended) {
-            self->_quickSuspended = YES;
-        }
-        if (session != self->_quickSuspendMenuSession || ![self streamMenuVisible]) {
-            // The menu closed meanwhile: back to the game
-            if (suspended) {
-                [self quickResume];
-            }
-            return;
-        }
-        [self applyQuickSuspendStatus:info];
-        if (!suspended) {
-            [self->_streamMenu showNotice:[NSString stringWithFormat:@"Game not suspended: %@", [self quickSuspendReasonText:info]]];
-        }
-    }];
-}
-
-// Back from the menu to the game: a game suspended from here (or already suspended) carries on.
-// Stop Streaming, Quit and the stream ending otherwise leave it as it is.
-- (void)quickSuspendMenuClosed {
-    _quickSuspendMenuSession++;
-    if (!self.streamConfig.nativeQuickSuspend || !_quickSuspended || _leavingStream) {
-        return;
-    }
-    [self quickResume];
-}
-
-- (void)quickResume {
-    _quickSuspended = NO;
-    Log(LOG_I, @"Quick Suspend: resuming the game");
-    [self quickSuspendRequest:@"POST" path:@"/session/resume" completion:^(NSDictionary* info, NSInteger code) {
-        Log(LOG_I, @"Quick Suspend: resume answered %ld %@", (long)code, info[@"state"]);
-    }];
-}
 
 #if !TARGET_OS_TV
 #pragma mark - Stream menu (Starlight)
@@ -2066,7 +1478,6 @@ static const CGFloat kRubyScale = 1.0;
     _tvMenu.onGuestAction = ^(NSString* action, NSString* guestId, NSString* permission) {
         [weakSelf guestAction:action guest:guestId permission:permission];
     };
-    _streamMenu = _tvMenu;
     UIViewController* menu = _tvMenu.viewController;
     [self addChildViewController:menu];
     menu.view.frame = self.view.bounds;
@@ -2090,8 +1501,8 @@ static const CGFloat kRubyScale = 1.0;
         return @[_tvMenu.viewController];
     }
     // Rubylight's curtain: Show PC Screen, when the PC needs you
-    if (_curtainView != nil && _curtainButton != nil && !_curtainButton.hidden) {
-        return @[_curtainButton];
+    if (_ruby.curtainButton != nil) {
+        return @[_ruby.curtainButton];
     }
     return [super preferredFocusEnvironments];
 }
@@ -2274,13 +1685,13 @@ static const CGFloat kRubyScale = 1.0;
         [self advertiseHandoff];
         
         // Rubylight: watch for devices asking to join this game
-        [self startGuestsPolling];
+        [self->_ruby startGuestsPolling];
         
         // The stream may have changed screens while connecting
         self->_connectionReady = YES;
 #if !TARGET_OS_TV
-        self->_curtainFirstFrame = [NSDate date];
-        [self moveCurtainToStreamScreen];
+        [self->_ruby streamStarted];
+        [self->_ruby moveCurtainToStreamScreen];
 #endif
         [self checkStreamResolution];
 #endif
@@ -2291,10 +1702,10 @@ static const CGFloat kRubyScale = 1.0;
         [self prepareTVMenu];
         // Rubylight: the curtain stays over the picture until the game is in front; guests may ask to join
         self->_connectionReady = YES;
-        self->_curtainFirstFrame = [NSDate date];
-        [self moveCurtainToStreamScreen];
+        [self->_ruby streamStarted];
+        [self->_ruby moveCurtainToStreamScreen];
         [self.view bringSubviewToFront:self->_tvMenu.viewController.view];
-        [self startGuestsPolling];
+        [self->_ruby startGuestsPolling];
 #endif
         
         if (self->_settings.statsOverlay) {
