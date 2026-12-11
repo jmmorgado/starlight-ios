@@ -33,7 +33,7 @@ final class TVScreens: StarlightScreens {
                                                queue: .main) { _ in
             Task { @MainActor in SteamManager.shared.refreshIfStale() }
         }
-        // The Top Shelf follows Continue Playing and Pinned
+        // The Top Shelf follows Pinned and the Home carousel
         topShelf = library.$games
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
             .sink { [weak self, weak library] _ in

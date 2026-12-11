@@ -101,9 +101,9 @@ struct TVPosterCard: View {
                 .overlay(alignment: .topTrailing) {
                     if game.running {
                         Text(game.playTitle == "Join" ? "Playing" : "Running")
-                            .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
+                            .font(.system(size: 17, weight: .semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
                             .foregroundStyle(.white)
                             // A native grey glass, not a colour (as the Apple TV app's badges)
                             .background(.thinMaterial, in: Capsule())

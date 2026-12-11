@@ -2,7 +2,7 @@
 //  TVTopShelf.swift
 //  Starlight (Apple TV)
 //
-//  What the Top Shelf extension shows: Continue Playing and Pinned, with the games on the PC. Written to a
+//  What the Top Shelf extension shows: Pinned, then the Home carousel (no game twice), games on the PC. Written to a
 //  Keychain item that the app and the extension share (each Apple TV user has their own), and the system is
 //  told to ask the extension again.
 //
@@ -30,8 +30,40 @@ enum TVTopShelf {
     }
 
     private static var last: Shelf?
-    /// How the last update went, in Settings › About (games shared with the Top Shelf, or what went wrong)
-    private(set) static var status = "Not Updated Yet"
+    /// How the last update went (games shared with the Top Shelf, or what went wrong)
+    private static var written = "Not Updated Yet"
+
+    /// For Settings › About: what the app shared, and whether the Top Shelf extension read it (it reports
+    /// back in the same shared Keychain group)
+    static var status: String {
+        guard let seen = readSeen() else { return written + " · Not Read Yet" }
+        if seen.status != 0 { return written + " · Read Failed (\(seen.status))" }
+        let time = DateFormatter.localizedString(from: seen.at, dateStyle: .none, timeStyle: .short)
+        return written + " · Read \(seen.items) at \(time)"
+    }
+
+    private static func readSeen() -> (at: Date, status: Int, items: Int)? {
+        guard let group = sharedGroup else { return nil }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "StarlightTopShelf",
+            kSecAttrAccount as String: "seen",
+            kSecAttrAccessGroup as String: group,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (Date(timeIntervalSince1970: json["at"] as? Double ?? 0), json["status"] as? Int ?? 0,
+                json["items"] as? Int ?? 0)
+    }
+
+    private static var sharedGroup: String? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "StarlightSharedKeychainGroup") as? String,
+              !group.isEmpty, !group.hasPrefix(".") else { return nil }
+        return group
+    }
 
     static func update(_ library: LibraryStore) {
         // Which games: Core (GameExports); the links: Core (DeepLink)
@@ -49,17 +81,16 @@ enum TVTopShelf {
         let count = shelf.sections.reduce(0) { $0 + $1.items.count }
         let result = write(data)
         if result == errSecSuccess {
-            status = count == 0 ? "No Games" : "\(count) Games"
+            written = count == 0 ? "No Games" : "\(count) Games"
             TVTopShelfContentProvider.topShelfContentDidChange()
         } else {
-            status = "Not Shared (\(result))"
+            written = "Not Shared (\(result))"
             last = nil
         }
     }
 
     private static func write(_ data: Data) -> OSStatus {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "StarlightSharedKeychainGroup") as? String,
-              !group.isEmpty, !group.hasPrefix(".") else { return errSecMissingEntitlement }
+        guard let group = sharedGroup else { return errSecMissingEntitlement }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "StarlightTopShelf",

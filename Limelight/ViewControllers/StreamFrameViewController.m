@@ -132,9 +132,7 @@
     UITapGestureRecognizer *_playPauseTapGestureRecognizer;
     UITextView *_overlayView;
     // Starlight: the statistics as a Liquid Glass capsule (StreamHUD) instead of the text overlay
-#if !TARGET_OS_TV
     StarlightStreamHUD *_statsHUD;
-#endif
     CGFloat _statsHUDInset;
     UILabel *_stageLabel;
     UILabel *_tipLabel;
@@ -632,9 +630,7 @@
         _statsUpdateTimer = nil;
     }
     [self updateOverlayText:nil];
-#if !TARGET_OS_TV
     [self hideStatsHUD];
-#endif
     [self showReconnectOverlayForWidth:width height:height];
     
     StreamManager* oldStream = _streamMan;
@@ -777,20 +773,13 @@
 #endif
 
 - (void)updateStatsOverlay {
-#if TARGET_OS_TV
-    // Apple TV: Moonlight's text overlay
-    NSString* overlayText = [self->_streamMan getStatsOverlayText];
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [self updateOverlayText:overlayText];
-    });
-#else
-    // Starlight: the numbers go to the StreamHUD (the text overlay stays for the connection warnings)
+    // Starlight: the numbers go to the StreamHUD on every device (the text overlay stays for the connection
+    // warnings); on Apple TV it's TVStreamHUD.swift, the same capsule sized for the TV
     NSDictionary<NSString*, id>* values = [self->_streamMan getStatsValues];
     
     dispatch_async(dispatch_get_main_queue(), ^{
         [self updateStatsHUD:values];
     });
-#endif
 }
 
 #if TARGET_OS_TV
@@ -799,8 +788,6 @@
     return self;
 }
 #endif
-
-#if !TARGET_OS_TV
 
 // Starlight: shows the StreamHUD with the latest numbers, with the stream (the TV's window in Second Screen,
 // where it has no ✕ since it can't be touched there). On the device, the menu's ••• and the on-screen
@@ -833,7 +820,11 @@
         [hud removeFromSuperview];
         hud.frame = parent.bounds;
         // Under the stream menu, so the open menu covers it
+#if TARGET_OS_TV
+        UIView* menu = _tvMenu.viewController.view;
+#else
         UIView* menu = _streamMenu.viewController.view;
+#endif
         if (menu != nil && menu.superview == parent) {
             [parent insertSubview:hud belowSubview:menu];
         }
@@ -861,7 +852,6 @@
                                                         object:nil
                                                       userInfo:@{ @"inset": @(inset) }];
 }
-#endif
 
 - (void)updateOverlayText:(NSString*)text {
     if (_overlayView == nil) {
@@ -935,6 +925,7 @@
 #if TARGET_OS_TV
     _leavingStream = YES;
     [self updateOverlayText:nil];
+    [self hideStatsHUD];
     [_ruby stopGuestsPolling];
     [_ruby stopLauncherWatch];
     [_ruby liftLaunchCurtain:NO];
@@ -1512,6 +1503,7 @@
         [_statsUpdateTimer invalidate];
         _statsUpdateTimer = nil;
         [self updateOverlayText:nil];
+        [self hideStatsHUD];
     }
     else {
         _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
@@ -1578,6 +1570,7 @@
         _statsUpdateTimer = nil;
     }
     [self updateOverlayText:nil];
+    [self hideStatsHUD];
     
     // Black, a spinner and a line, removed by the connection callbacks as on the first connection
     UIView* overlay = [[UIView alloc] initWithFrame:self.view.bounds];

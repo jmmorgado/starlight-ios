@@ -14,14 +14,16 @@ enum GameExports {
         games.filter { $0.isInstalled && !$0.hidden }
     }
 
-    /// A shelf of games (Top Shelf): Continue Playing, then Pinned, games on a PC only, at most 12 each
+    /// A shelf of games (Top Shelf): Pinned, then the Home carousel's games that aren't pinned (no game twice),
+    /// games on a PC only, at most 12 each
     static func shelf(_ library: LibraryStore) -> [(title: String, games: [GameItem])] {
-        let sections: [(String, [GameItem])] = [("Continue Playing", library.continueGames),
-                                                ("Pinned", library.pinnedGames)]
-        return sections.compactMap { title, games in
-            let ready = Array(games.filter(\.isInstalled).prefix(12))
-            return ready.isEmpty ? nil : (title, ready)
-        }
+        let pinned = Array(library.pinnedGames.filter(\.isInstalled).prefix(12))
+        let pinnedIDs = Set(pinned.map(\.id))
+        let carousel = Array(library.carouselGames(orReady: true)
+            .filter { $0.isInstalled && !pinnedIDs.contains($0.id) }
+            .prefix(12))
+        let sections: [(String, [GameItem])] = [("Pinned", pinned), ("Continue Playing", carousel)]
+        return sections.filter { !$0.1.isEmpty }
     }
 
     /// Steam's 16:9 capsule for a game, when it's on Steam

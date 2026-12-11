@@ -49,8 +49,12 @@ Starlight's own interface on Apple TV.
 - Apple TV game page: moving between games sometimes left the game in front dimmed; the trailer no longer shifts as it grows to full screen (it stays in place and the rest of the picture shows around it); the full page opens with Play selected (also from a card with the games beside it); the trailer always plays on the game in front, never on the one beside it; no flicker as the trailer grows to full screen.
 - Apple TV Home: the carousel's Next arrow shows the white circle only when selected, and the "Press up" hint no longer moves the trailer.
 - Apple TV stream menu: Quit Game and Cancel showed to the left of the game's name.
-- Apple TV: the Running badge on game cards is a translucent grey glass instead of green.
-- Apple TV: Settings › About shows how many games Starlight shares with the Top Shelf (or why it couldn't).
+- Apple TV: the Running badge on game cards is a smaller, translucent grey glass instead of green.
+- Apple TV: the Top Shelf shows your pinned games, then the games on the Home carousel, with no game twice. Settings › About shows how many games Starlight shared and whether the Top Shelf read them.
+
+### Changed
+- Apple TV stream menu: tabs at the top (Game, Stream, Controls and, with Rubylight, Guests), as in the video player. The tab you move to shows its options right below; Back goes up to the tabs, then closes the menu.
+- Apple TV statistics: the same glass capsule as on iPhone and iPad, at the top right (latency, frame rate, network drops, resolution and codec), instead of Moonlight's four lines of text.
 
 ### Under the hood
 - Rubylight's launch curtain, launcher notice, guests and Quick Suspend now live in one shared module for every device (no change to how they look or work).
