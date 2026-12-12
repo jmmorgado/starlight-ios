@@ -183,6 +183,12 @@ struct TVCarousel: View {
         .defaultFocus($focused, .play)
         .onChange(of: focused) { _, field in
             if switching && field == nil { return }
+            // The focus left the full-screen trailer (left, to the sidebar): the Home comes back as it was,
+            // without taking the focus back
+            if field == nil && fullScreen {
+                withAnimation(TV.pageAnimation) { fullScreen = false }
+                onFullScreen(false)
+            }
             onFocusInside(field != nil)
         }
         // Up from the buttons: the picture and trailer on the whole screen, as on the Apple TV app
