@@ -32,7 +32,7 @@ Guia prático em português. A descrição geral, a instalação e a compilaçã
 Com **Settings → Launching → Wake PC Automatically** ligado (por omissão), um jogo fixado, um link `starlight://` ou um Atalho
 acordam o PC e esperam até ~60 segundos que ele apareça na rede antes de começar o stream.
 Com o PC desligado, o menu do PC (botão em cima à direita ou □) mostra **Wake <PC>**.
-Com **Connect Early** ligado (por omissão), ao abrir a Starlight ou a página de um jogo a app verifica o PC e acorda-o se estiver a dormir, para estar pronto quando carregares em Play.
+A mesma definição também faz com que, ao abrir a Starlight ou a página de um jogo, a app verifique o PC e o acorde se estiver a dormir, para estar pronto quando carregares em Play.
 
 ## Pesquisa do iPhone (Spotlight)
 

@@ -24,7 +24,6 @@ struct SettingsTab: View {
     @State private var controllerFeatureInfo: ConnectedController.Feature?
     @State private var controller = ConnectedController.current()
     /// Read by MainFrameViewController on opening the app and a game page
-    @AppStorage("StarlightConnectEarly") private var connectEarly = true
     /// "wifi", "always", "off" (HomeTrailerState)
     @AppStorage(TrailerAutoplay.key) private var trailerAutoplay = TrailerAutoplay.platformDefault.rawValue
     /// Read by StreamFrameViewController when a stream starts
@@ -98,14 +97,10 @@ struct SettingsTab: View {
                             Label("Wake PC Automatically", systemImage: "power")
                         }
                         .settingsFocus("set-autowake", scope: "settings", adjust: { autoWake = $0 > 0 }) { autoWake.toggle() }
-                        Toggle(isOn: $connectEarly) {
-                            Label("Connect Early", systemImage: "bolt.horizontal")
-                        }
-                        .settingsFocus("set-connectearly", scope: "settings", adjust: { connectEarly = $0 > 0 }) { connectEarly.toggle() }
                     } header: {
                         Text("Connection")
                     } footer: {
-                        Text("Wakes the PC with Wake-on-LAN when a shortcut or link starts a game, and as soon as you open Starlight or a game page.")
+                        Text("Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page, so it's ready when you press Play, and when a shortcut or link starts a game.")
                     }
 
                     Section {

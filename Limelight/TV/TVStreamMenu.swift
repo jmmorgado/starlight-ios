@@ -2,9 +2,8 @@
 //  TVStreamMenu.swift
 //  Starlight (Apple TV)
 //
-//  The menu over a stream on Apple TV, in the system's style: as in the video player's info panel, Liquid Glass
-//  tabs at the top (Game, Stream, Controls, Guests) with the focused tab's options right below them. Opened
-//  with Back or Play/Pause on the Siri Remote, or by holding Start on a controller.
+//  The menu over a stream on Apple TV, in the system's style: a Liquid Glass bar at the bottom like the
+//  video player's, opened with Back or Play/Pause on the Siri Remote, or by holding Start on a controller.
 //  Its items come from Core (StreamMenu) and its Stream Settings and Controls pages from the settings
 //  definition (Core/Settings), so they are the same as on iPhone and iPad. Values are the Apple TV's own,
 //  kept where Settings › Starlight keeps them (TVStreamSettingsStore).
@@ -118,7 +117,7 @@ final class TVStreamMenu: NSObject, RubylightMenu {
     @objc func open() { model.open() }
     @objc func close() { model.close() }
 
-    /// Back on the remote: from a tab's options up to the tabs, from the tabs the menu closes
+    /// Back on the remote: a settings page goes back to the menu, the menu closes
     @objc func back() { model.back() }
 
     @objc func setStatsVisible(_ visible: Bool) { model.statsVisible = visible }
@@ -143,40 +142,17 @@ final class TVStreamMenu: NSObject, RubylightMenu {
 // MARK: - State
 
 final class TVStreamMenuModel: ObservableObject {
-    /// The tabs at the top; Guests only when Rubylight offers it
-    enum Tab: Hashable {
-        case game, stream, controls, guests
-
-        var title: String {
-            switch self {
-            case .game: return "Game"
-            case .stream: return "Stream"
-            case .controls: return "Controls"
-            case .guests: return "Guests"
-            }
-        }
-
-        /// The settings definition's page for Stream and Controls
-        var settingsPage: String? {
-            switch self {
-            case .stream: return "settings"
-            case .controls: return "controls"
-            default: return nil
-            }
-        }
+    enum Page: Equatable {
+        case main
+        case settings(String)   // "settings" or "controls"
+        case guests
     }
 
     typealias Guest = StreamGuest
 
     let gameName: String
     @Published private(set) var isOpen = false
-    @Published var tab: Tab = .game
-    /// The focus is on the tabs (Back then closes the menu; from the options it goes up to the tabs first)
-    var focusOnTabs = false
-    /// Back from the options: the view moves the focus up to the tabs
-    @Published private(set) var tabsFocusRequest = 0
-    /// Just opened: the Game tab puts the focus on Back to Game
-    var focusResumeOnAppear = false
+    @Published var page: Page = .main
     @Published var confirmQuit = false
     @Published var statsVisible: Bool
     /// Edited here; the settings that reconnect wait for Apply
@@ -210,8 +186,7 @@ final class TVStreamMenuModel: ObservableObject {
         guard !isOpen else { return }
         saved = TVStreamSettingsStore.load()
         edited = saved
-        tab = .game
-        focusResumeOnAppear = true
+        page = .main
         confirmQuit = false
         isOpen = true
         onOpenChanged?(true)
@@ -224,20 +199,16 @@ final class TVStreamMenuModel: ObservableObject {
     }
 
     func back() {
-        if confirmQuit {
+        if case .settings = page {
+            edited = saved
+            page = .main
+        } else if page == .guests {
+            page = .main
+        } else if confirmQuit {
             confirmQuit = false
-        } else if !focusOnTabs {
-            tabsFocusRequest += 1
         } else {
             close()
         }
-    }
-
-    var tabs: [Tab] { guestsAvailable ? [.game, .stream, .controls, .guests] : [.game, .stream, .controls] }
-
-    /// The Game tab's buttons: the menu's items without those that are tabs here
-    var gameItems: [StreamMenuItem] {
-        items.filter { !["settings", "controls", "guests"].contains($0.id) }
     }
 
     /// The menu's items (Core), with Rubylight's Guests and Quick Suspend when the PC offers them
@@ -250,9 +221,9 @@ final class TVStreamMenuModel: ObservableObject {
 
     func choose(_ id: String) {
         switch id {
-        case "settings": tab = .stream
-        case "controls": tab = .controls
-        case "guests": tab = .guests
+        case "settings": page = .settings("settings")
+        case "controls": page = .settings("controls")
+        case "guests": page = .guests
         // Stays open: the game is suspended while the menu is up, and resumes as it closes
         case "quickSuspend": onAction?(id)
         case "askQuit": confirmQuit = true
@@ -277,10 +248,7 @@ final class TVStreamMenuModel: ObservableObject {
 
     func loadGuests(_ info: [String: Any]) {
         let list = StreamGuests(info)
-        if list.manage != guestsAvailable {
-            guestsAvailable = list.manage
-            if !list.manage && tab == .guests { tab = .game }
-        }
+        if list.manage != guestsAvailable { guestsAvailable = list.manage }
         if list.waiting != guestRequests { guestRequests = list.waiting }
         if list.joined != guests { guests = list.joined }
 
@@ -288,8 +256,7 @@ final class TVStreamMenuModel: ObservableObject {
         if requests.arrived(list) {
             if !isOpen { open() }
             confirmQuit = false
-            focusResumeOnAppear = false
-            tab = .guests
+            page = .guests
         }
     }
 
@@ -346,7 +313,7 @@ final class TVStreamMenuModel: ObservableObject {
     func applyAndReconnect() {
         saved = edited
         TVStreamSettingsStore.save(saved)
-        tab = .game
+        page = .main
         close()
         onAction?("reconnect")
     }
@@ -362,170 +329,47 @@ struct TVStreamMenuView: View {
     @ObservedObject var model: TVStreamMenuModel
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: .bottom) {
             if model.isOpen {
-                // The game stays visible; darker towards the menu at the top, for legibility
-                LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.35), .black.opacity(0.1)],
-                               startPoint: .top, endPoint: .bottom)
+                // The game stays visible; darker towards the menu, for legibility
+                LinearGradient(colors: [.black.opacity(0.7), .black.opacity(0.15), .clear],
+                               startPoint: .bottom, endPoint: .top)
                     .ignoresSafeArea()
                     .transition(.opacity)
-                TVStreamMenuContent(model: model)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            if let notice = model.notice {
-                // Why the game wasn't suspended, at the bottom for a few seconds
-                Label(notice, systemImage: "exclamationmark.circle")
-                    .font(.headline)
-                    .padding(.horizontal, 36)
-                    .padding(.vertical, 20)
-                    .modifier(TVPanelGlass(cornerRadius: 36))
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 60)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                if let notice = model.notice {
+                    // Why the game wasn't suspended, at the top for a few seconds
+                    Label(notice, systemImage: "exclamationmark.circle")
+                        .font(.headline)
+                        .padding(.horizontal, 36)
+                        .padding(.vertical, 20)
+                        .modifier(TVPanelGlass(cornerRadius: 36))
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 60)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                switch model.page {
+                case .main:
+                    TVStreamMenuBar(model: model)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                case .guests:
+                    HStack {
+                        Spacer()
+                        TVGuestsPanel(model: model)
+                    }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                case .settings(let page):
+                    HStack {
+                        Spacer()
+                        TVStreamSettingsPanel(model: model, page: page)
+                    }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
         }
         .animation(.smooth(duration: 0.35), value: model.isOpen)
+        .animation(.smooth(duration: 0.35), value: model.page)
         .animation(.smooth(duration: 0.25), value: model.confirmQuit)
         .animation(.smooth(duration: 0.3), value: model.notice)
-    }
-}
-
-/// The tabs at the top and, right below, the options of the focused tab
-private struct TVStreamMenuContent: View {
-    @ObservedObject var model: TVStreamMenuModel
-    @FocusState private var tabFocus: TVStreamMenuModel.Tab?
-
-    var body: some View {
-        VStack(spacing: 34) {
-            HStack(spacing: 6) {
-                ForEach(model.tabs, id: \.self) { tab in
-                    Button {
-                        model.tab = tab
-                    } label: {
-                        Text(tab.title)
-                    }
-                    .buttonStyle(TVMenuTabStyle(selected: model.tab == tab))
-                    .focused($tabFocus, equals: tab)
-                }
-            }
-            .padding(8)
-            .modifier(TVCapsuleGlass())
-            .focusSection()
-
-            Group {
-                switch model.tab {
-                case .game:
-                    TVStreamGamePanel(model: model)
-                case .stream, .controls:
-                    TVStreamSettingsPanel(model: model, page: model.tab.settingsPage ?? "settings")
-                        .id(model.tab)
-                case .guests:
-                    TVGuestsPanel(model: model)
-                }
-            }
-            .transition(.opacity)
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 50)
-        .padding(.bottom, 60)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(.smooth(duration: 0.25), value: model.tab)
-        .onAppear {
-            if !model.focusResumeOnAppear { tabFocus = model.tab }
-        }
-        .onChange(of: tabFocus) { _, tab in
-            // Focusing a tab shows its options below it, as in the video player
-            model.focusOnTabs = tab != nil
-            if let tab = tab, tab != model.tab { model.tab = tab }
-        }
-        .onChange(of: model.tabsFocusRequest) { _, _ in tabFocus = model.tab }
-    }
-}
-
-/// A tab: white when it has the focus, a lighter glass when it's the one shown
-private struct TVMenuTabStyle: ButtonStyle {
-    let selected: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        TabLabel(configuration: configuration, selected: selected)
-    }
-
-    struct TabLabel: View {
-        let configuration: Configuration
-        let selected: Bool
-        @Environment(\.isFocused) private var focused
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(focused ? Color.black : Color.white)
-                .padding(.horizontal, 30)
-                .frame(height: 64)
-                .background(Capsule().fill(focused ? Color.white : Color.white.opacity(selected ? 0.18 : 0)))
-                .scaleEffect(focused ? (configuration.isPressed ? 1.0 : 1.06) : 1)
-                .animation(.easeOut(duration: 0.18), value: focused)
-                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-        }
-    }
-}
-
-/// Game: the game's name and its actions in a row, like the video player's buttons
-private struct TVStreamGamePanel: View {
-    @ObservedObject var model: TVStreamMenuModel
-    @FocusState private var focused: String?
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Text(model.gameName)
-                .font(.title3.weight(.bold))
-                .lineLimit(1)
-            Text("Quit the game on your PC? Anything not saved in the game is lost.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .opacity(model.confirmQuit ? 1 : 0)
-            ScrollView(.horizontal) {
-                HStack(spacing: 22) {
-                    ForEach(model.gameItems) { item in
-                        Button {
-                            model.choose(item.id)
-                        } label: {
-                            Label(item.title, systemImage: item.symbol)
-                        }
-                        .tvButton()
-                        .disabled(item.disabled)
-                        .focused($focused, equals: item.id)
-                    }
-                }
-                .padding(.vertical, 20)
-                .padding(.horizontal, 60)
-                .frame(minWidth: TV.screen.width)
-            }
-            .scrollClipDisabled()
-            // A new row from its start (Quit Game sits at the end: asking to quit kept that scroll)
-            .id(model.confirmQuit)
-        }
-        .focusSection()
-        .onAppear {
-            if model.focusResumeOnAppear {
-                model.focusResumeOnAppear = false
-                DispatchQueue.main.async { focused = "resume" }
-            }
-        }
-        .onChange(of: model.confirmQuit) { _, asking in
-            // Cancel first, so a stray press doesn't quit
-            DispatchQueue.main.async { focused = asking ? "cancelQuit" : "askQuit" }
-        }
-    }
-}
-
-/// Liquid Glass capsule on tvOS 26, a dark material before (the tabs)
-private struct TVCapsuleGlass: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(tvOS 26.0, *) {
-            content.glassEffect(.regular, in: Capsule())
-        } else {
-            content.background(.ultraThinMaterial, in: Capsule())
-        }
     }
 }
 
@@ -535,6 +379,9 @@ private struct TVGuestsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            Text("Guests")
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 20)
             List {
                 if !model.guestRequests.isEmpty {
                     Section("Asking to Join") {
@@ -575,12 +422,69 @@ private struct TVGuestsPanel: View {
             }
             .listStyle(.grouped)
         }
-        .padding(.vertical, 30)
+        .padding(.vertical, 40)
         .padding(.horizontal, 24)
-        .frame(width: 1200)
-        .frame(maxHeight: 720)
+        .frame(width: 860)
+        .frame(maxHeight: .infinity)
         .modifier(TVPanelGlass(cornerRadius: 44))
+        .padding(.vertical, 50)
+        .padding(.trailing, 60)
         .focusSection()
+    }
+}
+
+/// The bar at the bottom, like the video player's info panel
+private struct TVStreamMenuBar: View {
+    @ObservedObject var model: TVStreamMenuModel
+    @FocusState private var focused: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(model.gameName)
+                    .font(.title2.weight(.bold))
+                    .lineLimit(1)
+                if model.confirmQuit {
+                    Text("Quit the game on your PC? Anything not saved in the game is lost.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ScrollView(.horizontal) {
+                HStack(spacing: 22) {
+                    ForEach(model.items) { item in
+                        Button {
+                            model.choose(item.id)
+                        } label: {
+                            Label(item.title, systemImage: item.symbol)
+                        }
+                        .tvButton()
+                        .disabled(item.disabled)
+                        .focused($focused, equals: item.id)
+                    }
+                }
+                .padding(.vertical, 20)
+                .padding(.horizontal, 6)
+            }
+            .scrollClipDisabled()
+            // A new row from its start (Quit Game sits at the end: asking to quit kept that scroll, which put
+            // Quit Game and Cancel to the left of the title)
+            .id(model.confirmQuit)
+        }
+        .padding(.horizontal, 50)
+        .padding(.top, 36)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(TVPanelGlass(cornerRadius: 44))
+        .padding(.horizontal, 60)
+        .padding(.bottom, 50)
+        .focusSection()
+        .defaultFocus($focused, model.confirmQuit ? "cancelQuit" : "resume")
+        .onAppear { focused = "resume" }
+        .onChange(of: model.confirmQuit) { _, asking in
+            // Cancel first, so a stray press doesn't quit
+            DispatchQueue.main.async { focused = asking ? "cancelQuit" : "askQuit" }
+        }
     }
 }
 
@@ -593,6 +497,9 @@ private struct TVStreamSettingsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            Text(model.title(page))
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 20)
             List {
                 ForEach(model.sections(page)) { section in
                     Section {
@@ -624,11 +531,13 @@ private struct TVStreamSettingsPanel: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .padding(.vertical, 30)
+        .padding(.vertical, 40)
         .padding(.horizontal, 24)
-        .frame(width: 1200)
-        .frame(maxHeight: 720)
+        .frame(width: 860)
+        .frame(maxHeight: .infinity)
         .modifier(TVPanelGlass(cornerRadius: 44))
+        .padding(.vertical, 50)
+        .padding(.trailing, 60)
         .focusSection()
         .animation(.smooth(duration: 0.25), value: model.needsReconnect(page))
     }

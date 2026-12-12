@@ -36,10 +36,25 @@ enum TVTopShelf {
     /// For Settings › About: what the app shared, and whether the Top Shelf extension read it (it reports
     /// back in the same shared Keychain group)
     static var status: String {
-        guard let seen = readSeen() else { return written + " · Not Read Yet" }
+        guard let seen = readSeen() else { return written + " · Not Read Yet" + extensionProblem }
+        if seen.status == 1 { return written + " · Stopped While Reading" }
         if seen.status != 0 { return written + " · Read Failed (\(seen.status))" }
         let time = DateFormatter.localizedString(from: seen.at, dateStyle: .none, timeStyle: .short)
         return written + " · Read \(seen.items) at \(time)"
+    }
+
+    /// What's wrong with the extension in the app, if anything (it isn't there, or it shares another group)
+    private static var extensionProblem: String {
+        guard let plugins = Bundle.main.builtInPlugInsURL,
+              let items = try? FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: nil),
+              let appex = items.first(where: { $0.pathExtension == "appex" }),
+              let bundle = Bundle(url: appex) else { return " · No Extension" }
+        if bundle.executableURL.map({ FileManager.default.fileExists(atPath: $0.path) }) != true {
+            return " · Extension Incomplete"
+        }
+        let group = bundle.object(forInfoDictionaryKey: "StarlightSharedKeychainGroup") as? String
+        if group != sharedGroup { return " · Other Group (\(group ?? "none"))" }
+        return ""
     }
 
     private static func readSeen() -> (at: Date, status: Int, items: Int)? {

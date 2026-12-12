@@ -11,6 +11,8 @@ import Foundation
 import Security
 import TVServices
 
+/// A fixed Objective-C name, so Info.plist's NSExtensionPrincipalClass doesn't depend on the module's name
+@objc(StarlightTopShelfContentProvider)
 final class ContentProvider: TVTopShelfContentProvider {
     private struct Shelf: Decodable {
         struct Item: Decodable {
@@ -29,6 +31,8 @@ final class ContentProvider: TVTopShelfContentProvider {
 
     override func loadTopShelfContent(completionHandler: @escaping (TVTopShelfContent?) -> Void) {
         let group = Self.sharedGroup()
+        // Called (1): if nothing else is reported, the extension stopped before the end
+        Self.report(group: group, status: 1, items: 0)
         let (shelf, status) = Self.read(group: group)
         var seen = Set<String>()
         let sections: [TVTopShelfItemCollection<TVTopShelfSectionedItem>] = (shelf?.sections ?? []).compactMap { section in

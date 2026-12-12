@@ -1443,10 +1443,9 @@ static NSMutableSet* hostList;
     return host.mac != nil && ![host.mac isEqualToString:@"00:00:00:00:00:00"];
 }
 
-// Settings → Launching → Connect Early (on unless turned off)
+// Waking the PC early (opening Starlight or a game page) is part of Wake PC Automatically: one setting for both
 - (BOOL)connectEarlyEnabled {
-    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"StarlightConnectEarly"];
-    return value == nil || [value boolValue];
+    return [self autoWakeEnabled];
 }
 
 // Wakes a paired PC that isn't online yet, so it's ready by the time Play is pressed.

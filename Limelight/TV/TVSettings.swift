@@ -16,7 +16,6 @@ struct TVSettingsView: View {
     @ObservedObject private var cloud = StarlightCloud.shared
     @AppStorage(TrailerAutoplay.key) private var trailerAutoplay = TrailerAutoplay.platformDefault.rawValue
     @AppStorage("StarlightAutoWake") private var autoWake = true
-    @AppStorage("StarlightConnectEarly") private var connectEarly = true
     @AppStorage("StarlightQuickSuspendAuto") private var quickSuspendAuto = false
     @State private var hostMenu: HostItem?
     @State private var confirmReset = false
@@ -65,9 +64,6 @@ struct TVSettingsView: View {
                     Toggle(isOn: $autoWake) {
                         Label("Wake PC Automatically", systemImage: "power")
                     }
-                    Toggle(isOn: $connectEarly) {
-                        Label("Connect Early", systemImage: "bolt.horizontal")
-                    }
                     // Rubylight with Quick Suspend on, as on iPhone
                     if library.hosts.contains(where: { $0.paired && $0.features.contains("session.quick_suspend") }) {
                         Toggle(isOn: $quickSuspendAuto) {
@@ -78,8 +74,8 @@ struct TVSettingsView: View {
                     Text("Connection")
                 } footer: {
                     Text(quickSuspendAuto
-                         ? "Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page. Quick Suspend pauses the game on the PC while the stream menu is open."
-                         : "Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page.")
+                         ? "Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page, so it's ready when you press Play, and when a link starts a game. Quick Suspend pauses the game on the PC while the stream menu is open."
+                         : "Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page, so it's ready when you press Play, and when a link starts a game.")
                 }
 
                 Section {

@@ -53,8 +53,8 @@ Starlight's own interface on Apple TV.
 - Apple TV: the Top Shelf shows your pinned games, then the games on the Home carousel, with no game twice. Settings › About shows how many games Starlight shared and whether the Top Shelf read them.
 
 ### Changed
-- Apple TV stream menu: tabs at the top (Game, Stream, Controls and, with Rubylight, Guests), as in the video player. The tab you move to shows its options right below; Back goes up to the tabs, then closes the menu.
-- Apple TV statistics: the same glass capsule as on iPhone and iPad, at the top right (latency, frame rate, network drops, resolution and codec), instead of Moonlight's four lines of text.
+- Wake PC Automatically now also covers what Connect Early did (waking the PC as soon as you open Starlight or a game page): one setting instead of two, the same on iPhone, iPad and Apple TV.
+- Apple TV statistics: the same glass capsule as on iPhone and iPad, at the top centre (latency, frame rate, network drops, resolution and codec), instead of Moonlight's four lines of text.
 
 ### Under the hood
 - Rubylight's launch curtain, launcher notice, guests and Quick Suspend now live in one shared module for every device (no change to how they look or work).

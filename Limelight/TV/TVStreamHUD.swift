@@ -3,7 +3,7 @@
 //  Starlight (Apple TV)
 //
 //  The stream's statistics on Apple TV: the same capsule as on iPhone and iPad (StarlightStreamHUD.swift),
-//  sized for the TV and at the top right, inside the TV's safe area: status dot + latency · fps · network
+//  sized for the TV and at the top centre, inside the TV's safe area: status dot + latency · fps · network
 //  drops · resolution · codec. Same Objective-C interface, so the stream code shows it the same way; it
 //  never takes focus (hidden with Hide Statistics in the stream menu).
 //
@@ -92,13 +92,12 @@ struct TVStreamHUDView: View {
         VStack {
             if model.hasValues {
                 capsule
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top)))
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.top, TVStreamHUD.topMargin)
-        .padding(.trailing, 80)
         .environment(\.colorScheme, .dark)
         .animation(.smooth(duration: 0.35), value: model.hasValues)
     }
