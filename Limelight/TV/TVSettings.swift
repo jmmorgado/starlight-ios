@@ -3,8 +3,8 @@
 //  Starlight (Apple TV)
 //
 //  Settings, in the same order as on iPhone and iPad: This PC (its server's extras), Controller (with one
-//  connected), PCs, Streaming, Connection, While Streaming, Library and About. Stream Settings is one page
-//  with the same sections as everywhere else (Video, Audio, Host, Controls), from Core/Settings; options that
+//  connected), PCs, Streaming, Connection, While Streaming, Library and About. Stream Settings (Video, Audio,
+//  Host) and Controls are separate pages, as on iPhone and in the stream menu, from Core/Settings; options that
 //  only make sense on iPhone and iPad (touch, on-screen controls, PiP, external display) aren't here.
 //
 
@@ -57,9 +57,14 @@ struct TVSettingsView: View {
 
                 Section("Streaming") {
                     NavigationLink {
-                        TVStreamSettingsPage(page: nil)
+                        TVStreamSettingsPage(page: "settings")
                     } label: {
                         Label(schema.page("settings")?.title ?? "Stream Settings", systemImage: "slider.horizontal.3")
+                    }
+                    NavigationLink {
+                        TVStreamSettingsPage(page: "controls")
+                    } label: {
+                        Label(schema.page("controls")?.title ?? "Controls", systemImage: "gamecontroller")
                     }
                 }
 

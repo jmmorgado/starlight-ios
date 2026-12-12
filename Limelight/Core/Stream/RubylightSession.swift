@@ -575,7 +575,8 @@ final class RubylightSession: NSObject {
         let menu = host?.rubyMenu
         if state == "suspended" || state == "resuming" {
             quickSuspended = state == "suspended"
-            menu?.setQuickSuspend(["visible": true, "enabled": false,
+            // Suspended: pressing it resumes the game without leaving the menu
+            menu?.setQuickSuspend(["visible": true, "enabled": quickSuspended, "suspended": quickSuspended,
                                    "title": quickSuspended ? "Suspended" : "Resuming…"])
         } else if state == "ready" {
             quickSuspended = false
@@ -626,6 +627,10 @@ final class RubylightSession: NSObject {
 
     @objc func quickSuspendNow() {
         if quickSuspendBusy { return }
+        if quickSuspended {
+            resumeFromMenu()
+            return
+        }
         quickSuspendBusy = true
         host?.rubyMenu?.setQuickSuspend(["visible": true, "enabled": false, "title": "Suspending…"])
         let session = quickSuspendMenuSession
@@ -654,6 +659,27 @@ final class RubylightSession: NSObject {
         quickSuspendMenuSession += 1
         guard quickSuspendOn, quickSuspended, !(host?.rubyLeavingStream ?? false) else { return }
         quickResume()
+    }
+
+    /// Suspended pressed in the menu: the game resumes and the menu stays open (Quick Suspend again after)
+    private func resumeFromMenu() {
+        quickSuspendBusy = true
+        quickSuspended = false
+        host?.rubyMenu?.setQuickSuspend(["visible": true, "enabled": false, "title": "Resuming…"])
+        let session = quickSuspendMenuSession
+        log("Quick Suspend: resuming from the menu")
+        quickSuspendRequest("POST", "/session/resume") { [weak self] answer, code in
+            guard let self else { return }
+            self.quickSuspendBusy = false
+            self.log("Quick Suspend: resume answered \(code) \(answer?["state"].map { "\($0)" } ?? "(null)")")
+            guard let host = self.host, session == self.quickSuspendMenuSession, host.rubyMenuVisible else { return }
+            // What the PC says now (ready again, or still suspended if the resume failed)
+            self.quickSuspendRequest("GET", "/session/suspend") { [weak self] info, code in
+                guard let self, let host = self.host, session == self.quickSuspendMenuSession, host.rubyMenuVisible else { return }
+                if code == 200, let info { self.applyQuickSuspendStatus(info) }
+                else { host.rubyMenu?.setQuickSuspend(["visible": false]) }
+            }
+        }
     }
 
     private func quickResume() {

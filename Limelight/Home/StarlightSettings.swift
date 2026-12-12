@@ -90,6 +90,10 @@ struct SettingsTab: View {
                             Label("Stream Settings", systemImage: "slider.horizontal.3")
                         }
                         .settingsFocus("set-stream", scope: "settings") { path = ["stream"] }
+                        NavigationLink(value: "controls") {
+                            Label(SettingsSchema.shared.page("controls")?.title ?? "Controls", systemImage: "gamecontroller")
+                        }
+                        .settingsFocus("set-controls", scope: "settings") { path = ["controls"] }
                     }
 
                     Section {
@@ -265,6 +269,7 @@ struct SettingsTab: View {
     @ViewBuilder private func destination(_ screen: String) -> some View {
         switch screen {
         case "stream": StreamSettingsView(model: model)
+        case "controls": StreamSettingsView(model: model, page: "controls")
         case "steam": SteamSettingsView()
         case "artwork": ArtworkSettingsView(model: model)
         case "hidden": HiddenGamesView(model: model)
@@ -516,9 +521,11 @@ extension View {
 /// plus read-only resolutions ([{label, width, height}]) and maxFramerate.
 struct StreamSettingsView: View {
     @ObservedObject var model: HomeModel
+    /// "settings" (Video, Audio, Host) or "controls" (Controls): separate pages, as in the stream menu
+    var page = "settings"
     @Environment(\.dismiss) private var dismiss
     @FocusState private var customField: Int?
-    private let scope = "settings-stream"
+    private var scope: String { page == "controls" ? "settings-controls" : "settings-stream" }
 
     /// Next / previous value in a list (wraps around for ✕)
     private func step<T: Equatable>(_ value: inout T, in options: [T], by delta: Int, wrap: Bool = false) {
@@ -619,7 +626,8 @@ struct StreamSettingsView: View {
     var body: some View {
         ScrollViewReader { proxy in
         Form {
-            if !pairedHosts.isEmpty {
+            // Controls are the same for every PC
+            if !pairedHosts.isEmpty && page == "settings" {
                 Section {
                     Picker("Settings For", selection: $selectedHost) {
                         Text("All PCs").tag("")
@@ -650,7 +658,7 @@ struct StreamSettingsView: View {
 
 
             // Sections, order and names come from the settings definition (Core/Settings), the same on every device
-            ForEach(schema.sections()) { section in
+            ForEach(schema.sections(page: page)) { section in
                 if sectionVisible(section) {
                     Section {
                         ForEach(section.items.filter(itemVisible), id: \.self) { key in
@@ -670,7 +678,7 @@ struct StreamSettingsView: View {
         }
         .modifier(FocusScrollFollower(proxy: proxy))
         }
-        .navigationTitle("Stream Settings")
+        .navigationTitle(schema.page(page)?.title ?? "Stream Settings")
         .onChange(of: customField) { _, new in GameFocus.shared.textEditing = new != nil }
         .settingsScreen(scope, dismiss: dismiss)
         .onAppear { load() }

@@ -40,12 +40,15 @@ struct StreamMenuContext {
 }
 
 enum StreamMenu {
-    /// Quick Suspend as announced by the PC: ["visible": Bool, "enabled": Bool, "title": String]
+    /// Quick Suspend as announced by the PC: ["visible": Bool, "enabled": Bool, "suspended": Bool, "title": String].
+    /// Suspended can be pressed: it resumes the game and the menu stays open
     static func quickSuspend(_ info: [String: Any]) -> StreamMenuItem? {
         guard info["visible"] as? Bool == true else { return nil }
         let enabled = info["enabled"] as? Bool ?? false
+        let suspended = info["suspended"] as? Bool ?? false
         return StreamMenuItem(id: "quickSuspend", title: info["title"] as? String ?? "Quick Suspend",
-                              symbol: enabled ? "pause.circle" : "pause.circle.fill", disabled: !enabled)
+                              symbol: suspended ? "play.circle" : (enabled ? "pause.circle" : "pause.circle.fill"),
+                              disabled: !enabled)
     }
 
     static func items(_ c: StreamMenuContext) -> [StreamMenuItem] {

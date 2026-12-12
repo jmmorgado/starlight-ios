@@ -319,7 +319,15 @@ jobs:
                 --entitlements "$SIGN_DIR/ext-entitlements.plist" --generate-entitlement-der \
                 --requirements "$(requirement "$EXT_ID")" "$appex"
               echo "Signed $EXT_ID"
-              codesign -d --entitlements :- "$appex" 2>/dev/null | grep -A1 -E "keychain|user-management" || true
+              # What the system reads to load the extension (Top Shelf diagnosis)
+              echo "== $EXT_ID"
+              plutil -p "$appex/Info.plist" | grep -E "CFBundle(Identifier|Executable|PackageType|ShortVersionString|Version)|MinimumOSVersion|NSExtension|PrincipalClass|PointIdentifier|SharedKeychain|DTPlatformName|UIDeviceFamily" || true
+              EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$appex/Info.plist")
+              file "$appex/$EXE" || true
+              otool -l "$appex/$EXE" | grep -A4 LC_BUILD_VERSION | grep -E "platform|minos|sdk" || true
+              otool -L "$appex/$EXE" | head -20 || true
+              codesign -d --entitlements :- "$appex" 2>/dev/null || true
+              ls -la "$appex"
             done
           fi
 

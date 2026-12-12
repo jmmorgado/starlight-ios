@@ -132,7 +132,7 @@ final class TVStreamMenu: NSObject, RubylightMenu {
     /// Quick Suspend: visible (Bool), enabled (Bool), title (String). Hidden when the game can't be suspended
     @objc func setQuickSuspend(_ info: [String: Any]) {
         model.quickSuspend = StreamMenu.quickSuspend(info)
-        model.suspended = info["visible"] as? Bool == true && info["title"] as? String == "Suspended"
+        model.suspended = info["visible"] as? Bool == true && info["suspended"] as? Bool == true
     }
 
     /// A short message at the top of the open menu, for a few seconds (why the game wasn't suspended)
@@ -147,13 +147,12 @@ final class TVStreamMenu: NSObject, RubylightMenu {
 // MARK: - State
 
 final class TVStreamMenuModel: ObservableObject {
-    /// The pages, like the Settings app's: the first, Stream Settings (with Controls), Guests, and the
-    /// choices of one setting
+    /// The pages, like the Settings app's: the first, Stream Settings or Controls (separate, as in Settings),
+    /// and Guests. A setting's value changes with left and right on its row, without a page of its own
     enum Page: Hashable {
         case main
-        case stream
+        case stream(String)   // "settings" or "controls"
         case guests
-        case choice(SettingKey)
     }
 
     typealias Guest = StreamGuest
@@ -215,7 +214,7 @@ final class TVStreamMenuModel: ObservableObject {
             confirmQuit = false
         } else if let last = path.popLast() {
             // Leaving Stream Settings without Apply and Reconnect drops the changes, as before
-            if last == .stream { edited = saved }
+            if case .stream = last { edited = saved }
         } else {
             close()
         }
@@ -223,9 +222,8 @@ final class TVStreamMenuModel: ObservableObject {
 
     func push(_ page: Page) { path.append(page) }
 
-    /// The first page's rows: the menu's items, with one Stream Settings (Controls is a section inside it, as
-    /// in Settings)
-    var mainItems: [StreamMenuItem] { items.filter { $0.id != "controls" } }
+    /// The first page's rows: the menu's items (Stream Settings and Controls separate, as in Settings)
+    var mainItems: [StreamMenuItem] { items }
 
     /// The menu's items (Core), with Rubylight's Guests and Quick Suspend when the PC offers them
     var items: [StreamMenuItem] {
@@ -237,7 +235,8 @@ final class TVStreamMenuModel: ObservableObject {
 
     func choose(_ id: String) {
         switch id {
-        case "settings", "controls": push(.stream)
+        case "settings": push(.stream("settings"))
+        case "controls": push(.stream("controls"))
         case "guests": push(.guests)
         // Stays open: the game is suspended while the menu is up, and resumes as it closes
         case "quickSuspend": onAction?(id)
@@ -289,20 +288,19 @@ final class TVStreamMenuModel: ObservableObject {
 
     // MARK: Settings pages
 
-    /// Every section, as Stream Settings in Settings (Video, Audio, Host, Controls)
-    var sections: [SettingsSchema.Section] { schema.sections() }
+    /// A page's sections: Video, Audio and Host for Stream Settings; Controls for Controls
+    func sections(_ page: String) -> [SettingsSchema.Section] { schema.sections(page: page) }
 
-    var needsReconnect: Bool {
-        sections.contains { $0.items.contains { schema.reconnects($0) && differs($0) } }
+    func needsReconnect(_ page: String) -> Bool {
+        sections(page).contains { $0.items.contains { schema.reconnects($0) && differs($0) } }
     }
 
     /// The title at the top: the game, or the page's name
     var title: String {
         switch page {
         case .main: return gameName
-        case .stream: return schema.page("settings")?.title ?? "Stream Settings"
+        case .stream(let page): return schema.page(page)?.title ?? "Stream Settings"
         case .guests: return "Guests"
-        case .choice(let key): return schema.title(key)
         }
     }
 
@@ -312,9 +310,10 @@ final class TVStreamMenuModel: ObservableObject {
         switch id {
         case "resume": return "Go back to the game."
         case "keyboard": return "Type on the PC with the on-screen keyboard."
-        case "quickSuspend": return suspended ? "The game is paused on the PC until you go back to it."
+        case "quickSuspend": return suspended ? "The game is paused on the PC. Press to resume it here, without leaving the menu."
                                               : "Pause the game on the PC while this menu is open."
-        case "settings": return "Video, audio and controls for this stream."
+        case "settings": return "Resolution, frame rate, bitrate, video and audio for this stream."
+        case "controls": return "Controllers, buttons and mouse."
         case "guests": return "Who's asking to join, and who plays with you."
         case "stats": return statsVisible ? "Hide the statistics at the top of the screen."
                                           : "Show latency, frame rate and network drops at the top of the screen."
@@ -323,7 +322,8 @@ final class TVStreamMenuModel: ObservableObject {
         case "apply": return "Some changes need the stream to reconnect."
         default:
             if let id, let key = SettingKey(rawValue: id) {
-                return schema.reconnects(key) ? "Takes effect when the stream reconnects." : "Takes effect now."
+                let change = choices(key).isEmpty ? "Press to turn on or off." : "Swipe left or right to change."
+                return change + (schema.reconnects(key) ? " Takes effect when the stream reconnects." : " Takes effect now.")
             }
             return ""
         }
@@ -382,7 +382,22 @@ final class TVStreamMenuModel: ObservableObject {
         case .audioChannels: edited.audioConfig = value
         default: break
         }
-        _ = path.popLast()
+    }
+
+    /// Left (-1) or right (+1) on a setting's row: the previous or next value (stops at the ends); an On/Off
+    /// setting turns on with right and off with left
+    func step(_ key: SettingKey, by delta: Int) {
+        let list = choices(key)
+        if list.isEmpty {
+            if isOn(key) != (delta > 0) { toggle(key) }
+            return
+        }
+        guard let index = list.firstIndex(where: { $0.value == value(key) }) else {
+            if let first = list.first { choose(key, first.value) }
+            return
+        }
+        let next = min(max(index + delta, 0), list.count - 1)
+        if next != index { choose(key, list[next].value) }
     }
 
     /// On/Off settings: changed in place; Swap A/B and X/Y and Statistics apply now, the rest wait for Apply
@@ -521,12 +536,13 @@ private struct TVStreamMenuPages: View {
                 List {
                     switch model.page {
                     case .main: mainRows
-                    case .stream: streamRows
+                    case .stream(let page): streamRows(page)
                     case .guests: guestRows
-                    case .choice(let key): choiceRows(key)
                     }
                 }
                 .listStyle(.grouped)
+                // The focused row grows: nothing of it is cut at the sides
+                .scrollClipDisabled()
                 .frame(width: 1060)
                 .id(model.page)
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
@@ -547,9 +563,8 @@ private struct TVStreamMenuPages: View {
     private var firstFocus: String? {
         switch model.page {
         case .main: return model.confirmQuit ? "cancelQuit" : "resume"
-        case .stream: return model.sections.first?.items.first?.rawValue
+        case .stream(let page): return model.sections(page).first?.items.first?.rawValue
         case .guests: return nil
-        case .choice(let key): return "choice-\(model.value(key))"
         }
     }
 
@@ -572,12 +587,13 @@ private struct TVStreamMenuPages: View {
                 }
                 .disabled(item.disabled)
                 .focused($focused, equals: item.id)
+                .listRowBackground(TVMenuRowBackground())
             }
         }
     }
 
-    @ViewBuilder private var streamRows: some View {
-        if model.needsReconnect {
+    @ViewBuilder private func streamRows(_ page: String) -> some View {
+        if model.needsReconnect(page) {
             Section {
                 Button {
                     model.applyAndReconnect()
@@ -585,15 +601,16 @@ private struct TVStreamMenuPages: View {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .focused($focused, equals: "apply")
+                .listRowBackground(TVMenuRowBackground())
             }
         }
-        ForEach(model.sections) { section in
+        ForEach(model.sections(page)) { section in
             Section {
                 ForEach(section.items.filter { !Self.touchOnly.contains($0) }, id: \.self) { key in
                     settingRow(key)
                 }
             } header: {
-                Text(section.title)
+                if page == "settings" { Text(section.title) }
             } footer: {
                 if let footer = section.footer { Text(footer) }
             }
@@ -603,46 +620,50 @@ private struct TVStreamMenuPages: View {
     /// Touch screen only (not on Apple TV)
     private static let touchOnly: Set<SettingKey> = [.controllerLayout, .touchMode, .onScreenGamepad, .alwaysShowMenuButton]
 
+    /// A setting changes in place: left and right go through its values (‹ value ›), Select moves on (or turns
+    /// an On/Off setting on or off)
     @ViewBuilder private func settingRow(_ key: SettingKey) -> some View {
         let title = SettingsSchema.shared.title(key)
-        if model.choices(key).isEmpty {
-            Button {
+        let hasChoices = !model.choices(key).isEmpty
+        let isFocused = focused == key.rawValue
+        Button {
+            if hasChoices {
+                let list = model.choices(key)
+                let index = list.firstIndex { $0.value == model.value(key) } ?? 0
+                model.choose(key, list[(index + 1) % list.count].value)
+            } else {
                 model.toggle(key)
-            } label: {
-                TVValueRow(title: title, value: model.isOn(key) ? "On" : "Off")
             }
-            .disabled(key == .hdr && !model.options.hdrAvailable(codec: model.edited.codec))
-            .focused($focused, equals: key.rawValue)
-        } else {
-            Button {
-                model.push(.choice(key))
-            } label: {
-                HStack {
-                    TVValueRow(title: title, value: model.valueName(key))
-                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+        } label: {
+            HStack(spacing: 14) {
+                Text(title)
+                Spacer()
+                if hasChoices {
+                    Image(systemName: "chevron.left")
+                        .font(.callout.weight(.semibold))
+                        .opacity(isFocused ? 0.8 : 0)
+                    Text(model.valueName(key))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.callout.weight(.semibold))
+                        .opacity(isFocused ? 0.8 : 0)
+                } else {
+                    Text(model.isOn(key) ? "On" : "Off")
+                        .foregroundStyle(.secondary)
                 }
             }
-            .focused($focused, equals: key.rawValue)
         }
-    }
-
-    @ViewBuilder private func choiceRows(_ key: SettingKey) -> some View {
-        Section {
-            ForEach(model.choices(key), id: \.value) { choice in
-                Button {
-                    model.choose(key, choice.value)
-                } label: {
-                    HStack {
-                        Text(choice.title)
-                        Spacer()
-                        if choice.value == model.value(key) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-                .focused($focused, equals: "choice-\(choice.value)")
+        .disabled(key == .hdr && !model.options.hdrAvailable(codec: model.edited.codec))
+        .focused($focused, equals: key.rawValue)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: model.step(key, by: -1)
+            case .right: model.step(key, by: 1)
+            default: break
             }
         }
+        .listRowBackground(TVMenuRowBackground())
     }
 
     /// Rubylight's guests: requests to join (Let In, Deny), and who plays with you (what they can do, Kick, Block)
@@ -659,6 +680,7 @@ private struct TVStreamMenuPages: View {
                     }
                 }
             }
+            .listRowBackground(TVMenuRowBackground())
         }
         Section {
             if model.guests.isEmpty {
@@ -683,6 +705,16 @@ private struct TVStreamMenuPages: View {
         } footer: {
             Text("Guests see your screen and play with their own controller. Block keeps a device out until the game ends.")
         }
+        .listRowBackground(TVMenuRowBackground())
+    }
+}
+
+/// A row's background over the game: more solid than the system's, so the rows read over any picture
+private struct TVMenuRowBackground: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(.regularMaterial)
+            .environment(\.colorScheme, .dark)
     }
 }
 
