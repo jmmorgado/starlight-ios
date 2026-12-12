@@ -2,13 +2,15 @@
 //  TVSettings.swift
 //  Starlight (Apple TV)
 //
-//  Settings, as on iPhone and iPad: your PCs, Streaming, Library (Steam, Game Artwork, trailers, hidden
-//  games, iCloud), About and Reset. Stream Settings and Controls are in the Apple TV's Settings app
-//  (Settings › Starlight), built from the same settings definition as everywhere else (Core/Settings).
+//  Settings, in the same order as on iPhone and iPad: This PC (its server's extras), Controller (with one
+//  connected), PCs, Streaming, Connection, While Streaming, Library and About. Stream Settings is one page
+//  with the same sections as everywhere else (Video, Audio, Host, Controls), from Core/Settings; options that
+//  only make sense on iPhone and iPad (touch, on-screen controls, PiP, external display) aren't here.
 //
 
 import SwiftUI
 import UIKit
+import GameController
 
 struct TVSettingsView: View {
     @ObservedObject var model: TVModel
@@ -19,6 +21,9 @@ struct TVSettingsView: View {
     @AppStorage("StarlightQuickSuspendAuto") private var quickSuspendAuto = false
     @State private var hostMenu: HostItem?
     @State private var confirmReset = false
+    @State private var featureInfo: ServerFeature?
+    @State private var controllerFeatureInfo: ConnectedController.Feature?
+    @State private var controller = ConnectedController.current()
 
     private var library: LibraryStore { model.library }
     private var schema: SettingsSchema { .shared }
@@ -31,6 +36,9 @@ struct TVSettingsView: View {
     var body: some View {
         NavigationStack {
             TVSettingsScreen(symbol: "gearshape") {
+                TVPCAndControllerSections(library: library, featureInfo: $featureInfo,
+                                          controllerFeatureInfo: $controllerFeatureInfo, controller: controller)
+
                 Section("PCs") {
                     ForEach(library.hosts) { host in
                         Button {
@@ -49,14 +57,9 @@ struct TVSettingsView: View {
 
                 Section("Streaming") {
                     NavigationLink {
-                        TVStreamSettingsPage(page: "settings")
+                        TVStreamSettingsPage(page: nil)
                     } label: {
                         Label(schema.page("settings")?.title ?? "Stream Settings", systemImage: "slider.horizontal.3")
-                    }
-                    NavigationLink {
-                        TVStreamSettingsPage(page: "controls")
-                    } label: {
-                        Label(schema.page("controls")?.title ?? "Controls", systemImage: "gamecontroller")
                     }
                 }
 
@@ -64,18 +67,23 @@ struct TVSettingsView: View {
                     Toggle(isOn: $autoWake) {
                         Label("Wake PC Automatically", systemImage: "power")
                     }
-                    // Rubylight with Quick Suspend on, as on iPhone
-                    if library.hosts.contains(where: { $0.paired && $0.features.contains("session.quick_suspend") }) {
-                        Toggle(isOn: $quickSuspendAuto) {
-                            Label("Quick Suspend", systemImage: "pause.circle")
-                        }
-                    }
                 } header: {
                     Text("Connection")
                 } footer: {
-                    Text(quickSuspendAuto
-                         ? "Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page, so it's ready when you press Play, and when a link starts a game. Quick Suspend pauses the game on the PC while the stream menu is open."
-                         : "Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page, so it's ready when you press Play, and when a link starts a game.")
+                    Text("Wakes the PC with Wake-on-LAN as soon as you open Starlight or a game page, so it's ready when you press Play, and when a link starts a game.")
+                }
+
+                // Rubylight with Quick Suspend on, as on iPhone
+                if library.hosts.contains(where: { $0.paired && $0.features.contains("session.quick_suspend") }) {
+                    Section {
+                        Toggle(isOn: $quickSuspendAuto) {
+                            Label("Quick Suspend", systemImage: "pause.circle")
+                        }
+                    } header: {
+                        Text("While Streaming")
+                    } footer: {
+                        Text("Opening the stream menu during a game freezes it on the PC, and going back to the game resumes it.")
+                    }
                 }
 
                 Section {
@@ -138,6 +146,16 @@ struct TVSettingsView: View {
             }
         }
         .modifier(TVHostOptions(host: $hostMenu, model: model))
+        .alert(item: $featureInfo) { feature in
+            Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
+        }
+        .background(
+            Color.clear.alert(item: $controllerFeatureInfo) { feature in
+                Alert(title: Text(feature.title), message: Text(feature.detail), dismissButton: .default(Text("OK")))
+            }
+        )
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in controller = ConnectedController.current() }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in controller = ConnectedController.current() }
         .confirmationDialog("Reset Starlight?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button(cloud.status == .on ? "Reset This Apple TV" : "Erase and Reset", role: .destructive) {
                 library.command("resetApp")
@@ -261,7 +279,8 @@ private struct TVChoiceList<Value: Hashable>: View {
 /// Stream Settings or Controls: the sections and options of the settings definition (Core/Settings), with this
 /// Apple TV's values (kept where Settings › Starlight and the stream menu keep them)
 struct TVStreamSettingsPage: View {
-    let page: String
+    /// nil: every section (Stream Settings, as on iPhone); "settings" or "controls": only that page's
+    let page: String?
     @State private var settings = TVStreamSettingsStore.load()
     private let options = StreamOptions.device()
     private var schema: SettingsSchema { .shared }
@@ -272,7 +291,7 @@ struct TVStreamSettingsPage: View {
 
     var body: some View {
         TVSettingsScreen(symbol: page == "controls" ? "gamecontroller" : "slider.horizontal.3",
-                         title: schema.page(page)?.title) {
+                         title: schema.page(page ?? "settings")?.title) {
             ForEach(schema.sections(page: page)) { section in
                 Section {
                     ForEach(section.items, id: \.self) { key in
@@ -526,6 +545,74 @@ private struct TVHiddenGames: View {
                 }
             } footer: {
                 Text("Hidden games don't appear on Home, in the Library or in Search.")
+            }
+        }
+    }
+}
+
+// MARK: - This PC and Controller (top of Settings, as on iPhone and iPad)
+
+/// What the chosen PC's server offers, and what the connected controller can do with it
+struct TVPCAndControllerSections: View {
+    @ObservedObject var library: LibraryStore
+    @Binding var featureInfo: ServerFeature?
+    @Binding var controllerFeatureInfo: ConnectedController.Feature?
+    let controller: ConnectedController?
+
+    private var host: HostItem? {
+        guard let host = library.currentHost, host.paired else { return nil }
+        return host
+    }
+
+    @ViewBuilder var body: some View {
+        if let host, !host.server.isEmpty {
+            Section {
+                Button {} label: {
+                    TVValueRow(title: "Server",
+                               value: host.serverVersion.isEmpty ? host.server : "\(host.server) \(host.serverVersion)")
+                }
+                ForEach(ServerFeature.offered(by: host)) { feature in
+                    Button { featureInfo = feature } label: {
+                        HStack {
+                            Label(feature.title, systemImage: feature.symbol)
+                                .opacity(feature.enabled ? 1 : 0.45)
+                            Spacer()
+                            if !feature.enabled {
+                                Text("Off on the PC").foregroundStyle(.secondary)
+                            }
+                            Image(systemName: "info.circle")
+                        }
+                    }
+                }
+            } header: {
+                Text("This PC")
+            }
+        }
+        if let controller {
+            Section {
+                Button {} label: {
+                    TVValueRow(title: controller.name, symbol: "gamecontroller.fill", value: controller.kindName)
+                }
+                ForEach(controller.features) { feature in
+                    let support = ConnectedController.support(feature.id, host: host)
+                    Button { controllerFeatureInfo = feature } label: {
+                        HStack {
+                            Label(feature.title, systemImage: feature.symbol)
+                                .opacity(support == .unsupported ? 0.45 : 1)
+                            Spacer()
+                            if host != nil {
+                                switch support {
+                                case .supported: EmptyView()
+                                case .unsupported: Text("Not supported by this PC").foregroundStyle(.secondary)
+                                case .unknown: Text("Confirmed when you stream").foregroundStyle(.secondary)
+                                }
+                            }
+                            Image(systemName: "info.circle")
+                        }
+                    }
+                }
+            } header: {
+                Text("Controller")
             }
         }
     }

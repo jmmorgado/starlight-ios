@@ -457,13 +457,19 @@ final class RubylightSession: NSObject {
             banner.contentView.addSubview(label)
             banner.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(banner)
+            #if os(tvOS)
+            // Under the statistics capsule, which sits close to the top of the TV
+            let bannerTop: CGFloat = 40
+            #else
+            let bannerTop: CGFloat = 12
+            #endif
             NSLayoutConstraint.activate([
                 label.leadingAnchor.constraint(equalTo: banner.contentView.leadingAnchor, constant: 16),
                 label.trailingAnchor.constraint(equalTo: banner.contentView.trailingAnchor, constant: -16),
                 label.topAnchor.constraint(equalTo: banner.contentView.topAnchor, constant: 10),
                 label.bottomAnchor.constraint(equalTo: banner.contentView.bottomAnchor, constant: -10),
                 banner.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-                banner.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 12),
+                banner.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: bannerTop),
                 banner.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, multiplier: 0.8),
             ])
             banner.alpha = 0

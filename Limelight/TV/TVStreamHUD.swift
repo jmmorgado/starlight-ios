@@ -14,7 +14,9 @@ import UIKit
 @objc(StarlightStreamHUD)
 final class TVStreamHUD: NSObject {
     /// Same names as on iPhone; nothing moves to make room for it on the TV
-    @objc static let topMargin: CGFloat = 50
+    /// From the top of the screen, outside the TV's safe area (closer to the top, as asked; TVs that crop the
+    /// picture's edges would cut it, which is why the Rubylight notice goes under it)
+    @objc static let topMargin: CGFloat = 28
     @objc static let capsuleHeight: CGFloat = 52
     @objc static let reservedHeight: CGFloat = 0
 
@@ -96,8 +98,9 @@ struct TVStreamHUDView: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.top, TVStreamHUD.topMargin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
         .animation(.smooth(duration: 0.35), value: model.hasValues)
     }

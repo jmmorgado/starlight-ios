@@ -67,13 +67,6 @@ struct SettingsTab: View {
                     PCAndControllerSections(model: model, featureInfo: $featureInfo,
                                             controllerFeatureInfo: $controllerFeatureInfo, controller: controller)
 
-                    Section("Streaming") {
-                        NavigationLink(value: "stream") {
-                            Label("Stream Settings", systemImage: "slider.horizontal.3")
-                        }
-                        .settingsFocus("set-stream", scope: "settings") { path = ["stream"] }
-                    }
-
                     Section("PCs") {
                         ForEach(model.hosts) { host in
                             NavigationLink(value: "pc-\(host.id)") {
@@ -90,6 +83,13 @@ struct SettingsTab: View {
                             Label("Add PC by Address…", systemImage: "plus")
                         }
                         .settingsFocus("set-addpc", scope: "settings") { model.command("addHost") }
+                    }
+
+                    Section("Streaming") {
+                        NavigationLink(value: "stream") {
+                            Label("Stream Settings", systemImage: "slider.horizontal.3")
+                        }
+                        .settingsFocus("set-stream", scope: "settings") { path = ["stream"] }
                     }
 
                     Section {
@@ -1124,9 +1124,11 @@ struct PCAndControllerSections: View {
         controllerSection
     }
 
+    /// Only with a controller connected (the same on every device)
     @ViewBuilder private var controllerSection: some View {
+        if let controller {
         Section {
-            if let controller {
+            Group {
                 HStack {
                     Label(controller.name, systemImage: "gamecontroller.fill")
                     Spacer()
@@ -1166,12 +1168,10 @@ struct PCAndControllerSections: View {
                     }
                     .settingsFocus("set-pad-\(feature.id)", scope: "settings") { controllerFeatureInfo = feature }
                 }
-            } else {
-                Label("No controller connected", systemImage: "gamecontroller")
-                    .foregroundStyle(.secondary)
             }
         } header: {
             Text("Controller")
+        }
         }
     }
 }

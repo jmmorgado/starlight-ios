@@ -56,5 +56,10 @@ Starlight's own interface on Apple TV.
 - Wake PC Automatically now also covers what Connect Early did (waking the PC as soon as you open Starlight or a game page): one setting instead of two, the same on iPhone, iPad and Apple TV.
 - Apple TV statistics: the same glass capsule as on iPhone and iPad, at the top centre (latency, frame rate, network drops, resolution and codec), instead of Moonlight's four lines of text.
 
+- Settings are in the same order on iPhone, iPad and Apple TV: This PC, Controller (only with one connected), PCs, Streaming, Connection, While Streaming, Library and About. The Apple TV gains This PC and Controller; its Stream Settings is one page with the Controls section inside, as on iPhone; Quick Suspend moved to While Streaming.
+- Apple TV stream menu: laid out like the Apple TV's Settings app. The game's name at the top with what the focused option does under it, the options on the right and the game visible on the left. Each setting opens its own list of choices. No background, only a soft blur while the game is suspended with Quick Suspend.
+- Apple TV statistics sit closer to the top of the screen; the Rubylight notice goes under them.
+- Apple TV Top Shelf: a temporary test item shows what the Top Shelf extension read, to find why your games don't appear.
+
 ### Under the hood
 - Rubylight's launch curtain, launcher notice, guests and Quick Suspend now live in one shared module for every device (no change to how they look or work).

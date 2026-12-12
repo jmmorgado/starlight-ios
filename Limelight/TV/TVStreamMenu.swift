@@ -2,8 +2,10 @@
 //  TVStreamMenu.swift
 //  Starlight (Apple TV)
 //
-//  The menu over a stream on Apple TV, in the system's style: a Liquid Glass bar at the bottom like the
-//  video player's, opened with Back or Play/Pause on the Siri Remote, or by holding Start on a controller.
+//  The menu over a stream on Apple TV, laid out like the Apple TV's Settings app: the game's name at the top
+//  (a page's name once inside one) with what the focused row does under it, the list on the right, the left
+//  side empty so the game shows. No background, only a soft blur while the game is suspended (Quick Suspend).
+//  Opened with Back or Play/Pause on the Siri Remote, or by holding Start on a controller.
 //  Its items come from Core (StreamMenu) and its Stream Settings and Controls pages from the settings
 //  definition (Core/Settings), so they are the same as on iPhone and iPad. Values are the Apple TV's own,
 //  kept where Settings › Starlight keeps them (TVStreamSettingsStore).
@@ -117,7 +119,7 @@ final class TVStreamMenu: NSObject, RubylightMenu {
     @objc func open() { model.open() }
     @objc func close() { model.close() }
 
-    /// Back on the remote: a settings page goes back to the menu, the menu closes
+    /// Back on the remote: a page goes back one level, the first page closes the menu
     @objc func back() { model.back() }
 
     @objc func setStatsVisible(_ visible: Bool) { model.statsVisible = visible }
@@ -128,7 +130,10 @@ final class TVStreamMenu: NSObject, RubylightMenu {
     @objc func setGuests(_ info: [String: Any]) { model.loadGuests(info) }
 
     /// Quick Suspend: visible (Bool), enabled (Bool), title (String). Hidden when the game can't be suspended
-    @objc func setQuickSuspend(_ info: [String: Any]) { model.quickSuspend = StreamMenu.quickSuspend(info) }
+    @objc func setQuickSuspend(_ info: [String: Any]) {
+        model.quickSuspend = StreamMenu.quickSuspend(info)
+        model.suspended = info["visible"] as? Bool == true && info["title"] as? String == "Suspended"
+    }
 
     /// A short message at the top of the open menu, for a few seconds (why the game wasn't suspended)
     @objc func showNotice(_ text: String) { model.showNotice(text) }
@@ -142,17 +147,24 @@ final class TVStreamMenu: NSObject, RubylightMenu {
 // MARK: - State
 
 final class TVStreamMenuModel: ObservableObject {
-    enum Page: Equatable {
+    /// The pages, like the Settings app's: the first, Stream Settings (with Controls), Guests, and the
+    /// choices of one setting
+    enum Page: Hashable {
         case main
-        case settings(String)   // "settings" or "controls"
+        case stream
         case guests
+        case choice(SettingKey)
     }
 
     typealias Guest = StreamGuest
 
     let gameName: String
     @Published private(set) var isOpen = false
-    @Published var page: Page = .main
+    /// The pages opened from the first one (empty: the first page)
+    @Published private(set) var path: [Page] = []
+    var page: Page { path.last ?? .main }
+    /// The game is suspended on the PC (Quick Suspend): a soft blur behind the menu
+    @Published var suspended = false
     @Published var confirmQuit = false
     @Published var statsVisible: Bool
     /// Edited here; the settings that reconnect wait for Apply
@@ -186,7 +198,7 @@ final class TVStreamMenuModel: ObservableObject {
         guard !isOpen else { return }
         saved = TVStreamSettingsStore.load()
         edited = saved
-        page = .main
+        path = []
         confirmQuit = false
         isOpen = true
         onOpenChanged?(true)
@@ -199,17 +211,21 @@ final class TVStreamMenuModel: ObservableObject {
     }
 
     func back() {
-        if case .settings = page {
-            edited = saved
-            page = .main
-        } else if page == .guests {
-            page = .main
-        } else if confirmQuit {
+        if confirmQuit {
             confirmQuit = false
+        } else if let last = path.popLast() {
+            // Leaving Stream Settings without Apply and Reconnect drops the changes, as before
+            if last == .stream { edited = saved }
         } else {
             close()
         }
     }
+
+    func push(_ page: Page) { path.append(page) }
+
+    /// The first page's rows: the menu's items, with one Stream Settings (Controls is a section inside it, as
+    /// in Settings)
+    var mainItems: [StreamMenuItem] { items.filter { $0.id != "controls" } }
 
     /// The menu's items (Core), with Rubylight's Guests and Quick Suspend when the PC offers them
     var items: [StreamMenuItem] {
@@ -221,9 +237,8 @@ final class TVStreamMenuModel: ObservableObject {
 
     func choose(_ id: String) {
         switch id {
-        case "settings": page = .settings("settings")
-        case "controls": page = .settings("controls")
-        case "guests": page = .guests
+        case "settings", "controls": push(.stream)
+        case "guests": push(.guests)
         // Stays open: the game is suspended while the menu is up, and resumes as it closes
         case "quickSuspend": onAction?(id)
         case "askQuit": confirmQuit = true
@@ -256,7 +271,7 @@ final class TVStreamMenuModel: ObservableObject {
         if requests.arrived(list) {
             if !isOpen { open() }
             confirmQuit = false
-            page = .guests
+            if page != .guests { path = [.guests] }
         }
     }
 
@@ -274,12 +289,129 @@ final class TVStreamMenuModel: ObservableObject {
 
     // MARK: Settings pages
 
-    func sections(_ page: String) -> [SettingsSchema.Section] { schema.sections(page: page) }
-    func footer(_ page: String) -> String? { schema.page(page)?.footer }
-    func title(_ page: String) -> String { schema.page(page)?.title ?? "" }
+    /// Every section, as Stream Settings in Settings (Video, Audio, Host, Controls)
+    var sections: [SettingsSchema.Section] { schema.sections() }
 
-    func needsReconnect(_ page: String) -> Bool {
-        sections(page).contains { $0.items.contains { schema.reconnects($0) && differs($0) } }
+    var needsReconnect: Bool {
+        sections.contains { $0.items.contains { schema.reconnects($0) && differs($0) } }
+    }
+
+    /// The title at the top: the game, or the page's name
+    var title: String {
+        switch page {
+        case .main: return gameName
+        case .stream: return schema.page("settings")?.title ?? "Stream Settings"
+        case .guests: return "Guests"
+        case .choice(let key): return schema.title(key)
+        }
+    }
+
+    /// What the focused row does, under the title
+    func subtitle(focused id: String?) -> String {
+        if confirmQuit { return "Quit the game on your PC? Anything not saved in the game is lost." }
+        switch id {
+        case "resume": return "Go back to the game."
+        case "keyboard": return "Type on the PC with the on-screen keyboard."
+        case "quickSuspend": return suspended ? "The game is paused on the PC until you go back to it."
+                                              : "Pause the game on the PC while this menu is open."
+        case "settings": return "Video, audio and controls for this stream."
+        case "guests": return "Who's asking to join, and who plays with you."
+        case "stats": return statsVisible ? "Hide the statistics at the top of the screen."
+                                          : "Show latency, frame rate and network drops at the top of the screen."
+        case "disconnect": return "Leave the stream. The game keeps running on the PC."
+        case "askQuit": return "Close the game on the PC."
+        case "apply": return "Some changes need the stream to reconnect."
+        default:
+            if let id, let key = SettingKey(rawValue: id) {
+                return schema.reconnects(key) ? "Takes effect when the stream reconnects." : "Takes effect now."
+            }
+            return ""
+        }
+    }
+
+    // MARK: Choices (a setting's own page, as in Settings)
+
+    func choices(_ key: SettingKey) -> [(value: Int, title: String)] {
+        switch key {
+        case .resolution:
+            return TVStreamSettingsStore.resolutions.map { ($0.value, $0.title) }
+        case .framerate:
+            return options.framerates.map { ($0, schema.label(.framerate, $0) ?? "\($0) FPS") }
+        case .bitrate:
+            return StreamOptions.bitrates(recommended: recommendedBitrate, keeping: [saved.bitrate, edited.bitrate]).map {
+                ($0, $0 == recommendedBitrate ? StreamOptions.bitrateLabel($0) + " (Recommended)" : StreamOptions.bitrateLabel($0))
+            }
+        case .codec:
+            return options.codecs.map { ($0, StreamOptions.codecName($0)) }
+        case .audioChannels:
+            return StreamOptions.audioChannels.map { ($0, StreamOptions.audioName($0)) }
+        default:
+            return []
+        }
+    }
+
+    func value(_ key: SettingKey) -> Int {
+        switch key {
+        case .resolution: return TVStreamSettingsStore.resolutionIndex(width: edited.width, height: edited.height)
+        case .framerate: return edited.framerate
+        case .bitrate: return edited.bitrate
+        case .codec: return edited.codec
+        case .audioChannels: return edited.audioConfig
+        default: return 0
+        }
+    }
+
+    func valueName(_ key: SettingKey) -> String {
+        choices(key).first { $0.value == value(key) }?.title.replacingOccurrences(of: " (Recommended)", with: "") ?? ""
+    }
+
+    func choose(_ key: SettingKey, _ value: Int) {
+        switch key {
+        case .resolution:
+            let size = TVStreamSettingsStore.sizes[value] ?? (1920, 1080)
+            edited.width = size.width
+            edited.height = size.height
+            edited.bitrate = recommendedBitrate
+        case .framerate:
+            edited.framerate = value
+            edited.bitrate = recommendedBitrate
+        case .bitrate: edited.bitrate = value
+        case .codec:
+            edited.codec = value
+            if !options.hdrAvailable(codec: value) { edited.hdr = false }
+        case .audioChannels: edited.audioConfig = value
+        default: break
+        }
+        _ = path.popLast()
+    }
+
+    /// On/Off settings: changed in place; Swap A/B and X/Y and Statistics apply now, the rest wait for Apply
+    func isOn(_ key: SettingKey) -> Bool {
+        switch key {
+        case .hdr: return edited.hdr
+        case .framePacing: return edited.framePacing
+        case .audioOnPC: return edited.audioOnPC
+        case .optimizeGames: return edited.optimizeGames
+        case .statsOverlay: return saved.statsOverlay
+        case .multiController: return edited.multiController
+        case .swapABXY: return saved.swapABXY
+        case .btMouse: return edited.btMouse
+        default: return false
+        }
+    }
+
+    func toggle(_ key: SettingKey) {
+        switch key {
+        case .hdr: if options.hdrAvailable(codec: edited.codec) { edited.hdr.toggle() }
+        case .framePacing: edited.framePacing.toggle()
+        case .audioOnPC: edited.audioOnPC.toggle()
+        case .optimizeGames: edited.optimizeGames.toggle()
+        case .statsOverlay: let on = !saved.statsOverlay; applyNow { $0.statsOverlay = on }
+        case .multiController: edited.multiController.toggle()
+        case .swapABXY: let on = !saved.swapABXY; applyNow { $0.swapABXY = on }
+        case .btMouse: edited.btMouse.toggle()
+        default: break
+        }
     }
 
     private func differs(_ key: SettingKey) -> Bool {
@@ -313,7 +445,7 @@ final class TVStreamMenuModel: ObservableObject {
     func applyAndReconnect() {
         saved = edited
         TVStreamSettingsStore.save(saved)
-        page = .main
+        path = []
         close()
         onAction?("reconnect")
     }
@@ -329,288 +461,228 @@ struct TVStreamMenuView: View {
     @ObservedObject var model: TVStreamMenuModel
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             if model.isOpen {
-                // The game stays visible; darker towards the menu, for legibility
-                LinearGradient(colors: [.black.opacity(0.7), .black.opacity(0.15), .clear],
-                               startPoint: .bottom, endPoint: .top)
-                    .ignoresSafeArea()
+                // No background: the game shows. A soft blur only while it's suspended on the PC
+                if model.suspended {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                }
+                TVStreamMenuPages(model: model)
                     .transition(.opacity)
-                if let notice = model.notice {
-                    // Why the game wasn't suspended, at the top for a few seconds
-                    Label(notice, systemImage: "exclamationmark.circle")
-                        .font(.headline)
-                        .padding(.horizontal, 36)
-                        .padding(.vertical, 20)
-                        .modifier(TVPanelGlass(cornerRadius: 36))
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, 60)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                switch model.page {
-                case .main:
-                    TVStreamMenuBar(model: model)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                case .guests:
-                    HStack {
-                        Spacer()
-                        TVGuestsPanel(model: model)
-                    }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                case .settings(let page):
-                    HStack {
-                        Spacer()
-                        TVStreamSettingsPanel(model: model, page: page)
-                    }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+            }
+            if let notice = model.notice {
+                // Why the game wasn't suspended, at the bottom for a few seconds
+                Label(notice, systemImage: "exclamationmark.circle")
+                    .font(.headline)
+                    .padding(.horizontal, 36)
+                    .padding(.vertical, 20)
+                    .modifier(TVPanelGlass(cornerRadius: 36))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 60)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.smooth(duration: 0.35), value: model.isOpen)
-        .animation(.smooth(duration: 0.35), value: model.page)
-        .animation(.smooth(duration: 0.25), value: model.confirmQuit)
+        .environment(\.colorScheme, .dark)
+        .animation(.smooth(duration: 0.3), value: model.isOpen)
+        .animation(.smooth(duration: 0.4), value: model.suspended)
         .animation(.smooth(duration: 0.3), value: model.notice)
     }
 }
 
-/// Rubylight's guests: requests to join (Let In, Deny), and who plays with you (what they can do, Kick, Block)
-private struct TVGuestsPanel: View {
-    @ObservedObject var model: TVStreamMenuModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Guests")
-                .font(.title3.weight(.bold))
-                .padding(.horizontal, 20)
-            List {
-                if !model.guestRequests.isEmpty {
-                    Section("Asking to Join") {
-                        ForEach(model.guestRequests) { guest in
-                            Label(guest.name, systemImage: "person.crop.circle.badge.questionmark")
-                            Button { model.guestAction("approve", guest) } label: {
-                                Label("Let In", systemImage: "checkmark.circle")
-                            }
-                            Button(role: .destructive) { model.guestAction("deny", guest) } label: {
-                                Label("Deny", systemImage: "xmark.circle")
-                            }
-                        }
-                    }
-                }
-                Section {
-                    if model.guests.isEmpty {
-                        Text("Nobody yet. Another device can join this game with Join.")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(model.guests) { guest in
-                        Label(guest.streaming ? guest.name : "\(guest.name) (Away)",
-                              systemImage: guest.streaming ? "person.fill" : "person")
-                        Button { model.guestAction("permission", guest) } label: {
-                            LabeledContent("Can", value: TVStreamMenuModel.permissionName(guest.permission))
-                        }
-                        Button { model.guestAction("kick", guest) } label: {
-                            Label("Kick", systemImage: "person.badge.minus")
-                        }
-                        Button(role: .destructive) { model.guestAction("revoke", guest) } label: {
-                            Label("Block", systemImage: "hand.raised")
-                        }
-                    }
-                } header: {
-                    Text("Playing with You")
-                } footer: {
-                    Text("Guests see your screen and play with their own controller. Block keeps a device out until the game ends.")
-                }
-            }
-            .listStyle(.grouped)
-        }
-        .padding(.vertical, 40)
-        .padding(.horizontal, 24)
-        .frame(width: 860)
-        .frame(maxHeight: .infinity)
-        .modifier(TVPanelGlass(cornerRadius: 44))
-        .padding(.vertical, 50)
-        .padding(.trailing, 60)
-        .focusSection()
-    }
-}
-
-/// The bar at the bottom, like the video player's info panel
-private struct TVStreamMenuBar: View {
+/// The Settings app's layout: title and subtitle at the top, the left side empty, the list on the right
+private struct TVStreamMenuPages: View {
     @ObservedObject var model: TVStreamMenuModel
     @FocusState private var focused: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(model.gameName)
+        VStack(spacing: 0) {
+            VStack(spacing: 10) {
+                Text(model.title)
                     .font(.title2.weight(.bold))
                     .lineLimit(1)
-                if model.confirmQuit {
-                    Text("Quit the game on your PC? Anything not saved in the game is lost.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
+                Text(model.subtitle(focused: focused))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(height: 70, alignment: .top)
             }
-            ScrollView(.horizontal) {
-                HStack(spacing: 22) {
-                    ForEach(model.items) { item in
-                        Button {
-                            model.choose(item.id)
-                        } label: {
-                            Label(item.title, systemImage: item.symbol)
-                        }
-                        .tvButton()
-                        .disabled(item.disabled)
-                        .focused($focused, equals: item.id)
+            // Legible over a bright game without a background
+            .shadow(color: .black.opacity(0.6), radius: 12)
+            .padding(.top, 50)
+            .padding(.horizontal, 200)
+            .animation(.easeInOut(duration: 0.2), value: model.title)
+
+            HStack(alignment: .top, spacing: 0) {
+                Color.clear.frame(width: 640)
+                List {
+                    switch model.page {
+                    case .main: mainRows
+                    case .stream: streamRows
+                    case .guests: guestRows
+                    case .choice(let key): choiceRows(key)
                     }
                 }
-                .padding(.vertical, 20)
-                .padding(.horizontal, 6)
+                .listStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .frame(width: 1060)
+                .id(model.page)
+                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
             }
-            .scrollClipDisabled()
-            // A new row from its start (Quit Game sits at the end: asking to quit kept that scroll, which put
-            // Quit Game and Cancel to the left of the title)
-            .id(model.confirmQuit)
+            .frame(maxHeight: .infinity)
         }
-        .padding(.horizontal, 50)
-        .padding(.top, 36)
-        .padding(.bottom, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(TVPanelGlass(cornerRadius: 44))
-        .padding(.horizontal, 60)
-        .padding(.bottom, 50)
-        .focusSection()
-        .defaultFocus($focused, model.confirmQuit ? "cancelQuit" : "resume")
-        .onAppear { focused = "resume" }
+        .animation(.smooth(duration: 0.3), value: model.page)
+        .defaultFocus($focused, firstFocus)
+        .onAppear { focused = firstFocus }
+        .onChange(of: model.page) { _, _ in DispatchQueue.main.async { focused = firstFocus } }
         .onChange(of: model.confirmQuit) { _, asking in
             // Cancel first, so a stray press doesn't quit
             DispatchQueue.main.async { focused = asking ? "cancelQuit" : "askQuit" }
         }
     }
-}
 
-/// Stream Settings and Controls: the sections and options of the settings definition
-private struct TVStreamSettingsPanel: View {
-    @ObservedObject var model: TVStreamMenuModel
-    let page: String
+    /// Where the focus goes on each page: Back to Game, the first setting, the chosen value
+    private var firstFocus: String? {
+        switch model.page {
+        case .main: return model.confirmQuit ? "cancelQuit" : "resume"
+        case .stream: return model.sections.first?.items.first?.rawValue
+        case .guests: return nil
+        case .choice(let key): return "choice-\(model.value(key))"
+        }
+    }
 
-    private var schema: SettingsSchema { .shared }
+    // MARK: Pages
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(model.title(page))
-                .font(.title3.weight(.bold))
-                .padding(.horizontal, 20)
-            List {
-                ForEach(model.sections(page)) { section in
-                    Section {
-                        ForEach(section.items, id: \.self) { key in
-                            row(key)
+    @ViewBuilder private var mainRows: some View {
+        Section {
+            ForEach(model.mainItems) { item in
+                Button(role: item.destructive ? .destructive : nil) {
+                    model.choose(item.id)
+                } label: {
+                    HStack {
+                        Label(item.title, systemImage: item.symbol)
+                            .foregroundStyle(item.destructive ? Color.red : Color.primary)
+                        Spacer()
+                        if item.id == "settings" || item.id == "guests" {
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
-                    } header: {
-                        if page == "settings" { Text(section.title) }
-                    } footer: {
-                        if let footer = section.footer { Text(footer) }
                     }
                 }
-                if let footer = model.footer(page) {
-                    Section {
-                    } footer: {
-                        Text(footer)
-                    }
-                }
+                .disabled(item.disabled)
+                .focused($focused, equals: item.id)
             }
-            .listStyle(.grouped)
-            if model.needsReconnect(page) {
+        }
+    }
+
+    @ViewBuilder private var streamRows: some View {
+        if model.needsReconnect {
+            Section {
                 Button {
                     model.applyAndReconnect()
                 } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .tvButton()
-                .padding(.horizontal, 20)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .focused($focused, equals: "apply")
             }
         }
-        .padding(.vertical, 40)
-        .padding(.horizontal, 24)
-        .frame(width: 860)
-        .frame(maxHeight: .infinity)
-        .modifier(TVPanelGlass(cornerRadius: 44))
-        .padding(.vertical, 50)
-        .padding(.trailing, 60)
-        .focusSection()
-        .animation(.smooth(duration: 0.25), value: model.needsReconnect(page))
+        ForEach(model.sections) { section in
+            Section {
+                ForEach(section.items.filter { !Self.touchOnly.contains($0) }, id: \.self) { key in
+                    settingRow(key)
+                }
+            } header: {
+                Text(section.title)
+            } footer: {
+                if let footer = section.footer { Text(footer) }
+            }
+        }
     }
 
-    @ViewBuilder private func row(_ key: SettingKey) -> some View {
-        let title = schema.title(key)
-        switch key {
-        case .resolution:
-            Picker(title, selection: Binding(
-                get: { TVStreamSettingsStore.resolutionIndex(width: model.edited.width, height: model.edited.height) },
-                set: { index in
-                    let size = TVStreamSettingsStore.sizes[index] ?? (1920, 1080)
-                    model.edited.width = size.width
-                    model.edited.height = size.height
-                    model.edited.bitrate = model.recommendedBitrate
-                })) {
-                ForEach(TVStreamSettingsStore.resolutions, id: \.value) { Text($0.title).tag($0.value) }
+    /// Touch screen only (not on Apple TV)
+    private static let touchOnly: Set<SettingKey> = [.controllerLayout, .touchMode, .onScreenGamepad, .alwaysShowMenuButton]
+
+    @ViewBuilder private func settingRow(_ key: SettingKey) -> some View {
+        let title = SettingsSchema.shared.title(key)
+        if model.choices(key).isEmpty {
+            Button {
+                model.toggle(key)
+            } label: {
+                TVValueRow(title: title, value: model.isOn(key) ? "On" : "Off")
             }
-            .pickerStyle(.menu)
-        case .framerate:
-            Picker(title, selection: Binding(
-                get: { model.edited.framerate },
-                set: { model.edited.framerate = $0; model.edited.bitrate = model.recommendedBitrate })) {
-                ForEach(model.options.framerates, id: \.self) { Text(schema.label(.framerate, $0) ?? "\($0) FPS").tag($0) }
-            }
-            .pickerStyle(.menu)
-        case .bitrate:
-            Picker(title, selection: $model.edited.bitrate) {
-                ForEach(StreamOptions.bitrates(recommended: model.recommendedBitrate,
-                                               keeping: [model.saved.bitrate, model.edited.bitrate]), id: \.self) { kbps in
-                    Text(kbps == model.recommendedBitrate
-                         ? StreamOptions.bitrateLabel(kbps) + " (Recommended)" : StreamOptions.bitrateLabel(kbps))
-                        .tag(kbps)
+            .disabled(key == .hdr && !model.options.hdrAvailable(codec: model.edited.codec))
+            .focused($focused, equals: key.rawValue)
+        } else {
+            Button {
+                model.push(.choice(key))
+            } label: {
+                HStack {
+                    TVValueRow(title: title, value: model.valueName(key))
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
                 }
             }
-            .pickerStyle(.menu)
-        case .codec:
-            Picker(title, selection: Binding(
-                get: { model.edited.codec },
-                set: { codec in
-                    model.edited.codec = codec
-                    if !model.options.hdrAvailable(codec: codec) { model.edited.hdr = false }
-                })) {
-                ForEach(model.options.codecs, id: \.self) { Text(StreamOptions.codecName($0)).tag($0) }
+            .focused($focused, equals: key.rawValue)
+        }
+    }
+
+    @ViewBuilder private func choiceRows(_ key: SettingKey) -> some View {
+        Section {
+            ForEach(model.choices(key), id: \.value) { choice in
+                Button {
+                    model.choose(key, choice.value)
+                } label: {
+                    HStack {
+                        Text(choice.title)
+                        Spacer()
+                        if choice.value == model.value(key) {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+                .focused($focused, equals: "choice-\(choice.value)")
             }
-            .pickerStyle(.menu)
-        case .hdr:
-            Toggle(title, isOn: $model.edited.hdr)
-                .disabled(!model.options.hdrAvailable(codec: model.edited.codec))
-        case .framePacing:
-            Toggle(title, isOn: $model.edited.framePacing)
-        case .audioChannels:
-            Picker(title, selection: $model.edited.audioConfig) {
-                ForEach(StreamOptions.audioChannels, id: \.self) { Text(StreamOptions.audioName($0)).tag($0) }
+        }
+    }
+
+    /// Rubylight's guests: requests to join (Let In, Deny), and who plays with you (what they can do, Kick, Block)
+    @ViewBuilder private var guestRows: some View {
+        if !model.guestRequests.isEmpty {
+            Section("Asking to Join") {
+                ForEach(model.guestRequests) { guest in
+                    Label(guest.name, systemImage: "person.crop.circle.badge.questionmark")
+                    Button { model.guestAction("approve", guest) } label: {
+                        Label("Let In", systemImage: "checkmark.circle")
+                    }
+                    Button(role: .destructive) { model.guestAction("deny", guest) } label: {
+                        Label("Deny", systemImage: "xmark.circle")
+                    }
+                }
             }
-            .pickerStyle(.menu)
-        case .audioOnPC:
-            Toggle(title, isOn: $model.edited.audioOnPC)
-        case .optimizeGames:
-            Toggle(title, isOn: $model.edited.optimizeGames)
-        case .statsOverlay:
-            Toggle(title, isOn: Binding(get: { model.saved.statsOverlay },
-                                        set: { on in model.applyNow { $0.statsOverlay = on } }))
-        case .multiController:
-            Toggle(title, isOn: $model.edited.multiController)
-        case .swapABXY:
-            Toggle(title, isOn: Binding(get: { model.saved.swapABXY },
-                                        set: { on in model.applyNow { $0.swapABXY = on } }))
-        case .btMouse:
-            Toggle(title, isOn: $model.edited.btMouse)
-        case .controllerLayout, .touchMode, .onScreenGamepad, .alwaysShowMenuButton:
-            // Touch screen only (not offered on Apple TV)
-            EmptyView()
+        }
+        Section {
+            if model.guests.isEmpty {
+                Text("Nobody yet. Another device can join this game with Join.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(model.guests) { guest in
+                Label(guest.streaming ? guest.name : "\(guest.name) (Away)",
+                      systemImage: guest.streaming ? "person.fill" : "person")
+                Button { model.guestAction("permission", guest) } label: {
+                    TVValueRow(title: "Can", value: TVStreamMenuModel.permissionName(guest.permission))
+                }
+                Button { model.guestAction("kick", guest) } label: {
+                    Label("Kick", systemImage: "person.badge.minus")
+                }
+                Button(role: .destructive) { model.guestAction("revoke", guest) } label: {
+                    Label("Block", systemImage: "hand.raised")
+                }
+            }
+        } header: {
+            Text("Playing with You")
+        } footer: {
+            Text("Guests see your screen and play with their own controller. Block keeps a device out until the game ends.")
         }
     }
 }
