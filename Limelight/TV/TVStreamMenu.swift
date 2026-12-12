@@ -552,6 +552,16 @@ private struct TVStreamMenuPages: View {
                     }
                 }
                 .listStyle(.grouped)
+                // Left and right change the focused setting (‹ value ›). On the list, not on the row: inside a
+                // List the row's own onMoveCommand never sees the press, the list's cell takes it
+                .onMoveCommand { direction in
+                    guard case .stream = model.page, let id = focused, let key = SettingKey(rawValue: id) else { return }
+                    switch direction {
+                    case .left: model.step(key, by: -1)
+                    case .right: model.step(key, by: 1)
+                    default: break
+                    }
+                }
                 // The system's own rows and focus effect; the focused row grows past the list's sides, so
                 // nothing clips it
                 .scrollClipDisabled()
@@ -665,13 +675,6 @@ private struct TVStreamMenuPages: View {
         }
         .disabled(key == .hdr && !model.options.hdrAvailable(codec: model.edited.codec))
         .menuRow(key.rawValue, $focused)
-        .onMoveCommand { direction in
-            switch direction {
-            case .left: model.step(key, by: -1)
-            case .right: model.step(key, by: 1)
-            default: break
-            }
-        }
     }
 
     /// Rubylight's guests: requests to join (Let In, Deny), and who plays with you (what they can do, Kick, Block)
