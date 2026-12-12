@@ -801,7 +801,11 @@
         __weak typeof(self) weakSelf = self;
         _statsHUD.onClose = ^{
             // Same as Hide Statistics in the stream menu
+#if TARGET_OS_TV
+            [weakSelf tvToggleStats];
+#else
             [weakSelf streamMenuAction:@"stats"];
+#endif
         };
     }
     [_overlayView setHidden:YES];
