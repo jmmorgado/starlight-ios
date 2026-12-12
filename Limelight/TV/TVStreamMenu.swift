@@ -533,15 +533,17 @@ private struct TVStreamMenuPages: View {
 
             HStack(alignment: .top, spacing: 0) {
                 Color.clear.frame(width: 640)
-                List {
-                    switch model.page {
-                    case .main: mainRows
-                    case .stream(let page): streamRows(page)
-                    case .guests: guestRows
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        switch model.page {
+                        case .main: mainRows
+                        case .stream(let page): streamRows(page)
+                        case .guests: guestRows
+                        }
                     }
+                    .padding(.vertical, 20)
                 }
-                .listStyle(.grouped)
-                // The focused row grows: nothing of it is cut at the sides
+                // The focused row grows and lifts: nothing of it is cut at the sides
                 .scrollClipDisabled()
                 .frame(width: 1060)
                 .id(model.page)
@@ -571,7 +573,7 @@ private struct TVStreamMenuPages: View {
     // MARK: Pages
 
     @ViewBuilder private var mainRows: some View {
-        Section {
+        TVMenuSection {
             ForEach(model.mainItems) { item in
                 Button(role: item.destructive ? .destructive : nil) {
                     model.choose(item.id)
@@ -587,25 +589,25 @@ private struct TVStreamMenuPages: View {
                 }
                 .disabled(item.disabled)
                 .focused($focused, equals: item.id)
-                .listRowBackground(TVMenuRowBackground())
+                .buttonStyle(TVMenuRowStyle())
             }
         }
     }
 
     @ViewBuilder private func streamRows(_ page: String) -> some View {
         if model.needsReconnect(page) {
-            Section {
+            TVMenuSection {
                 Button {
                     model.applyAndReconnect()
                 } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .focused($focused, equals: "apply")
-                .listRowBackground(TVMenuRowBackground())
+                .buttonStyle(TVMenuRowStyle())
             }
         }
         ForEach(model.sections(page)) { section in
-            Section {
+            TVMenuSection {
                 ForEach(section.items.filter { !Self.touchOnly.contains($0) }, id: \.self) { key in
                     settingRow(key)
                 }
@@ -663,58 +665,141 @@ private struct TVStreamMenuPages: View {
             default: break
             }
         }
-        .listRowBackground(TVMenuRowBackground())
+        .buttonStyle(TVMenuRowStyle())
     }
 
     /// Rubylight's guests: requests to join (Let In, Deny), and who plays with you (what they can do, Kick, Block)
     @ViewBuilder private var guestRows: some View {
         if !model.guestRequests.isEmpty {
-            Section("Asking to Join") {
+            TVMenuSection(title: "Asking to Join") {
                 ForEach(model.guestRequests) { guest in
                     Label(guest.name, systemImage: "person.crop.circle.badge.questionmark")
+                        .modifier(TVMenuStaticRow())
                     Button { model.guestAction("approve", guest) } label: {
                         Label("Let In", systemImage: "checkmark.circle")
                     }
+                    .buttonStyle(TVMenuRowStyle())
                     Button(role: .destructive) { model.guestAction("deny", guest) } label: {
                         Label("Deny", systemImage: "xmark.circle")
                     }
+                    .buttonStyle(TVMenuRowStyle())
                 }
             }
-            .listRowBackground(TVMenuRowBackground())
         }
-        Section {
+        TVMenuSection {
             if model.guests.isEmpty {
                 Text("Nobody yet. Another device can join this game with Join.")
                     .foregroundStyle(.secondary)
+                    .modifier(TVMenuStaticRow())
             }
             ForEach(model.guests) { guest in
                 Label(guest.streaming ? guest.name : "\(guest.name) (Away)",
                       systemImage: guest.streaming ? "person.fill" : "person")
+                    .modifier(TVMenuStaticRow())
                 Button { model.guestAction("permission", guest) } label: {
                     TVValueRow(title: "Can", value: TVStreamMenuModel.permissionName(guest.permission))
                 }
+                .buttonStyle(TVMenuRowStyle())
                 Button { model.guestAction("kick", guest) } label: {
                     Label("Kick", systemImage: "person.badge.minus")
                 }
+                .buttonStyle(TVMenuRowStyle())
                 Button(role: .destructive) { model.guestAction("revoke", guest) } label: {
                     Label("Block", systemImage: "hand.raised")
                 }
+                .buttonStyle(TVMenuRowStyle())
             }
         } header: {
             Text("Playing with You")
         } footer: {
             Text("Guests see your screen and play with their own controller. Block keeps a device out until the game ends.")
         }
-        .listRowBackground(TVMenuRowBackground())
     }
 }
 
-/// A row's background over the game: more solid than the system's, so the rows read over any picture
-private struct TVMenuRowBackground: View {
+/// A section of the menu, as in Settings: a small header, the rows, and a note under them
+private struct TVMenuSection<Content: View, Header: View, Footer: View>: View {
+    var title: String?
+    @ViewBuilder var content: Content
+    @ViewBuilder var header: Header
+    @ViewBuilder var footer: Footer
+
+    init(title: String? = nil, @ViewBuilder content: () -> Content,
+         @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.title = title
+        self.content = content()
+        self.header = header()
+        self.footer = footer()
+    }
+
     var body: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(.regularMaterial)
-            .environment(\.colorScheme, .dark)
+        VStack(alignment: .leading, spacing: 10) {
+            Group {
+                if let title { Text(title) }
+                header
+            }
+            .font(.caption.weight(.semibold))
+            .textCase(.uppercase)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 28)
+            VStack(spacing: 10) { content }
+            footer
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 28)
+        }
+        .shadow(color: .black.opacity(0.5), radius: 10)
+        .padding(.bottom, 34)
+    }
+}
+
+extension TVMenuSection where Header == EmptyView, Footer == EmptyView {
+    init(title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, content: content, header: { EmptyView() }, footer: { EmptyView() })
+    }
+}
+
+/// A row as in the Apple TV's Settings: a solid dark platter that turns white and lifts when focused, with the
+/// whole shape drawn by the row itself (nothing for the system's focus effect to cut)
+private struct TVMenuRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    struct Row: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 29, weight: .medium))
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .padding(.horizontal, 28)
+                .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(focused ? AnyShapeStyle(Color.white) : AnyShapeStyle(.regularMaterial))
+                        .environment(\.colorScheme, .dark)
+                )
+                .scaleEffect(focused ? (configuration.isPressed ? 1.0 : 1.04) : 1)
+                .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 20, y: 12)
+                .opacity(enabled ? 1 : 0.45)
+                .animation(.easeOut(duration: 0.18), value: focused)
+                .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+        }
+    }
+}
+
+/// A row that isn't a button (a guest's name, a note), on the same platter
+private struct TVMenuStaticRow: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 29, weight: .medium))
+            .padding(.horizontal, 28)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.regularMaterial)
+                .environment(\.colorScheme, .dark))
     }
 }
 

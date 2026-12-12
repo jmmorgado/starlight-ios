@@ -306,9 +306,8 @@ jobs:
           </plist>
           EXT
               security cms -D -i "$EXT_PROFILE" > "$SIGN_DIR/ext-profile.plist"
-              # Top Shelf test (build 65): the extension without runs-as-current-user, to see whether that
-              # entitlement keeps the system from loading it (the test item then shows on the Home Screen)
-              EXT_USER_MANAGEMENT=no
+              # Like the app (build 65 tried without it: no change), so the two share the user's Keychain
+              EXT_USER_MANAGEMENT=yes
               if [ "$EXT_USER_MANAGEMENT" = yes ] && /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.user-management" "$SIGN_DIR/ext-profile.plist" >/dev/null 2>&1; then
                 /usr/libexec/PlistBuddy -c "Add :com.apple.developer.user-management array" \
                   -c "Add :com.apple.developer.user-management:0 string runs-as-current-user" "$SIGN_DIR/ext-entitlements.plist"

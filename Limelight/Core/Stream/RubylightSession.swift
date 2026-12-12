@@ -179,11 +179,16 @@ final class RubylightSession: NSObject {
         // Shows the PC's screen (lifts the curtain); offered when the PC needs you, or any time by tapping
         let button = UIButton(type: .system)
         button.setTitle("Show PC Screen", for: .normal)
+        #if os(tvOS)
+        // The system's own tvOS button: its platter and focus effect (white and lifted when focused), nothing
+        // drawn on top that the focus effect would cut
+        #else
         button.titleLabel?.font = .systemFont(ofSize: 15 * scale, weight: .semibold)
         button.setTitleColor(.black, for: .normal)
         button.backgroundColor = .white
         button.contentEdgeInsets = UIEdgeInsets(top: 10, left: 22, bottom: 10, right: 22)
         button.layer.cornerRadius = 20
+        #endif
         button.isHidden = true
         #if os(tvOS)
         // Chosen with the remote (it takes the focus when it shows)
