@@ -190,13 +190,16 @@ struct TVSettingsScreen<Content: View>: View {
             Image(systemName: symbol)
                 .font(.system(size: 260, weight: .thin))
                 .foregroundStyle(.secondary)
-                .frame(width: 640)
+                .frame(width: 600)
                 .frame(maxHeight: .infinity)
             List {
                 content()
             }
             .listStyle(.grouped)
-            .frame(width: 1060)
+            // Room on each side for the focused row, which grows: the system's focus effect isn't cut
+            .contentMargins(.horizontal, 40, for: .scrollContent)
+            .scrollClipDisabled()
+            .frame(width: 1140)
         }
         .navigationTitle(title ?? "")
     }

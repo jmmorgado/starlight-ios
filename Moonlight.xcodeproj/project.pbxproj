@@ -1005,7 +1005,7 @@
 			name = StarlightTopShelf;
 			productName = StarlightTopShelf;
 			productReference = 5A7A1C0000000000F1000003 /* StarlightTopShelf.appex */;
-			productType = "com.apple.product-type.tv-app-extension";
+			productType = "com.apple.product-type.app-extension";
 		};
 		FB1A67522132419700507771 /* Moonlight TV */ = {
 			isa = PBXNativeTarget;

@@ -55,21 +55,7 @@ final class ContentProvider: TVTopShelfContentProvider {
             return collection
         }
         Self.report(group: group, status: status, items: seen.count)
-        // Temporary test (builds 62–66): one item that's always there, whose title says what the extension read.
-        // Seeing it on the Home Screen proves the system runs the extension; its title shows whether the
-        // shared Keychain item could be read (status 0) or not (the error code)
-        let test = TVTopShelfSectionedItem(identifier: "starlight-topshelf-test")
-        test.title = "Top Shelf Test · status \(status) · \(seen.count) games · \(group == nil ? "no group" : "group ok")"
-        test.imageShape = .hdtv
-        // With a picture: the system may leave out items without one (a public Steam header)
-        if let image = URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/1903340/header.jpg") {
-            test.setImageURL(image, for: .screenScale1x)
-            test.setImageURL(image, for: .screenScale2x)
-        }
-        if let url = URL(string: "starlight://") { test.displayAction = TVTopShelfAction(url: url) }
-        let testSection = TVTopShelfItemCollection(items: [test])
-        testSection.title = "Starlight"
-        completionHandler(TVTopShelfSectionedContent(sections: [testSection] + sections))
+        completionHandler(sections.isEmpty ? nil : TVTopShelfSectionedContent(sections: sections))
     }
 
     /// The group the app and the extension share: TEAM.<app's bundle ID>.shared. The team comes from this

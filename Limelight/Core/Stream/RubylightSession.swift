@@ -177,12 +177,17 @@ final class RubylightSession: NSObject {
         curtainStatus = status
 
         // Shows the PC's screen (lifts the curtain); offered when the PC needs you, or any time by tapping
+        #if os(tvOS)
+        // The system's capsule button, as Play on the game page and the carousel (SwiftUI's bordered capsule):
+        // glass until focused, then white and lifted
+        var config = UIButton.Configuration.bordered()
+        config.cornerStyle = .capsule
+        config.title = "Show PC Screen"
+        config.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 40, bottom: 14, trailing: 40)
+        let button = UIButton(configuration: config)
+        #else
         let button = UIButton(type: .system)
         button.setTitle("Show PC Screen", for: .normal)
-        #if os(tvOS)
-        // The system's own tvOS button: its platter and focus effect (white and lifted when focused), nothing
-        // drawn on top that the focus effect would cut
-        #else
         button.titleLabel?.font = .systemFont(ofSize: 15 * scale, weight: .semibold)
         button.setTitleColor(.black, for: .normal)
         button.backgroundColor = .white
