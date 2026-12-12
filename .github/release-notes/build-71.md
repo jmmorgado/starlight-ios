@@ -65,5 +65,7 @@ Starlight's own interface on Apple TV.
 
 - Apple TV launch curtain: Show PC Screen is a native capsule button, the same SwiftUI button as Play on a game page, round from the moment it appears.
 
+- Apple TV stream menu: left and right on the remote change Resolution, Frame Rate, Bitrate and the other settings with arrows. Show and Hide Statistics no longer close the menu.
+
 ### Under the hood
 - Rubylight's launch curtain, launcher notice, guests and Quick Suspend now live in one shared module for every device (no change to how they look or work).

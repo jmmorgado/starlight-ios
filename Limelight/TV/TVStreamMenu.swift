@@ -250,6 +250,8 @@ final class TVStreamMenuModel: ObservableObject {
         case "guests": push(.guests)
         // Stays open: the game is suspended while the menu is up, and resumes as it closes
         case "quickSuspend": onAction?(id)
+        // Stays open too (as on iPhone): the statistics show or hide at the top, behind the menu
+        case "stats": onAction?(id)
         case "askQuit": push(.quit)
         case "cancelQuit": if page == .quit { _ = path.popLast() }
         case "resume":
