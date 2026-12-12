@@ -153,6 +153,8 @@ final class TVStreamMenuModel: ObservableObject {
         case main
         case stream(String)   // "settings" or "controls"
         case guests
+        /// Quit Game's confirmation, a page of its own like the others (Quit Game, Cancel)
+        case quit
     }
 
     typealias Guest = StreamGuest
@@ -164,7 +166,10 @@ final class TVStreamMenuModel: ObservableObject {
     var page: Page { path.last ?? .main }
     /// The game is suspended on the PC (Quick Suspend): a soft blur behind the menu
     @Published var suspended = false
-    @Published var confirmQuit = false
+    /// On Quit Game's confirmation page
+    var confirmQuit: Bool { page == .quit }
+    /// The first page's row that opened a page, focused again on the way back (Back to Game when just opened)
+    private(set) var lastChosen: String?
     @Published var statsVisible: Bool
     /// Edited here; the settings that reconnect wait for Apply
     @Published var edited = StreamSettings()
@@ -198,7 +203,7 @@ final class TVStreamMenuModel: ObservableObject {
         saved = TVStreamSettingsStore.load()
         edited = saved
         path = []
-        confirmQuit = false
+        lastChosen = nil
         isOpen = true
         onOpenChanged?(true)
     }
@@ -210,9 +215,7 @@ final class TVStreamMenuModel: ObservableObject {
     }
 
     func back() {
-        if confirmQuit {
-            confirmQuit = false
-        } else if let last = path.popLast() {
+        if let last = path.popLast() {
             // Leaving Stream Settings without Apply and Reconnect drops the changes, as before
             if case .stream = last { edited = saved }
         } else {
@@ -220,7 +223,14 @@ final class TVStreamMenuModel: ObservableObject {
         }
     }
 
-    func push(_ page: Page) { path.append(page) }
+    func push(_ page: Page) {
+        if path.isEmpty, let id = Self.opener[page] { lastChosen = id }
+        path.append(page)
+    }
+
+    /// The first page's row behind each page
+    private static let opener: [Page: String] = [.stream("settings"): "settings", .stream("controls"): "controls",
+                                                 .guests: "guests", .quit: "askQuit"]
 
     /// The first page's rows: the menu's items (Stream Settings and Controls separate, as in Settings)
     var mainItems: [StreamMenuItem] { items }
@@ -240,8 +250,8 @@ final class TVStreamMenuModel: ObservableObject {
         case "guests": push(.guests)
         // Stays open: the game is suspended while the menu is up, and resumes as it closes
         case "quickSuspend": onAction?(id)
-        case "askQuit": confirmQuit = true
-        case "cancelQuit": confirmQuit = false
+        case "askQuit": push(.quit)
+        case "cancelQuit": if page == .quit { _ = path.popLast() }
         case "resume":
             close()
         default:
@@ -269,7 +279,6 @@ final class TVStreamMenuModel: ObservableObject {
         // Someone new asks to join: the menu opens on Guests so the player can answer
         if requests.arrived(list) {
             if !isOpen { open() }
-            confirmQuit = false
             if page != .guests { path = [.guests] }
         }
     }
@@ -301,6 +310,7 @@ final class TVStreamMenuModel: ObservableObject {
         case .main: return gameName
         case .stream(let page): return schema.page(page)?.title ?? "Stream Settings"
         case .guests: return "Guests"
+        case .quit: return "Quit Game"
         }
     }
 
@@ -538,6 +548,7 @@ private struct TVStreamMenuPages: View {
                     case .main: mainRows
                     case .stream(let page): streamRows(page)
                     case .guests: guestRows
+                    case .quit: mainRows
                     }
                 }
                 .listStyle(.grouped)
@@ -555,18 +566,16 @@ private struct TVStreamMenuPages: View {
         .defaultFocus($focused, firstFocus)
         .onAppear { focused = firstFocus }
         .onChange(of: model.page) { _, _ in DispatchQueue.main.async { focused = firstFocus } }
-        .onChange(of: model.confirmQuit) { _, asking in
-            // Cancel first, so a stray press doesn't quit
-            DispatchQueue.main.async { focused = asking ? "cancelQuit" : "askQuit" }
-        }
     }
 
     /// Where the focus goes on each page: Back to Game, the first setting, the chosen value
     private var firstFocus: String? {
         switch model.page {
-        case .main: return model.confirmQuit ? "cancelQuit" : "resume"
+        case .main: return model.lastChosen ?? "resume"
         case .stream(let page): return model.sections(page).first?.items.first?.rawValue
         case .guests: return nil
+        // Cancel first, so a stray press doesn't quit
+        case .quit: return "cancelQuit"
         }
     }
 
@@ -582,7 +591,7 @@ private struct TVStreamMenuPages: View {
                         Label(item.title, systemImage: item.symbol)
                             .foregroundStyle(item.destructive ? Color.red : Color.primary)
                         Spacer()
-                        if ["settings", "controls", "guests"].contains(item.id) {
+                        if ["settings", "controls", "guests"].contains(item.id) && !model.confirmQuit {
                             Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
                     }
@@ -714,8 +723,7 @@ private struct TVStreamMenuPages: View {
     }
 }
 
-/// A row's background over the game: a darker glass than the system's, so white text reads over a bright
-/// picture. Nothing while the row is focused, so only the system's own white platter shows (no edge around it)
+/// A row's background over the game: solid dark grey, so white text reads over a bright picture. Nothing while the row is focused, so only the system's own white platter shows (no edge around it)
 private struct TVMenuRowBackground: View {
     let focused: Bool
 
@@ -723,10 +731,9 @@ private struct TVMenuRowBackground: View {
         if focused {
             Color.clear
         } else {
+            // Solid, so the text reads over any picture
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.regularMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.35)))
-                .environment(\.colorScheme, .dark)
+                .fill(Color(white: 0.14))
         }
     }
 }

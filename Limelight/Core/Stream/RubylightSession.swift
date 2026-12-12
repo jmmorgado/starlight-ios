@@ -13,6 +13,9 @@
 //
 
 import UIKit
+#if os(tvOS)
+import SwiftUI
+#endif
 
 /// What the stream menu (iPhone and iPad: StarlightStreamMenu, Apple TV: StarlightTVStreamMenu) takes from Rubylight
 @objc(StarlightRubyMenu)
@@ -76,7 +79,10 @@ final class RubylightSession: NSObject {
 
     private var curtainView: UIView?
     private var curtainStatus: UILabel?
-    private var curtainButtonView: UIButton?
+    private var curtainButtonView: UIView?
+    #if os(tvOS)
+    private var curtainButtonHost: UIViewController?
+    #endif
     private var curtainTimer: Timer?
     private var curtainSeenActive = false
     private var curtainRequestInFlight = false
@@ -86,7 +92,7 @@ final class RubylightSession: NSObject {
     private var curtainAttentionSince: Date?
 
     /// Show PC Screen, while it shows (the Apple TV gives it the focus)
-    @objc var curtainButton: UIButton? {
+    @objc var curtainButton: UIView? {
         guard curtainView != nil, let button = curtainButtonView, !button.isHidden else { return nil }
         return button
     }
@@ -178,19 +184,14 @@ final class RubylightSession: NSObject {
 
         // Shows the PC's screen (lifts the curtain); offered when the PC needs you, or any time by tapping
         #if os(tvOS)
-        // The system's capsule button, as Play on the game page and the carousel (SwiftUI's bordered capsule):
-        // glass until focused, then white and lifted
-        var config = UIButton.Configuration.bordered()
-        config.cornerStyle = .capsule
-        config.title = "Show PC Screen"
-        config.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 40, bottom: 14, trailing: 40)
-        let button = UIButton(configuration: config)
-        // Capsule in every state (focused, highlighted) and at every size
-        button.configurationUpdateHandler = { button in
-            guard var updated = button.configuration else { return }
-            updated.cornerStyle = .capsule
-            button.configuration = updated
-        }
+        // The same SwiftUI button as Play on the game page and the carousel (bordered capsule): drawn by the
+        // system as a capsule from its first frame, glass until focused, then white and lifted
+        let host = UIHostingController(rootView: TVCurtainButton { [weak self] in self?.curtainShowPCTapped() })
+        host.view.backgroundColor = .clear
+        host.sizingOptions = .intrinsicContentSize
+        curtainButtonHost = host
+        let button: UIView = host.view
+        button.isHidden = true
         #else
         let button = UIButton(type: .system)
         button.setTitle("Show PC Screen", for: .normal)
@@ -199,12 +200,7 @@ final class RubylightSession: NSObject {
         button.backgroundColor = .white
         button.contentEdgeInsets = UIEdgeInsets(top: 10, left: 22, bottom: 10, right: 22)
         button.layer.cornerRadius = 20
-        #endif
         button.isHidden = true
-        #if os(tvOS)
-        // Chosen with the remote (it takes the focus when it shows)
-        button.addTarget(self, action: #selector(curtainShowPCTapped), for: .primaryActionTriggered)
-        #else
         button.addTarget(self, action: #selector(curtainShowPCTapped), for: .touchUpInside)
         #endif
         stack.addArrangedSubview(button)
@@ -351,12 +347,6 @@ final class RubylightSession: NSObject {
         let showButton = phase == "attention_needed" || ((state["dismissible"] as? NSNumber)?.boolValue ?? false)
         if let button = curtainButtonView, button.isHidden == showButton {
             button.isHidden = !showButton
-            if showButton {
-                // Laid out now, at its real size, so the capsule is round from the first frame (hidden in the
-                // stack it had no size, and its first frame came out with square corners)
-                button.superview?.layoutIfNeeded()
-                button.setNeedsUpdateConfiguration()
-            }
         }
         host?.rubyCurtainButtonChanged()
     }
@@ -715,3 +705,19 @@ final class RubylightSession: NSObject {
         }
     }
 }
+
+#if os(tvOS)
+/// Show PC Screen on Apple TV: the system's bordered capsule button, as Play on a game page
+private struct TVCurtainButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Show PC Screen", action: action)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .font(.system(size: 26, weight: .semibold))
+            // Room for the focus effect, which grows the button
+            .padding(24)
+    }
+}
+#endif
