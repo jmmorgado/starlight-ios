@@ -527,7 +527,6 @@ private struct TVStreamMenuPages: View {
                     }
                 }
                 .listStyle(.grouped)
-                .scrollContentBackground(.hidden)
                 .frame(width: 1060)
                 .id(model.page)
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
