@@ -80,9 +80,20 @@ enum TVTopShelf {
         return group
     }
 
+    /// Games whose SteamGridDB picture address is being looked up (pictures cached before addresses were kept)
+    private static var resolving = Set<String>()
+
     static func update(_ library: LibraryStore) {
         // Which games: Core (GameExports); the links: Core (DeepLink)
-        let sections = GameExports.shelf(library).map { section in
+        let shelfGames = GameExports.shelf(library)
+        for game in shelfGames.flatMap(\.games) where GameExports.wideImageURL(game) == nil && !resolving.contains(game.name) {
+            resolving.insert(game.name)
+            SteamGridDBManager.shared().resolveSourceURL(appName: game.name, kind: SteamGridDBKindHero) { [weak library] url in
+                // Found: the shelf again, now with the picture (once per game per launch)
+                if url != nil, let library { update(library) }
+            }
+        }
+        let sections = shelfGames.map { section in
             Shelf.Section(title: section.title, items: section.games.compactMap { game in
                 guard let play = DeepLink.launchURL(host: game.host, app: game.app) else { return nil }
                 return Shelf.Item(id: game.id, title: game.name, image: GameExports.wideImageURL(game), play: play,

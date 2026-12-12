@@ -53,6 +53,14 @@ extern NSString* const SteamGridDBKindIcon;   // square icon
                      completion:(nullable void (^)(NSUInteger fetched, NSUInteger notFound, NSUInteger failed))completion;
 
 // Removes all artwork and manual choices
+/// The web address the cached picture came from (the one chosen in Edit Artwork, or the one downloaded), for
+/// places that can't read the app's files, such as the Apple TV's Top Shelf. nil when unknown.
+- (nullable NSString*)sourceURLForAppName:(NSString*)name kind:(NSString*)kind NS_SWIFT_NAME(sourceURL(appName:kind:));
+
+/// For a picture cached before its address was kept: looks up SteamGridDB's first option (what the automatic
+/// download takes) and keeps it. Completion on the main queue with the address, or nil.
+- (void)resolveSourceURLForAppName:(NSString*)name kind:(NSString*)kind completion:(void (^)(NSString* _Nullable url))completion NS_SWIFT_NAME(resolveSourceURL(appName:kind:completion:));
+
 - (void)clearCache;
 // Reads the key from the Keychain again next time (it was removed or changed through iCloud)
 - (void)reloadApiKey;

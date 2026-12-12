@@ -178,6 +178,31 @@ static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices
     return [[NSFileManager defaultManager] fileExistsAtPath:path] ? path : nil;
 }
 
+- (NSString*)sourceURLForAppName:(NSString*)name kind:(NSString*)kind {
+    NSString* path = [self cachedPathForAppName:name kind:kind];
+    if (path == nil) {
+        return nil;
+    }
+    NSString* url = [NSString stringWithContentsOfFile:[path stringByAppendingString:@".url"] encoding:NSUTF8StringEncoding error:nil];
+    return url.length > 0 ? url : nil;
+}
+
+- (void)resolveSourceURLForAppName:(NSString*)name kind:(NSString*)kind completion:(void (^)(NSString*))completion {
+    NSString* known = [self sourceURLForAppName:name kind:kind];
+    NSString* path = [self cachedPathForAppName:name kind:kind];
+    if (known != nil || path == nil) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(known); });
+        return;
+    }
+    [self artworkOptionsForAppName:name kind:kind completion:^(NSArray<NSDictionary*>* options) {
+        NSString* url = [options.firstObject[@"url"] isKindOfClass:[NSString class]] ? options.firstObject[@"url"] : nil;
+        if (url != nil) {
+            [url writeToFile:[path stringByAppendingString:@".url"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        }
+        completion(url);
+    }];
+}
+
 - (void)clearCache {
     [[NSFileManager defaultManager] removeItemAtPath:[self cacheRoot] error:nil];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:kMatchOverridesKey];
@@ -291,6 +316,8 @@ static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices
         }
         NSData* image = [self syncGet:url authorized:NO statusCode:NULL];
         if (image.length > 0 && [image writeToFile:path atomically:YES]) {
+            // Where it came from, next to it (the Top Shelf shows pictures by their web address)
+            [urlString writeToFile:[path stringByAppendingString:@".url"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
             return YES;
         }
     }

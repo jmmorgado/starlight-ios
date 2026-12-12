@@ -185,6 +185,12 @@ final class RubylightSession: NSObject {
         config.title = "Show PC Screen"
         config.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 40, bottom: 14, trailing: 40)
         let button = UIButton(configuration: config)
+        // Capsule in every state (focused, highlighted) and at every size
+        button.configurationUpdateHandler = { button in
+            guard var updated = button.configuration else { return }
+            updated.cornerStyle = .capsule
+            button.configuration = updated
+        }
         #else
         let button = UIButton(type: .system)
         button.setTitle("Show PC Screen", for: .normal)
@@ -342,7 +348,16 @@ final class RubylightSession: NSObject {
             curtainAttentionSince = nil
         }
         curtainStatus?.text = text
-        curtainButtonView?.isHidden = !(phase == "attention_needed" || ((state["dismissible"] as? NSNumber)?.boolValue ?? false))
+        let showButton = phase == "attention_needed" || ((state["dismissible"] as? NSNumber)?.boolValue ?? false)
+        if let button = curtainButtonView, button.isHidden == showButton {
+            button.isHidden = !showButton
+            if showButton {
+                // Laid out now, at its real size, so the capsule is round from the first frame (hidden in the
+                // stack it had no size, and its first frame came out with square corners)
+                button.superview?.layoutIfNeeded()
+                button.setNeedsUpdateConfiguration()
+            }
+        }
         host?.rubyCurtainButtonChanged()
     }
 

@@ -582,13 +582,13 @@ private struct TVStreamMenuPages: View {
                         Label(item.title, systemImage: item.symbol)
                             .foregroundStyle(item.destructive ? Color.red : Color.primary)
                         Spacer()
-                        if item.id == "settings" || item.id == "guests" {
+                        if ["settings", "controls", "guests"].contains(item.id) {
                             Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
                     }
                 }
                 .disabled(item.disabled)
-                .focused($focused, equals: item.id)
+                .menuRow(item.id, $focused)
             }
         }
     }
@@ -601,7 +601,7 @@ private struct TVStreamMenuPages: View {
                 } label: {
                     Label("Apply and Reconnect", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .focused($focused, equals: "apply")
+                .menuRow("apply", $focused)
             }
         }
         ForEach(model.sections(page)) { section in
@@ -655,7 +655,7 @@ private struct TVStreamMenuPages: View {
             }
         }
         .disabled(key == .hdr && !model.options.hdrAvailable(codec: model.edited.codec))
-        .focused($focused, equals: key.rawValue)
+        .menuRow(key.rawValue, $focused)
         .onMoveCommand { direction in
             switch direction {
             case .left: model.step(key, by: -1)
@@ -671,12 +671,15 @@ private struct TVStreamMenuPages: View {
             Section("Asking to Join") {
                 ForEach(model.guestRequests) { guest in
                     Label(guest.name, systemImage: "person.crop.circle.badge.questionmark")
+                        .listRowBackground(TVMenuRowBackground(focused: false))
                     Button { model.guestAction("approve", guest) } label: {
                         Label("Let In", systemImage: "checkmark.circle")
                     }
+                    .menuRow("approve-\(guest.id)", $focused)
                     Button(role: .destructive) { model.guestAction("deny", guest) } label: {
                         Label("Deny", systemImage: "xmark.circle")
                     }
+                    .menuRow("deny-\(guest.id)", $focused)
                 }
             }
         }
@@ -684,25 +687,56 @@ private struct TVStreamMenuPages: View {
             if model.guests.isEmpty {
                 Text("Nobody yet. Another device can join this game with Join.")
                     .foregroundStyle(.secondary)
+                    .listRowBackground(TVMenuRowBackground(focused: false))
             }
             ForEach(model.guests) { guest in
                 Label(guest.streaming ? guest.name : "\(guest.name) (Away)",
                       systemImage: guest.streaming ? "person.fill" : "person")
+                    .listRowBackground(TVMenuRowBackground(focused: false))
                 Button { model.guestAction("permission", guest) } label: {
                     TVValueRow(title: "Can", value: TVStreamMenuModel.permissionName(guest.permission))
                 }
+                .menuRow("permission-\(guest.id)", $focused)
                 Button { model.guestAction("kick", guest) } label: {
                     Label("Kick", systemImage: "person.badge.minus")
                 }
+                .menuRow("kick-\(guest.id)", $focused)
                 Button(role: .destructive) { model.guestAction("revoke", guest) } label: {
                     Label("Block", systemImage: "hand.raised")
                 }
+                .menuRow("revoke-\(guest.id)", $focused)
             }
         } header: {
             Text("Playing with You")
         } footer: {
             Text("Guests see your screen and play with their own controller. Block keeps a device out until the game ends.")
         }
+    }
+}
+
+/// A row's background over the game: a darker glass than the system's, so white text reads over a bright
+/// picture. Nothing while the row is focused, so only the system's own white platter shows (no edge around it)
+private struct TVMenuRowBackground: View {
+    let focused: Bool
+
+    var body: some View {
+        if focused {
+            Color.clear
+        } else {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(.regularMaterial)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.35)))
+                .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+private extension View {
+    /// A focusable row of the menu: its focus id and its background, which steps aside while it's focused
+    func menuRow(_ id: String, _ focus: FocusState<String?>.Binding) -> some View {
+        self
+            .focused(focus, equals: id)
+            .listRowBackground(TVMenuRowBackground(focused: focus.wrappedValue == id))
     }
 }
 

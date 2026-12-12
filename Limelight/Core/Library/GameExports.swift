@@ -27,9 +27,12 @@ enum GameExports {
     }
 
     /// Steam's 16:9 capsule for a game, when it's on Steam
+    /// A 16:9-friendly picture by its web address: Steam's capsule for Steam games, otherwise the SteamGridDB
+    /// hero shown in the app (its address is kept next to the cached file)
     static func wideImageURL(_ game: GameItem) -> String? {
-        game.steamAppId.map {
-            "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/\($0)/capsule_616x353.jpg"
+        if let id = game.steamAppId {
+            return "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/\(id)/capsule_616x353.jpg"
         }
+        return SteamGridDBManager.shared().sourceURL(appName: game.name, kind: SteamGridDBKindHero)
     }
 }

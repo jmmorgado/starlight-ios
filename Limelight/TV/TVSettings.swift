@@ -194,6 +194,9 @@ struct TVSettingsScreen<Content: View>: View {
                 .frame(maxHeight: .infinity)
             List {
                 content()
+                    // Only the system's focus platter (white when a row is focused), without the row's grey
+                    // background showing as an edge around it
+                    .listRowBackground(Color.clear)
             }
             .listStyle(.grouped)
             // Room on each side for the focused row, which grows: the system's focus effect isn't cut
