@@ -97,6 +97,12 @@ struct TVReturn: Equatable {
     var frame: CGRect = .zero
 }
 
+/// Where the focus is on the Home: the carousel, or a row and the game selected in it
+enum TVHomeSpot: Equatable {
+    case carousel
+    case row(String, String)
+}
+
 /// The Apple TV screens' state. The data is the shared LibraryStore; this only adds navigation.
 final class TVModel: ObservableObject {
     let library: LibraryStore
@@ -131,6 +137,8 @@ final class TVModel: ObservableObject {
     }
     /// Back on the Home: the row and the game to select (the game that was in front on the cards)
     @Published var returnTo: TVReturn?
+    /// Back on the Home from the sidebar: where the focus goes (where it was), taken by the carousel or the row
+    @Published var homeFocusRequest: TVHomeSpot?
     /// The games the page moves through left and right (the row or grid it was opened from)
     var detailGames: [GameItem] = []
     @Published var pairing: TVPairing?

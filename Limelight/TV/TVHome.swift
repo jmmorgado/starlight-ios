@@ -18,6 +18,13 @@ struct TVHomeView: View {
     @State private var inRows = false
     /// The carousel's trailer full screen (up on the carousel): the rows step aside
     @State private var carouselFull = false
+    /// Where the focus is on the Home (nil: between two places, or gone from the Home)
+    @State private var focusSpot: TVHomeSpot?
+    /// Where it was last: coming back from the sidebar, the focus goes back there
+    @State private var lastSpot: TVHomeSpot?
+    /// The focus has been away from the Home (the sidebar) for a moment, not just moving between its rows
+    @State private var away = false
+    @State private var leaveToken = 0
 
     private var library: LibraryStore { model.library }
 
@@ -38,13 +45,8 @@ struct TVHomeView: View {
                                        active: model.screenActive && model.detail == nil && model.pagedDetail == nil
                                            && model.tab == .home
                                            && app.active,
-                                       // Back up on the carousel: the top
-                                       onFocus: {
-                                           guard inRows else { return }
-                                           withAnimation(TV.pageAnimation) {
-                                               inRows = false
-                                               proxy.scrollTo(Self.top, anchor: .top)
-                                           }
+                                       onFocusChange: { has in
+                                           if has { arrived(.carousel, proxy: proxy) } else { left(.carousel) }
                                        },
                                        onFullScreen: { full in
                                            withAnimation(TV.pageAnimation) { carouselFull = full }
@@ -53,15 +55,8 @@ struct TVHomeView: View {
                                 // On the carousel, the first row comes up over the bottom of the picture; on the
                                 // rows, the picture ends above them
                                 .padding(.bottom, inRows ? -24 : -330)
-                            // Into the rows: the carousel moves up so the whole first row shows below it, as on
-                            // the Apple TV app. Only a row taking the focus does it: the focus going to the
-                            // sidebar (left, or Back) leaves the Home where it is
-                            rows {
-                                guard !inRows else { return }
-                                withAnimation(TV.pageAnimation) {
-                                    inRows = true
-                                    proxy.scrollTo(Self.firstRow, anchor: UnitPoint(x: 0, y: 0.4))
-                                }
+                            rows { row, game in
+                                if let game { arrived(.row(row, game), proxy: proxy) } else { left(.row(row, "")) }
                             }
                                 .id(Self.firstRow)
                                 // Fades out and back in place (nothing moves, the video stays where it is)
@@ -78,6 +73,10 @@ struct TVHomeView: View {
         }
         // A row's game opens into the cards: the Home moves forward from the chosen card and fades, and comes
         // back the same way
+        // Back from the cards, the row selects the game that was in front: that is where the focus is now
+        .onChange(of: model.returnTo) { _, target in
+            if let target { lastSpot = .row(target.row, target.game) }
+        }
         .scaleEffect(model.homeZoomed ? model.zoomScale : 1, anchor: model.zoomAnchor)
         .opacity(model.homeFaded ? 0 : 1)
         .ignoresSafeArea()
@@ -86,7 +85,58 @@ struct TVHomeView: View {
     private static let top = "carousel"
     private static let firstRow = "rows"
 
-    @ViewBuilder private func rows(onFocus: @escaping () -> Void) -> some View {
+    /// The focus came to a place on the Home
+    private func arrived(_ spot: TVHomeSpot, proxy: ScrollViewProxy) {
+        leaveToken += 1
+        let comingBack = away
+        away = false
+        focusSpot = spot
+        // Back from the sidebar somewhere else than where it was (the nearest place to the sidebar): back where
+        // it was, without moving the Home
+        if comingBack, let last = lastSpot, last != spot {
+            model.homeFocusRequest = last
+            return
+        }
+        lastSpot = spot
+        switch spot {
+        case .carousel:
+            // Back up on the carousel: the top
+            guard inRows else { return }
+            withAnimation(TV.pageAnimation) {
+                inRows = false
+                proxy.scrollTo(Self.top, anchor: .top)
+            }
+        case .row:
+            // Into the rows: the carousel moves up so the whole first row shows below it, as on the Apple TV app.
+            // Only a row taking the focus does it: the focus going to the sidebar leaves the Home where it is
+            guard !inRows else { return }
+            withAnimation(TV.pageAnimation) {
+                inRows = true
+                proxy.scrollTo(Self.firstRow, anchor: UnitPoint(x: 0, y: 0.4))
+            }
+        }
+    }
+
+    /// The focus left a place on the Home: for another one (at once), or for the sidebar (nothing comes)
+    private func left(_ spot: TVHomeSpot) {
+        guard let current = focusSpot, Self.sameSection(current, spot) else { return }
+        focusSpot = nil
+        leaveToken += 1
+        let token = leaveToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if token == leaveToken && focusSpot == nil { away = true }
+        }
+    }
+
+    private static func sameSection(_ a: TVHomeSpot, _ b: TVHomeSpot) -> Bool {
+        switch (a, b) {
+        case (.carousel, .carousel): return true
+        case (.row(let x, _), .row(let y, _)): return x == y
+        default: return false
+        }
+    }
+
+    @ViewBuilder private func rows(onFocus: @escaping (String, String?) -> Void) -> some View {
         if !library.playingGames.isEmpty {
             TVGameRow(title: "Playing Now", games: library.playingGames, model: model, onFocus: onFocus)
         }
@@ -106,8 +156,8 @@ struct TVCarousel: View {
     let games: [GameItem]
     @ObservedObject var model: TVModel
     let active: Bool
-    /// The focus is on the carousel (the Home goes back to the top)
-    var onFocus: () -> Void = {}
+    /// The focus came to the carousel (true) or left it (false)
+    var onFocusChange: (Bool) -> Void = { _ in }
     /// Up on the carousel: its picture and trailer alone on the whole screen (true); Back: the Home again (false)
     var onFullScreen: (Bool) -> Void = { _ in }
 
@@ -232,9 +282,16 @@ struct TVCarousel: View {
                     withAnimation(TV.pageAnimation) { fullScreen = false }
                     onFullScreen(false)
                 }
+                onFocusChange(false)
                 return
             }
-            onFocus()
+            onFocusChange(true)
+        }
+        // Back from the sidebar, where the focus was on the carousel: on Play, on the same game
+        .onChange(of: model.homeFocusRequest) { _, request in
+            guard request == .carousel else { return }
+            model.homeFocusRequest = nil
+            focused = .play
         }
         // Up from the buttons: the picture and trailer on the whole screen, as on the Apple TV app
         .onMoveCommand { direction in
@@ -326,7 +383,9 @@ struct TVCarousel: View {
                 if index > 0 && !fullScreen {
                     Color.white.opacity(0.02)
                         .frame(width: 2, height: 60)
-                        .focusable()
+                        // Only from Play: coming in from the sidebar, the focus lands on Play (not here, which
+                        // would change the game)
+                        .focusable(focused == .play || focused == .previous)
                         .focusEffectDisabled()
                         .focused($focused, equals: .previous)
                         .padding(.trailing, -24)
