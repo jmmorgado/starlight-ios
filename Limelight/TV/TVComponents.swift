@@ -221,6 +221,8 @@ struct TVGameRow: View {
     let title: String
     let games: [GameItem]
     @ObservedObject var model: TVModel
+    /// A card in the row took the focus (the Home moves down to the rows)
+    var onFocus: () -> Void = {}
     @FocusState private var focused: String?
 
     var body: some View {
@@ -271,5 +273,8 @@ struct TVGameRow: View {
             }
         }
         .focusSection()
+        .onChange(of: focused) { _, id in
+            if id != nil { onFocus() }
+        }
     }
 }

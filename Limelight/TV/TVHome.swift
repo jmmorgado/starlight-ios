@@ -38,16 +38,12 @@ struct TVHomeView: View {
                                        active: model.screenActive && model.detail == nil && model.pagedDetail == nil
                                            && model.tab == .home
                                            && app.active,
-                                       onFocusInside: { inside in
+                                       // Back up on the carousel: the top
+                                       onFocus: {
+                                           guard inRows else { return }
                                            withAnimation(TV.pageAnimation) {
-                                               inRows = !inside
-                                               // Into the rows: the carousel moves up so the whole first row
-                                               // shows below it, as on the Apple TV app; back up: the top
-                                               if inside {
-                                                   proxy.scrollTo(Self.top, anchor: .top)
-                                               } else {
-                                                   proxy.scrollTo(Self.firstRow, anchor: UnitPoint(x: 0, y: 0.4))
-                                               }
+                                               inRows = false
+                                               proxy.scrollTo(Self.top, anchor: .top)
                                            }
                                        },
                                        onFullScreen: { full in
@@ -57,7 +53,16 @@ struct TVHomeView: View {
                                 // On the carousel, the first row comes up over the bottom of the picture; on the
                                 // rows, the picture ends above them
                                 .padding(.bottom, inRows ? -24 : -330)
-                            rows
+                            // Into the rows: the carousel moves up so the whole first row shows below it, as on
+                            // the Apple TV app. Only a row taking the focus does it: the focus going to the
+                            // sidebar (left, or Back) leaves the Home where it is
+                            rows {
+                                guard !inRows else { return }
+                                withAnimation(TV.pageAnimation) {
+                                    inRows = true
+                                    proxy.scrollTo(Self.firstRow, anchor: UnitPoint(x: 0, y: 0.4))
+                                }
+                            }
                                 .id(Self.firstRow)
                                 // Fades out and back in place (nothing moves, the video stays where it is)
                                 .opacity(carouselFull ? 0 : 1)
@@ -81,17 +86,17 @@ struct TVHomeView: View {
     private static let top = "carousel"
     private static let firstRow = "rows"
 
-    @ViewBuilder private var rows: some View {
+    @ViewBuilder private func rows(onFocus: @escaping () -> Void) -> some View {
         if !library.playingGames.isEmpty {
-            TVGameRow(title: "Playing Now", games: library.playingGames, model: model)
+            TVGameRow(title: "Playing Now", games: library.playingGames, model: model, onFocus: onFocus)
         }
         if !library.pinnedGames.isEmpty {
-            TVGameRow(title: "Pinned", games: library.pinnedGames, model: model)
+            TVGameRow(title: "Pinned", games: library.pinnedGames, model: model, onFocus: onFocus)
         }
         if !library.newOnPCGames.isEmpty {
-            TVGameRow(title: "New on Your PC", games: library.newOnPCGames, model: model)
+            TVGameRow(title: "New on Your PC", games: library.newOnPCGames, model: model, onFocus: onFocus)
         }
-        TVGameRow(title: "Ready to Play", games: library.libraryGames, model: model)
+        TVGameRow(title: "Ready to Play", games: library.libraryGames, model: model, onFocus: onFocus)
     }
 }
 
@@ -101,8 +106,8 @@ struct TVCarousel: View {
     let games: [GameItem]
     @ObservedObject var model: TVModel
     let active: Bool
-    /// Focus came into the carousel (true) or left it for the rows (false)
-    var onFocusInside: (Bool) -> Void = { _ in }
+    /// The focus is on the carousel (the Home goes back to the top)
+    var onFocus: () -> Void = {}
     /// Up on the carousel: its picture and trailer alone on the whole screen (true); Back: the Home again (false)
     var onFullScreen: (Bool) -> Void = { _ in }
 
@@ -118,9 +123,28 @@ struct TVCarousel: View {
     @FocusState private var focused: Field?
 
     private enum Field: Hashable { case play, menu, info, next, video, previous }
-    /// The last direction pressed on the carousel: where the focus went when it leaves (left: the sidebar,
-    /// down: the rows)
-    @State private var lastMove: MoveCommandDirection?
+    /// The arrow has been selected for a moment: only then does right (or Select) go to the next game. Right
+    /// from the button before it only selects the arrow
+    @State private var arrowReady = false
+    /// Changing games: the art slides as between the cards on the game page, one game per press
+    @State private var moving = false
+    /// The game whose art slides out to its side while the new one comes in
+    @State private var leaving: GameItem?
+    /// 1: the next game comes in from the right; -1: the previous one from the left
+    @State private var direction: CGFloat = 1
+    /// The slide has run (the new game's art in place)
+    @State private var slid = true
+    /// The text shows this game: it fades out with the old game and back in with the new one (the buttons stay,
+    /// with the focus on them)
+    @State private var textGameID: String?
+    @State private var textShown = true
+
+    /// The gap between two games' art while they slide, and how much slower the art moves than its frame: the
+    /// same as between the cards on the game page
+    private static let gap: CGFloat = 36
+    private static let parallax: CGFloat = 0.25
+    /// How long a change of game takes (TV.pageAnimation)
+    private static let slideTime: TimeInterval = 0.8
 
     /// Art, then trailer, then the next game (the same rules on every platform: Core/Steam/Trailers.swift)
     private static let clock = CarouselClock.standard
@@ -129,6 +153,7 @@ struct TVCarousel: View {
     private static let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var game: GameItem { games[min(index, games.count - 1)] }
+    private var textGame: GameItem { textGameID.flatMap { id in games.first { $0.id == id } } ?? game }
     private var size: CGSize { TV.screen }
 
     var body: some View {
@@ -191,25 +216,31 @@ struct TVCarousel: View {
                 focused = .play
                 return
             }
+            arrowReady = false
+            if field == .next {
+                // Arriving on the arrow only selects it; a moment later, right moves on
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    if focused == .next { arrowReady = true }
+                }
+            }
             if switching && field == nil { return }
-            // To the sidebar: the Home stays as it is (it only moves down when the rows take the focus)
-            if field == nil && lastMove == .left && !fullScreen {
+            if field == nil {
+                // The focus left the full-screen trailer (left, to the sidebar): the Home comes back as it was,
+                // without taking the focus back. Otherwise the Home stays as it is: it only moves down when a
+                // row takes the focus
+                if fullScreen {
+                    withAnimation(TV.pageAnimation) { fullScreen = false }
+                    onFullScreen(false)
+                }
                 return
             }
-            // The focus left the full-screen trailer (left, to the sidebar): the Home comes back as it was,
-            // without taking the focus back
-            if field == nil && fullScreen {
-                withAnimation(TV.pageAnimation) { fullScreen = false }
-                onFullScreen(false)
-            }
-            onFocusInside(field != nil)
+            onFocus()
         }
         // Up from the buttons: the picture and trailer on the whole screen, as on the Apple TV app
         .onMoveCommand { direction in
-            lastMove = direction
             switch direction {
-            // Right from the arrow (the last button): the next game
-            case .right where focused == .next && !fullScreen: advance()
+            // Right with the arrow already selected: the next game (the focus stays on the arrow)
+            case .right where focused == .next && arrowReady && !fullScreen: advance()
             // Only while a trailer plays (not on a still picture)
             case .up where !fullScreen && trailer.playing: setFullScreen(true)
             case .down where fullScreen: setFullScreen(false)
@@ -231,43 +262,64 @@ struct TVCarousel: View {
         .onDisappear { stopTrailer() }
     }
 
+    /// The art, and the old game's beside it while they change: the new one comes in from its side as the old one
+    /// goes out of the other, dimmed, with the picture moving a little slower than its frame, as between the
+    /// cards on the game page
     private var background: some View {
-        ZStack {
-            TVArtwork(path: game.artPath("hero") ?? game.artPath("grid"),
-                      remoteURL: game.isInstalled ? nil : game.steamAppId.flatMap { SteamManager.heroURL($0) })
-                .frame(width: size.width, height: size.height)
-                .clipped()
-                .id(game.id)
-                .transition(.opacity)
+        let step = size.width + Self.gap
+        let panels = (leaving.map { [$0] } ?? []) + [game]
+        return ZStack {
+            Color.black
+            ForEach(panels) { item in
+                let isLeaving = item.id != game.id
+                let offset = isLeaving ? (slid ? -direction * step : 0) : (slid ? 0 : direction * step)
+                artPanel(item, offset: offset, dimmed: isLeaving ? slid : !slid)
+            }
             TrailerPlayerLayer(player: trailer.player)
                 .frame(width: size.width, height: size.height)
-                .opacity(trailer.playing ? 1 : 0)
-                .animation(.easeInOut(duration: 0.6), value: trailer.playing)
+                .opacity(trailer.playing && leaving == nil ? 1 : 0)
+                .animation(.easeInOut(duration: leaving == nil ? 0.6 : 0.2), value: trailer.playing && leaving == nil)
         }
-        .animation(.easeInOut(duration: 0.5), value: game.id)
+    }
+
+    private func artPanel(_ item: GameItem, offset: CGFloat, dimmed: Bool) -> some View {
+        TVArtwork(path: item.artPath("hero") ?? item.artPath("grid"),
+                  remoteURL: item.isInstalled ? nil : item.steamAppId.flatMap { SteamManager.heroURL($0) })
+            .frame(width: size.width, height: size.height)
+            .offset(x: -offset * Self.parallax)
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .overlay(Color.black.opacity(dimmed ? 0.5 : 0))
+            .offset(x: offset)
     }
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if let logo = game.artPath("logo"), ArtworkCache.shared.image(logo) != nil {
-                TVArtwork(path: logo, contentMode: .fit)
-                    .frame(maxWidth: 520, maxHeight: 180, alignment: .bottomLeading)
-            } else {
-                Text(game.name)
-                    .font(TV.titleFont)
-                    .lineLimit(2)
-                    .frame(maxWidth: 900, alignment: .leading)
+            // Fades out as the game changes and back in once its art is in place (as on iPhone and iPad). The
+            // buttons stay: the focus is on them
+            VStack(alignment: .leading, spacing: 22) {
+                if let logo = textGame.artPath("logo"), ArtworkCache.shared.image(logo) != nil {
+                    TVArtwork(path: logo, contentMode: .fit)
+                        .frame(maxWidth: 520, maxHeight: 180, alignment: .bottomLeading)
+                } else {
+                    Text(textGame.name)
+                        .font(TV.titleFont)
+                        .lineLimit(2)
+                        .frame(maxWidth: 900, alignment: .leading)
+                }
+                Text(subtitle(textGame))
+                    .font(TV.metaFont)
+                    .foregroundStyle(.white.opacity(0.85))
+                if let text = blurb(textGame) {
+                    Text(text)
+                        .font(TV.bodyFont)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(2)
+                        .frame(maxWidth: 700, alignment: .leading)
+                }
             }
-            Text(subtitle)
-                .font(TV.metaFont)
-                .foregroundStyle(.white.opacity(0.85))
-            if let blurb = blurb {
-                Text(blurb)
-                    .font(TV.bodyFont)
-                    .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(2)
-                    .frame(maxWidth: 700, alignment: .leading)
-            }
+            .opacity(textShown ? 1 : 0)
+            .offset(y: textShown ? 0 : 16)
             HStack(spacing: 22) {
                 // Left of Play, from the second game on: an invisible stop that goes back one game (left from Play
                 // is the previous game; on the first game it isn't there, so left goes to the sidebar)
@@ -361,10 +413,10 @@ struct TVCarousel: View {
                                    expectsTrailer: Self.clock.expectsTrailer(game, store: store))
     }
 
-    private var subtitle: String { game.infoLine(game.steamAppId.flatMap { store.info[$0] }) }
+    private func subtitle(_ item: GameItem) -> String { item.infoLine(item.steamAppId.flatMap { store.info[$0] }) }
 
-    private var blurb: String? {
-        guard let appid = game.steamAppId, let text = store.info[appid]?.shortDescription, !text.isEmpty else { return nil }
+    private func blurb(_ item: GameItem) -> String? {
+        guard let appid = item.steamAppId, let text = store.info[appid]?.shortDescription, !text.isEmpty else { return nil }
         return text
     }
 
@@ -410,13 +462,35 @@ struct TVCarousel: View {
             elapsed = 0
             return
         }
-        index = (index + 1) % games.count
+        move(to: (index + 1) % games.count, direction: 1)
     }
 
     private func previous() {
         if fullScreen { setFullScreen(false) }
         guard games.count > 1 else { return }
-        index = (index - 1 + games.count) % games.count
+        move(to: (index - 1 + games.count) % games.count, direction: -1)
+    }
+
+    /// One game per press: presses (and a held button) during the slide are ignored
+    private func move(to newIndex: Int, direction: CGFloat) {
+        guard !moving, newIndex != index else { return }
+        moving = true
+        leaving = game
+        self.direction = direction
+        slid = false
+        textGameID = game.id
+        withAnimation(.easeOut(duration: 0.2)) { textShown = false }
+        index = newIndex
+        // The new art is laid out beside the old one first, then both slide
+        DispatchQueue.main.async {
+            withAnimation(TV.pageAnimation) { slid = true }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { textGameID = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.slideTime) {
+            leaving = nil
+            moving = false
+            withAnimation(.easeOut(duration: 0.4)) { textShown = true }
+        }
     }
 
     private func stopTrailer() {
