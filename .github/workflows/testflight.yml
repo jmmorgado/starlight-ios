@@ -44,7 +44,8 @@ jobs:
 
   page:
     name: App Store page
-    needs: testflight
+    # After both uploads: the page has an iPhone/iPad version and an Apple TV version, each with its build
+    needs: [testflight, testflight-tvos]
     if: ${{ github.ref_name == 'starlight' }}
     uses: ./.github/workflows/appstore-metadata.yml
     with:

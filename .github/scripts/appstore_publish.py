@@ -7,7 +7,8 @@ With a build number (a deploy), waits up to 30 minutes for that build to finish 
 without one, attaches the newest processed build of the version. What's New (appstore/whats-new.txt) is only
 sent once a version is live on the App Store: Apple refuses it on an app's first version.
 
-Draft (submit false): texts, categories, age rating, price, screenshots, the version number and its build.
+Draft (submit false): texts, categories, age rating, price, screenshots, the version number and its build, for
+each platform in metadata.json (iPhone and iPad, and Apple TV: one app, universal purchase).
 Submit (true): the same, then sends the version to App Review. The workflow only allows that from starlight.
 Each step says what it did; a step the API refuses is reported and the others still run, except the build
 and the submission, which stop the run. Prints no secrets.
@@ -184,59 +185,16 @@ step(f"Name, subtitle and privacy policy ({META['locale']})", info_localization)
 step("Age rating: 4+ (no objectionable content)", age_rating)
 step("Price: free", price)
 
-# The App Store version still being prepared
-versions = call("GET", f"/apps/{APP_ID}/appStoreVersions?filter[platform]=IOS&limit=50")["data"]
-open_states = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY")
-draft = [v for v in versions if (v["attributes"].get("appStoreState") or v["attributes"].get("appVersionState"))
-         in open_states + ("PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW")]
-if draft:
-    version = draft[0]
-    if version["attributes"]["versionString"] != VERSION:
-        call("PATCH", f"/appStoreVersions/{version['id']}", {"data": {"type": "appStoreVersions", "id": version["id"],
-             "attributes": {"versionString": VERSION}}})
-else:
-    version = call("POST", "/appStoreVersions", {"data": {"type": "appStoreVersions",
-                   "attributes": {"platform": "IOS", "versionString": VERSION},
-                   "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})["data"]
-VERSION_ID = version["id"]
-print(f"✓ App Store version {VERSION}")
 LIVE_STATES = ("READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE",
                "DEVELOPER_REMOVED_FROM_SALE", "PENDING_DEVELOPER_RELEASE", "PROCESSING_FOR_DISTRIBUTION")
-HAS_LIVE = any((v["attributes"].get("appStoreState") or v["attributes"].get("appVersionState")) in LIVE_STATES
-               for v in versions if v["id"] != VERSION_ID)
+OPEN_STATES = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY",
+               "READY_FOR_REVIEW")
+PLATFORM_NAMES = {"IOS": "iPhone and iPad", "TV_OS": "Apple TV"}
 
 
-def copyright_():
-    call("PATCH", f"/appStoreVersions/{VERSION_ID}", {"data": {"type": "appStoreVersions", "id": VERSION_ID,
-         "attributes": {"copyright": META["copyright"]}}})
-
-
-step("Copyright", copyright_)
-
-localizations = call("GET", f"/appStoreVersions/{VERSION_ID}/appStoreVersionLocalizations")["data"]
-mine = [l for l in localizations if l["attributes"]["locale"] == META["locale"]]
-attributes = {"description": text("description.txt"), "keywords": META["keywords"],
-              "promotionalText": text("promotional-text.txt"), "supportUrl": META["supportUrl"],
-              "marketingUrl": META["marketingUrl"]}
-if HAS_LIVE and os.path.exists(os.path.join(ROOT, "appstore", "whats-new.txt")):
-    attributes["whatsNew"] = text("whats-new.txt")
-else:
-    print("  What's New skipped: no version is live on the App Store yet")
-if mine:
-    LOCALIZATION_ID = mine[0]["id"]
-    step("Description, keywords, promotional text, URLs", lambda: call(
-        "PATCH", f"/appStoreVersionLocalizations/{LOCALIZATION_ID}",
-        {"data": {"type": "appStoreVersionLocalizations", "id": LOCALIZATION_ID, "attributes": attributes}}))
-else:
-    LOCALIZATION_ID = call("POST", "/appStoreVersionLocalizations", {"data": {
-        "type": "appStoreVersionLocalizations", "attributes": {"locale": META["locale"], **attributes},
-        "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": VERSION_ID}}}}})["data"]["id"]
-    print("✓ Description, keywords, promotional text, URLs")
-
-
-def upload_screenshots(display_type, folder):
+def upload_screenshots(localization_id, display_type, folder):
     files = sorted(f for f in os.listdir(os.path.join(ROOT, folder)) if f.lower().endswith(".png"))
-    sets = call("GET", f"/appStoreVersionLocalizations/{LOCALIZATION_ID}/appScreenshotSets?limit=50")["data"]
+    sets = call("GET", f"/appStoreVersionLocalizations/{localization_id}/appScreenshotSets?limit=50")["data"]
     target = [s for s in sets if s["attributes"]["screenshotDisplayType"] == display_type]
     if target:
         set_id = target[0]["id"]
@@ -246,7 +204,7 @@ def upload_screenshots(display_type, folder):
         set_id = call("POST", "/appScreenshotSets", {"data": {"type": "appScreenshotSets",
                       "attributes": {"screenshotDisplayType": display_type},
                       "relationships": {"appStoreVersionLocalization": {"data": {
-                          "type": "appStoreVersionLocalizations", "id": LOCALIZATION_ID}}}}})["data"]["id"]
+                          "type": "appStoreVersionLocalizations", "id": localization_id}}}}})["data"]["id"]
     ids = []
     for name in files:
         path = os.path.join(ROOT, folder, name)
@@ -268,106 +226,168 @@ def upload_screenshots(display_type, folder):
     print(f"  {display_type}: {len(ids)} screenshots")
 
 
-for display_type, folder in META["screenshots"].items():
-    step(f"Screenshots {display_type}", lambda d=display_type, f=folder: upload_screenshots(d, f))
-
-# The build: with a build number, that build (waiting for processing); otherwise the newest processed one
-def find_build():
-    # iOS only: the Apple TV build has the same version and build number
-    filters = {"filter[app]": APP_ID, "filter[preReleaseVersion.version]": VERSION,
-               "filter[preReleaseVersion.platform]": "IOS", "sort": "-uploadedDate", "limit": "1"}
-    if BUILD:
-        filters["filter[version]"] = BUILD
+def platform_page(platform, screenshots):
+    """One platform's App Store version (iPhone and iPad, or Apple TV): version, copyright, texts, screenshots
+    and build. Returns the version's id and its localization's id."""
+    print(f"\n— {PLATFORM_NAMES.get(platform, platform)} ({platform})")
+    versions = call("GET", f"/apps/{APP_ID}/appStoreVersions?filter[platform]={platform}&limit=50")["data"]
+    draft = [v for v in versions if (v["attributes"].get("appStoreState") or v["attributes"].get("appVersionState"))
+             in OPEN_STATES]
+    if draft:
+        version = draft[0]
+        if version["attributes"]["versionString"] != VERSION:
+            call("PATCH", f"/appStoreVersions/{version['id']}", {"data": {"type": "appStoreVersions",
+                 "id": version["id"], "attributes": {"versionString": VERSION}}})
     else:
-        filters["filter[processingState]"] = "VALID"
-    found = call("GET", f"/builds?{urllib.parse.urlencode(filters)}")["data"]
-    return found[0] if found else None
+        version = call("POST", "/appStoreVersions", {"data": {"type": "appStoreVersions",
+                       "attributes": {"platform": platform, "versionString": VERSION},
+                       "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})["data"]
+    version_id = version["id"]
+    print(f"✓ App Store version {VERSION}")
+    has_live = any((v["attributes"].get("appStoreState") or v["attributes"].get("appVersionState")) in LIVE_STATES
+                   for v in versions if v["id"] != version_id)
 
+    step("Copyright", lambda: call("PATCH", f"/appStoreVersions/{version_id}", {"data": {
+        "type": "appStoreVersions", "id": version_id, "attributes": {"copyright": META["copyright"]}}}))
 
-build = find_build()
-for _ in range(60 if BUILD else 0):
-    state = build["attributes"].get("processingState") if build else None
-    if state == "VALID":
-        break
-    if state in ("FAILED", "INVALID"):
-        sys.exit(f"Build {VERSION} ({BUILD}) failed processing in App Store Connect")
-    print(f"  waiting for build {VERSION} ({BUILD}) to finish processing ({state or 'not there yet'})…")
-    time.sleep(30)
+    localizations = call("GET", f"/appStoreVersions/{version_id}/appStoreVersionLocalizations")["data"]
+    mine = [l for l in localizations if l["attributes"]["locale"] == META["locale"]]
+    attributes = {"description": text("description.txt"), "keywords": META["keywords"],
+                  "promotionalText": text("promotional-text.txt"), "supportUrl": META["supportUrl"],
+                  "marketingUrl": META["marketingUrl"]}
+    if has_live and os.path.exists(os.path.join(ROOT, "appstore", "whats-new.txt")):
+        attributes["whatsNew"] = text("whats-new.txt")
+    else:
+        print("  What's New skipped: no version is live on the App Store yet")
+    if mine:
+        localization_id = mine[0]["id"]
+        step("Description, keywords, promotional text, URLs", lambda: call(
+            "PATCH", f"/appStoreVersionLocalizations/{localization_id}",
+            {"data": {"type": "appStoreVersionLocalizations", "id": localization_id, "attributes": attributes}}))
+    else:
+        localization_id = call("POST", "/appStoreVersionLocalizations", {"data": {
+            "type": "appStoreVersionLocalizations", "attributes": {"locale": META["locale"], **attributes},
+            "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": version_id}}}}})["data"]["id"]
+        print("✓ Description, keywords, promotional text, URLs")
+
+    for display_type, folder in screenshots.items():
+        step(f"Screenshots {display_type}", lambda d=display_type, f=folder: upload_screenshots(localization_id, d, f))
+
+    # The build: with a build number, that build (waiting for processing); otherwise the newest processed one.
+    # iPhone/iPad and Apple TV builds share the version and build number
+    def find_build():
+        filters = {"filter[app]": APP_ID, "filter[preReleaseVersion.version]": VERSION,
+                   "filter[preReleaseVersion.platform]": platform, "sort": "-uploadedDate", "limit": "1"}
+        if BUILD:
+            filters["filter[version]"] = BUILD
+        else:
+            filters["filter[processingState]"] = "VALID"
+        found = call("GET", f"/builds?{urllib.parse.urlencode(filters)}")["data"]
+        return found[0] if found else None
+
     build = find_build()
-if not build or build["attributes"].get("processingState") != "VALID":
-    sys.exit(f"No processed build {VERSION}{f' ({BUILD})' if BUILD else ''} in TestFlight yet: "
-             "deploy it to starlight (or wait for processing) and run again")
-call("PATCH", f"/appStoreVersions/{VERSION_ID}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
-print(f"✓ Build {VERSION} ({build['attributes']['version']})")
+    for _ in range(60 if BUILD else 0):
+        state = build["attributes"].get("processingState") if build else None
+        if state == "VALID":
+            break
+        if state in ("FAILED", "INVALID"):
+            sys.exit(f"Build {VERSION} ({BUILD}) for {platform} failed processing in App Store Connect")
+        print(f"  waiting for build {VERSION} ({BUILD}) to finish processing ({state or 'not there yet'})…")
+        time.sleep(30)
+        build = find_build()
+    if not build or build["attributes"].get("processingState") != "VALID":
+        sys.exit(f"No processed {platform} build {VERSION}{f' ({BUILD})' if BUILD else ''} in TestFlight yet: "
+                 "deploy it to starlight (or wait for processing) and run again")
+    call("PATCH", f"/appStoreVersions/{version_id}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
+    print(f"✓ Build {VERSION} ({build['attributes']['version']})")
+    return version_id, localization_id
+
+
+pages = {}
+for platform, screenshots in META["platforms"].items():
+    pages[platform] = platform_page(platform, screenshots)
 
 if problems:
     print("\nSteps to finish in App Store Connect:")
     for problem in problems:
         print(f"  - {problem}")
-
-if problems:
     if SUBMIT:
         sys.exit("Not submitted: fix the steps above first")
 
 # Screenshots must have finished processing
 for _ in range(30):
     pending = 0
-    for s_ in call("GET", f"/appStoreVersionLocalizations/{LOCALIZATION_ID}/appScreenshotSets?limit=50")["data"]:
-        for shot in call("GET", f"/appScreenshotSets/{s_['id']}/appScreenshots?limit=50")["data"]:
-            state = (shot["attributes"].get("assetDeliveryState") or {}).get("state")
-            if state != "COMPLETE":
-                pending += 1
+    for _, localization_id in pages.values():
+        for s_ in call("GET", f"/appStoreVersionLocalizations/{localization_id}/appScreenshotSets?limit=50")["data"]:
+            for shot in call("GET", f"/appScreenshotSets/{s_['id']}/appScreenshots?limit=50")["data"]:
+                state = (shot["attributes"].get("assetDeliveryState") or {}).get("state")
+                if state != "COMPLETE":
+                    pending += 1
     if not pending:
         break
     print(f"  waiting for {pending} screenshots to finish processing…")
     time.sleep(20)
 
-# An open (not yet submitted) review submission is reused. Adding the version to it is App Store Connect's own
-# check that nothing is missing; in a draft run the version is taken out again and nothing is submitted.
-query = urllib.parse.urlencode({"filter[app]": APP_ID, "filter[platform]": "IOS", "filter[state]": "READY_FOR_REVIEW"})
-open_submissions = call("GET", f"/reviewSubmissions?{query}")["data"]
-if open_submissions:
-    submission = open_submissions[0]
-    for item in call("GET", f"/reviewSubmissions/{submission['id']}/items")["data"]:
-        call("DELETE", f"/reviewSubmissionItems/{item['id']}")
-else:
-    submission = call("POST", "/reviewSubmissions", {"data": {"type": "reviewSubmissions",
-                      "attributes": {"platform": "IOS"},
-                      "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})["data"]
-try:
-    item = call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
-                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": submission["id"]}},
-                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VERSION_ID}}}}})["data"]
-except ApiError as error:
-    print(f"\n✗ Not ready for review:\n{error}")
-    # What App Store Connect says about the version, its build and the open submissions (no secrets)
+
+def review_check(platform, version_id):
+    """Adding the version to an open review submission is App Store Connect's own check that nothing is
+    missing; in a draft run it's taken out again and nothing is submitted. Returns the submission and item."""
+    query = urllib.parse.urlencode({"filter[app]": APP_ID, "filter[platform]": platform,
+                                    "filter[state]": "READY_FOR_REVIEW"})
+    open_submissions = call("GET", f"/reviewSubmissions?{query}")["data"]
+    if open_submissions:
+        submission = open_submissions[0]
+        for item in call("GET", f"/reviewSubmissions/{submission['id']}/items")["data"]:
+            call("DELETE", f"/reviewSubmissionItems/{item['id']}")
+    else:
+        submission = call("POST", "/reviewSubmissions", {"data": {"type": "reviewSubmissions",
+                          "attributes": {"platform": platform},
+                          "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})["data"]
     try:
-        v = call("GET", f"/appStoreVersions/{VERSION_ID}")["data"]["attributes"]
-        print(f"  version: appStoreState={v.get('appStoreState')} appVersionState={v.get('appVersionState')} "
-              f"platform={v.get('platform')} releaseType={v.get('releaseType')}")
-        b = call("GET", f"/appStoreVersions/{VERSION_ID}/build")["data"]
-        if b:
-            ba = b["attributes"]
-            print(f"  build: {ba.get('version')} processingState={ba.get('processingState')} "
-                  f"usesNonExemptEncryption={ba.get('usesNonExemptEncryption')} expired={ba.get('expired')} "
-                  f"minOsVersion={ba.get('minOsVersion')} buildAudienceType={ba.get('buildAudienceType')}")
-        q = urllib.parse.urlencode({"filter[app]": APP_ID, "limit": "10"})
-        for sub in call("GET", f"/reviewSubmissions?{q}")["data"]:
-            sa = sub["attributes"]
-            print(f"  submission {sub['id'][:8]}: platform={sa.get('platform')} state={sa.get('state')}")
-        for other in call("GET", f"/apps/{APP_ID}/appStoreVersions?limit=10")["data"]:
-            oa = other["attributes"]
-            print(f"  version {oa.get('versionString')} ({oa.get('platform')}): {oa.get('appStoreState')} / {oa.get('appVersionState')}")
-    except ApiError as more:
-        print(f"  (details unavailable: {more})")
+        item = call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                    "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": submission["id"]}},
+                    "appStoreVersion": {"data": {"type": "appStoreVersions", "id": version_id}}}}})["data"]
+    except ApiError as error:
+        print(f"\n✗ {PLATFORM_NAMES.get(platform, platform)} not ready for review:\n{error}")
+        try:
+            v = call("GET", f"/appStoreVersions/{version_id}")["data"]["attributes"]
+            print(f"  version: appStoreState={v.get('appStoreState')} appVersionState={v.get('appVersionState')} "
+                  f"platform={v.get('platform')} releaseType={v.get('releaseType')}")
+            b = call("GET", f"/appStoreVersions/{version_id}/build")["data"]
+            if b:
+                ba = b["attributes"]
+                print(f"  build: {ba.get('version')} processingState={ba.get('processingState')} "
+                      f"usesNonExemptEncryption={ba.get('usesNonExemptEncryption')} expired={ba.get('expired')} "
+                      f"minOsVersion={ba.get('minOsVersion')} buildAudienceType={ba.get('buildAudienceType')}")
+            q = urllib.parse.urlencode({"filter[app]": APP_ID, "limit": "10"})
+            for sub in call("GET", f"/reviewSubmissions?{q}")["data"]:
+                sa = sub["attributes"]
+                print(f"  submission {sub['id'][:8]}: platform={sa.get('platform')} state={sa.get('state')}")
+            for other in call("GET", f"/apps/{APP_ID}/appStoreVersions?limit=10")["data"]:
+                oa = other["attributes"]
+                print(f"  version {oa.get('versionString')} ({oa.get('platform')}): "
+                      f"{oa.get('appStoreState')} / {oa.get('appVersionState')}")
+        except ApiError as more:
+            print(f"  (details unavailable: {more})")
+        return None
+    print(f"✓ {PLATFORM_NAMES.get(platform, platform)} ready for review: App Store Connect accepts this version")
+    return submission, item
+
+
+checks = {platform: review_check(platform, version_id) for platform, (version_id, _) in pages.items()}
+if any(c is None for c in checks.values()):
+    for platform, c in checks.items():
+        if c is not None:
+            call("DELETE", f"/reviewSubmissionItems/{c[1]['id']}")
     sys.exit(1)
-print("✓ Ready for review: App Store Connect accepts this version")
 
 if not SUBMIT:
-    call("DELETE", f"/reviewSubmissionItems/{item['id']}")
+    for submission, item in checks.values():
+        call("DELETE", f"/reviewSubmissionItems/{item['id']}")
     print("\nDraft updated. Nothing was sent to App Review.")
     sys.exit(0)
 
-call("PATCH", f"/reviewSubmissions/{submission['id']}", {"data": {"type": "reviewSubmissions",
-     "id": submission["id"], "attributes": {"submitted": True}}})
-print(f"\n✓ {VERSION} sent to App Review")
+for platform, (submission, _) in checks.items():
+    call("PATCH", f"/reviewSubmissions/{submission['id']}", {"data": {"type": "reviewSubmissions",
+         "id": submission["id"], "attributes": {"submitted": True}}})
+    print(f"✓ {VERSION} for {PLATFORM_NAMES.get(platform, platform)} sent to App Review")

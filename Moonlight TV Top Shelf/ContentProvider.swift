@@ -31,9 +31,7 @@ final class ContentProvider: TVTopShelfContentProvider {
 
     override func loadTopShelfContent(completionHandler: @escaping (TVTopShelfContent?) -> Void) {
         let group = Self.sharedGroup()
-        // Called (1): if nothing else is reported, the extension stopped before the end
-        Self.report(group: group, status: 1, items: 0)
-        let (shelf, status) = Self.read(group: group)
+        let shelf = Self.read(group: group)
         var seen = Set<String>()
         let sections: [TVTopShelfItemCollection<TVTopShelfSectionedItem>] = (shelf?.sections ?? []).compactMap { section in
             // An identifier only once on the whole shelf
@@ -54,7 +52,6 @@ final class ContentProvider: TVTopShelfContentProvider {
             collection.title = section.title
             return collection
         }
-        Self.report(group: group, status: status, items: seen.count)
         completionHandler(sections.isEmpty ? nil : TVTopShelfSectionedContent(sections: sections))
     }
 
@@ -88,8 +85,8 @@ final class ContentProvider: TVTopShelfContentProvider {
     }
 
     /// The Keychain item the app writes, in the group the two share
-    private static func read(group: String?) -> (Shelf?, OSStatus) {
-        guard let group = group else { return (nil, errSecMissingEntitlement) }
+    private static func read(group: String?) -> Shelf? {
+        guard let group = group else { return nil }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "StarlightTopShelf",
@@ -100,26 +97,7 @@ final class ContentProvider: TVTopShelfContentProvider {
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return (nil, status) }
-        guard let shelf = try? JSONDecoder().decode(Shelf.self, from: data) else { return (nil, errSecDecode) }
-        return (shelf, status)
-    }
-
-    /// What the extension found, for Settings › About in the app (it shows whether the Top Shelf read the games)
-    private static func report(group: String?, status: OSStatus, items: Int) {
-        guard let group = group,
-              let data = try? JSONSerialization.data(withJSONObject: ["at": Date().timeIntervalSince1970,
-                                                                      "status": Int(status), "items": items]) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "StarlightTopShelf",
-            kSecAttrAccount as String: "seen",
-            kSecAttrAccessGroup as String: group
-        ]
-        let attributes: [String: Any] = [kSecValueData as String: data,
-                                         kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
-        if SecItemUpdate(query as CFDictionary, attributes as CFDictionary) == errSecItemNotFound {
-            SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
-        }
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return try? JSONDecoder().decode(Shelf.self, from: data)
     }
 }

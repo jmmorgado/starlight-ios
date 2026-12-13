@@ -1,6 +1,6 @@
 # Starlight
 
-**Starlight** is a game streaming client for iPhone and iPad, built on [Moonlight for iOS](https://github.com/moonlight-stream/moonlight-ios). It streams games from a PC running [Vibepollo](https://github.com/Nonary/Vibepollo) or [Sunshine](https://github.com/LizardByte/Sunshine), and wraps them in a console-style, native iOS 26 interface with Liquid Glass, game artwork and your Steam stats.
+**Starlight** is a game streaming client for iPhone, iPad and Apple TV, built on [Moonlight for iOS](https://github.com/moonlight-stream/moonlight-ios). It streams games from a PC running Sunshine, Apollo, Vibepollo, Vibeshine or Rubylight, and wraps them in a console-style, native iOS 26 and tvOS 26 interface with Liquid Glass, game artwork and your Steam stats.
 
 Streaming itself is Moonlight's: same video, audio, input and pairing. Starlight adds everything around it.
 
@@ -53,21 +53,31 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 - **Quick Suspend** (Rubylight): the button shows only when the game can be suspended; when it can't, a short card says why.
 - **External Display:** with the game on the TV as a second screen, the on-screen gamepad and the keyboard show on your iPhone or iPad over the game's artwork. Mirror shows everything on both screens.
 
+### Apple TV
+- **Home** with the featured game and its trailer (press up to watch it in full screen), then Continue Playing, Pinned and Ready to Play rows. **Library**, **Search** and **Settings** in the sidebar, with the profile's name at the top (runs as the current Apple TV user).
+- **Game pages** that open with a zoom from the card, the neighbouring games to the sides, and Patches, News and Achievements rows.
+- **Top Shelf:** your pinned games, then the ones on the Home carousel, with their Steam or SteamGridDB picture; Play starts the game and selecting one opens its page.
+- **Stream menu** laid out like the Apple TV's Settings: the game's name at the top, the options on the right with the game visible behind, values changed with left and right, Stream Settings and Controls on their own pages, Quit Game's confirmation as a page. Statistics show in a glass capsule at the top of the screen.
+- **Rubylight:** launch curtain (with Show PC Screen), guests and Quick Suspend, as on iPhone.
+
 ### Stream settings
 - For all PCs, or each PC with its own.
 - **Bitrate** from 5 to 300 Mbps, with the **recommended** one worked out as Moonlight does from the resolution and frame rate.
 - **Video Codec**, **120 FPS** and **HDR** show greyed out when your iPhone or iPad can't use them.
+- **Wake PC Automatically** (Settings › Connection) wakes the PC as soon as you open Starlight or a game page, and when a shortcut or link starts a game.
+- Settings are in the same order on iPhone, iPad and Apple TV: This PC, Controller (with one connected), PCs, Streaming (Stream Settings and Controls), Connection, While Streaming, Library and About.
 - **Audio:** Stereo, 5.1 Surround or 7.1 Surround (surround needs an output with that many channels, like a TV or receiver over HDMI), and Play Audio on PC.
 
 ## Requirements
 - iPhone or iPad on **iOS 17** or later; **iOS 26** for the full Liquid Glass design (iOS 17 and 18 fall back to materials).
-- A PC running **Vibepollo** (recommended) or **Sunshine**.
+- Apple TV 4K on **tvOS 17** or later (the Top Shelf needs tvOS 18).
+- A PC running **Sunshine**, **Apollo**, **Vibepollo**, **Vibeshine** or **Rubylight** (Rubylight adds the launch curtain, guests and Quick Suspend).
 - Optional: a SteamGridDB API key for artwork, and a Steam Web API key for playtime, achievements and the full library.
 
 ## Install
 
 ### TestFlight
-Starlight goes to **TestFlight**, signed by Apple: each release with the same version number, and every development build in between as the next version (Settings › About shows "Build N"). Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. Each release also fills in the App Store page, ready to send for review. The same app installs on **Apple TV** from TestFlight (one app on the App Store for iPhone, iPad and Apple TV); for now it has Moonlight's interface there, with Starlight's own Apple TV interface to come. The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
+Starlight goes to **TestFlight**, signed by Apple: each release with the same version number, and every development build in between as the next version (Settings › About shows "Build N"). Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. Each release also fills in the App Store page, ready to send for review. The same app installs on **Apple TV** from TestFlight, with Starlight's own Apple TV interface (one app on the App Store for iPhone, iPad and Apple TV). The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
 
 ### Sideloading
 Each push to the `starlight` branch also builds an unsigned `.ipa` with GitHub Actions and publishes it as a [release](https://github.com/jmmorgado/starlight-ios/releases).
@@ -113,6 +123,7 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 |---|---|
 | `Limelight/Core/` | Starlight's features without interface, shared by iPhone, iPad and Apple TV: library, game menu, Steam, artwork, stream settings, iCloud (see its [README](Limelight/Core/README.md)) |
 | `Limelight/Home/` | The iPhone and iPad interface: Home, Library, Search, game page, settings |
+| `Limelight/TV/`, `Moonlight TV Top Shelf/` | The Apple TV interface and its Top Shelf extension |
 | `Limelight/Intents/` | Start Game App Intent for Shortcuts, Siri and Spotlight |
 | `Limelight/Stream/`, `Limelight/Input/`, `Limelight/ViewControllers/` | Moonlight streaming and input, plus the Starlight stream menu and controller shortcuts |
 | `moonlight-common/` | Moonlight's streaming core (submodule) |
@@ -120,8 +131,7 @@ A step-by-step guide to pinning, Shortcuts, links and fixing artwork is in [SHOR
 | `tools/` | Maintenance scripts, such as release retagging |
 
 ## Roadmap
-- iPad-optimised layout
-- Apple TV version
+- Adapting to the iOS 27 and tvOS 27 SDK (Xcode 27)
 
 ## Credits and license
 Starlight is a fork of [Moonlight for iOS/tvOS](https://github.com/moonlight-stream/moonlight-ios) by the Moonlight team, and is distributed under the same **GNU GPL v3** license. See [LICENSE.txt](LICENSE.txt). It is not affiliated with Moonlight, NVIDIA, Valve or SteamGridDB.
