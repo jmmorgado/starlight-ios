@@ -31,7 +31,8 @@ struct TVOnboardingView: View {
     @State private var chosenHostID: String?
     @State private var streamingApp: StreamingApp = .rubylight
     @State private var steamSheet = false
-    @State private var controller = GCController.current
+    /// Game controllers connected (not the Siri Remote, which has no extended gamepad)
+    @State private var gamepads = TVOnboardingView.connectedGamepads()
     @FocusState private var focus: String?
 
     private var library: LibraryStore { model.library }
@@ -92,8 +93,8 @@ struct TVOnboardingView: View {
                 go(to: .games)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in controller = GCController.current }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in controller = GCController.current }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in gamepads = Self.connectedGamepads() }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in gamepads = Self.connectedGamepads() }
         .sheet(isPresented: $steamSheet) {
             NavigationStack { TVSteamSettings() }
         }
@@ -310,14 +311,20 @@ struct TVOnboardingView: View {
                     Button {
                         streamingApp = app
                     } label: {
+                        // All three the same size, the text on the left
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(app.name).font(.headline)
-                                Text(app.detail).font(.caption).foregroundStyle(.secondary)
+                                Text(app.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(2)
                             }
-                            Spacer()
-                            if app == streamingApp { Image(systemName: "checkmark") }
+                            Spacer(minLength: 16)
+                            Image(systemName: "checkmark").opacity(app == streamingApp ? 1 : 0)
                         }
+                        .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
                     }
                 }
             }
@@ -473,18 +480,23 @@ struct TVOnboardingView: View {
         }
     }
 
+    static func connectedGamepads() -> [GCController] {
+        GCController.controllers().filter { $0.extendedGamepad != nil }
+    }
+
+    /// The Siri Remote (always there on Apple TV) and the game controllers connected, by name
     private var controllerCard: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            if let controller {
-                Label("\(controller.vendorName ?? "Controller") connected", systemImage: "gamecontroller.fill")
-                    .font(.headline)
-                    .foregroundStyle(TV.online)
-            } else {
-                Label("No controller connected yet", systemImage: "gamecontroller")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 26) {
+            deviceRow("appletvremote.gen4", "Siri Remote", "Gets you around Starlight; Back opens the stream menu", ok: true)
+            if gamepads.isEmpty {
+                deviceRow("gamecontroller", "Game Controller", "None connected", ok: false)
                 numbered(1, "Put the controller in pairing mode (on a DualSense, hold Create and the PS button).")
                 numbered(2, "On the Apple TV, open Settings › Remotes and Devices › Bluetooth and choose it.")
+            } else {
+                ForEach(Array(gamepads.enumerated()), id: \.offset) { _, pad in
+                    deviceRow("gamecontroller.fill", pad.vendorName ?? "Game Controller",
+                              "Connected · \(pad.productCategory)", ok: true)
+                }
             }
             Text("Xbox, PlayStation, Switch Pro and MFi controllers work, several at once with Multi-Controller Mode.")
                 .font(.callout)
@@ -492,6 +504,19 @@ struct TVOnboardingView: View {
         }
         .focusable()
         .focusEffectDisabled()
+    }
+
+    private func deviceRow(_ symbol: String, _ title: String, _ detail: String, ok: Bool) -> some View {
+        HStack(spacing: 20) {
+            Image(systemName: symbol).font(.title2).frame(width: 56)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Image(systemName: ok ? "checkmark.circle.fill" : "minus.circle")
+                .foregroundStyle(ok ? TV.online : .secondary)
+        }
     }
 
     private var playingCard: some View {
@@ -511,7 +536,7 @@ struct TVOnboardingView: View {
                     ok: chosenHost?.paired == true || library.hosts.contains { $0.paired })
             doneRow("Games", hostGames.isEmpty ? "None listed yet" : "\(hostGames.count) games", ok: !hostGames.isEmpty)
             doneRow("Steam", steam.isConfigured ? "Connected" : "Skipped · add it in Settings", ok: steam.isConfigured)
-            doneRow("Controller", controller?.vendorName ?? "Not connected", ok: controller != nil)
+            doneRow("Controller", gamepads.first?.vendorName ?? "Not connected", ok: !gamepads.isEmpty)
         }
         .focusable()
         .focusEffectDisabled()
