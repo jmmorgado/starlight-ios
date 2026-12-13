@@ -117,7 +117,10 @@ struct TVCarousel: View {
     @State private var switching = false
     @FocusState private var focused: Field?
 
-    private enum Field: Hashable { case play, menu, info, next, video }
+    private enum Field: Hashable { case play, menu, info, next, video, previous }
+    /// The last direction pressed on the carousel: where the focus went when it leaves (left: the sidebar,
+    /// down: the rows)
+    @State private var lastMove: MoveCommandDirection?
 
     /// Art, then trailer, then the next game (the same rules on every platform: Core/Steam/Trailers.swift)
     private static let clock = CarouselClock.standard
@@ -182,7 +185,17 @@ struct TVCarousel: View {
         .focusSection()
         .defaultFocus($focused, .play)
         .onChange(of: focused) { _, field in
+            // Left from Play: the previous game, and the focus stays on Play
+            if field == .previous {
+                previous()
+                focused = .play
+                return
+            }
             if switching && field == nil { return }
+            // To the sidebar: the Home stays as it is (it only moves down when the rows take the focus)
+            if field == nil && lastMove == .left && !fullScreen {
+                return
+            }
             // The focus left the full-screen trailer (left, to the sidebar): the Home comes back as it was,
             // without taking the focus back
             if field == nil && fullScreen {
@@ -193,7 +206,10 @@ struct TVCarousel: View {
         }
         // Up from the buttons: the picture and trailer on the whole screen, as on the Apple TV app
         .onMoveCommand { direction in
+            lastMove = direction
             switch direction {
+            // Right from the arrow (the last button): the next game
+            case .right where focused == .next && !fullScreen: advance()
             // Only while a trailer plays (not on a still picture)
             case .up where !fullScreen && trailer.playing: setFullScreen(true)
             case .down where fullScreen: setFullScreen(false)
@@ -253,6 +269,17 @@ struct TVCarousel: View {
                     .frame(maxWidth: 700, alignment: .leading)
             }
             HStack(spacing: 22) {
+                // Left of Play, from the second game on: an invisible stop that goes back one game (left from Play
+                // is the previous game; on the first game it isn't there, so left goes to the sidebar)
+                if index > 0 && !fullScreen {
+                    Color.white.opacity(0.02)
+                        .frame(width: 2, height: 60)
+                        .focusable()
+                        .focusEffectDisabled()
+                        .focused($focused, equals: .previous)
+                        .padding(.trailing, -24)
+                        .accessibilityHidden(true)
+                }
                 Button {
                     model.play(game)
                 } label: {
@@ -386,32 +413,58 @@ struct TVCarousel: View {
         index = (index + 1) % games.count
     }
 
+    private func previous() {
+        if fullScreen { setFullScreen(false) }
+        guard games.count > 1 else { return }
+        index = (index - 1 + games.count) % games.count
+    }
+
     private func stopTrailer() {
         trailer.stop()
         trailerStarted = false
     }
 }
 
-/// No PC chosen yet
+/// No PC chosen yet: the PCs on the network (and the paired ones) to choose from, and Add PC by Address…, as in
+/// the setup guide. A focus section, so the sidebar is still reachable from here
 struct TVEmptyState: View {
     @ObservedObject var model: TVModel
 
     var body: some View {
-        VStack(spacing: 28) {
-            Image(systemName: "gamecontroller")
-                .font(.system(size: 90))
-                .foregroundStyle(TV.accent)
-            Text(model.library.pairedHosts.isEmpty ? "Pair a PC" : "Choose a PC")
-                .font(.title2.weight(.bold))
-            Text(model.library.pairedHosts.isEmpty
-                 ? "Open the sidebar and pick your PC under PCs. Starlight shows a PIN to type on the PC."
-                 : "Open the sidebar and pick a PC under PCs.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 900)
+        HStack(alignment: .top, spacing: 90) {
+            VStack(alignment: .leading, spacing: 26) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 90))
+                    .foregroundStyle(TV.accent)
+                Text(model.library.pairedHosts.isEmpty ? "Pair a PC" : "Choose a PC")
+                    .font(.system(size: 60, weight: .bold))
+                Text(model.library.pairedHosts.isEmpty
+                     ? "Choose your PC: Starlight shows a PIN to type on the PC."
+                     : "Choose the PC to play from.")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Setup Guide") { model.showOnboarding() }
+                    .tvButton()
+                    .padding(.top, 10)
+            }
+            .frame(width: 620, alignment: .leading)
+            TVPCPicker(model: model) { host in
+                if host.paired {
+                    model.library.onSelectHost?(host.id)
+                    model.tab = .home
+                } else {
+                    // Pairs: the PIN shows over the screen
+                    model.library.onSelectHost?(host.id)
+                }
+            }
+            .padding(44)
+            .frame(width: 1000, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 40, style: .continuous).fill(Color.white.opacity(0.08)))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, 140)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .focusSection()
     }
 }
 

@@ -136,6 +136,36 @@ final class TVModel: ObservableObject {
     @Published var pairing: TVPairing?
     @Published var screenActive = true
 
+    // MARK: Setup guide (first launch, and Settings › About › Setup Guide)
+
+    @Published var onboardingVisible = false
+    private var onboardingDecided = false
+    static let onboardingDoneKey = "StarlightOnboardingDone"
+
+    /// Once the PCs are known: the guide on a first launch with no paired PC (as on iPhone)
+    func decideOnboarding() {
+        guard !onboardingDecided else { return }
+        onboardingDecided = true
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: Self.onboardingDoneKey) { return }
+        if library.hosts.contains(where: \.paired) {
+            defaults.set(true, forKey: Self.onboardingDoneKey)
+            return
+        }
+        showOnboarding()
+    }
+
+    func showOnboarding() {
+        pairing = nil
+        withAnimation(.easeInOut(duration: 0.3)) { onboardingVisible = true }
+    }
+
+    func finishOnboarding() {
+        UserDefaults.standard.set(true, forKey: Self.onboardingDoneKey)
+        pairing = nil
+        withAnimation(.easeInOut(duration: 0.35)) { onboardingVisible = false }
+    }
+
     private var forward: Any?
 
     init(library: LibraryStore) {

@@ -126,6 +126,11 @@ struct TVSettingsView: View {
                     Button {} label: {
                         TVValueRow(title: "Version", symbol: "info.circle", value: version)
                     }
+                    Button {
+                        model.showOnboarding()
+                    } label: {
+                        Label("Setup Guide", systemImage: "sparkles")
+                    }
                 } header: {
                     Text("About")
                 } footer: {
@@ -369,7 +374,7 @@ struct TVStreamSettingsPage: View {
 }
 
 /// The Steam account, as on iPhone and iPad (usually already set up there and brought over by iCloud)
-private struct TVSteamSettings: View {
+struct TVSteamSettings: View {
     @ObservedObject private var steam = SteamManager.shared
     @State private var key = ""
     @State private var profile = ""

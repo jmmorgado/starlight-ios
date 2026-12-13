@@ -146,6 +146,8 @@ struct TVGameDetailView: View {
                             default: break
                             }
                         }
+                        // Select (the remote's centre, a controller's A): the full page too, as down does
+                        .onTapGesture { if overlay == nil { open(.full) } }
                         .id(item.id)
                 }
             }

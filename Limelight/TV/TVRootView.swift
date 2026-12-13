@@ -21,8 +21,8 @@ struct TVRootView: View {
     var body: some View {
         ZStack {
             tabs
-                // Out of reach while the cards are up (the focus stays on them)
-                .disabled(model.pagedDetail != nil)
+                // Out of reach while the cards are up (the focus stays on them), or the setup guide
+                .disabled(model.pagedDetail != nil || model.onboardingVisible)
             if let game = model.pagedDetail {
                 // A Home row opens into the cards: the Home zooms in until the chosen card is the game's card,
                 // then fades into the cards (and back the same way, TVModel.showDetail)
@@ -32,6 +32,18 @@ struct TVRootView: View {
                     .opacity(model.cardsShown ? 1 : 0.02)
                     .zIndex(1)
             }
+            if model.onboardingVisible {
+                // The setup guide, over everything (its PIN step shows the pairing itself, no sheet)
+                TVOnboardingView(model: model)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .zIndex(2)
+            }
+        }
+        .task {
+            // The PCs found so far (paired ones come back at once): then whether the guide is needed
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            model.decideOnboarding()
         }
     }
 
@@ -110,7 +122,8 @@ struct TVRootView: View {
     }
 
     private var pairingBinding: Binding<TVPairing?> {
-        Binding(get: { model.pairing }, set: { model.pairing = $0 })
+        // Not while the setup guide is up: it shows the PIN on its own page
+        Binding(get: { model.onboardingVisible ? nil : model.pairing }, set: { model.pairing = $0 })
     }
 }
 
