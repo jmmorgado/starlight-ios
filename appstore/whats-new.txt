@@ -5,3 +5,5 @@
 • Wake PC Automatically now also wakes the PC as soon as you open Starlight or a game page.
 • Quick Suspend: press Suspended in the stream menu to resume the game without leaving the menu.
 • Rubylight's launch curtain, guests and Quick Suspend on Apple TV.
+• Apple TV setup guide, with QR codes to download the PC software and to pair from your phone.
+• Apple TV Home: move through the carousel with left and right, and pick a PC on your network straight from the Home.

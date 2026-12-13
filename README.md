@@ -59,6 +59,8 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 - **Top Shelf:** your pinned games, then the ones on the Home carousel, with their Steam or SteamGridDB picture; Play starts the game and selecting one opens its page.
 - **Stream menu** laid out like the Apple TV's Settings: the game's name at the top, the options on the right with the game visible behind, values changed with left and right, Stream Settings and Controls on their own pages, Quit Game's confirmation as a page. Statistics show in a glass capsule at the top of the screen.
 - **Rubylight:** launch curtain (with Show PC Screen), guests and Quick Suspend, as on iPhone.
+- **Setup guide** on the first launch (and from Settings › About): the software for your PC with a QR code to its download page, finding and pairing your PC (with a QR code that opens the PC's pairing page on your phone), Steam, and your Siri Remote and game controllers.
+- **Carousel** moved with left and right, one game per press, sliding like the game page's cards. With no PC chosen, the Home lists the PCs on your network, with Add PC by Address….
 
 ### Stream settings
 - For all PCs, or each PC with its own.
