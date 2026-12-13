@@ -117,6 +117,9 @@ def categories():
 def info_localization():
     localizations = call("GET", f"/appInfos/{INFO_ID}/appInfoLocalizations")["data"]
     attributes = {"name": META["name"], "subtitle": META["subtitle"], "privacyPolicyUrl": META["privacyPolicyUrl"]}
+    # The Apple TV can't open a web page: its privacy policy is the text itself (appstore/privacy-policy.txt)
+    if "TV_OS" in META.get("platforms", {}):
+        attributes["privacyPolicyText"] = text("privacy-policy.txt")
     mine = [l for l in localizations if l["attributes"]["locale"] == META["locale"]]
     if mine:
         call("PATCH", f"/appInfoLocalizations/{mine[0]['id']}",

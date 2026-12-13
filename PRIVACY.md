@@ -1,13 +1,13 @@
 # Starlight privacy policy
 
-*Last updated: 9 December 2026*
+*Last updated: 13 December 2026*
 
 Starlight doesn't collect, store or share any personal data. There are no accounts, no analytics, no advertising and no tracking. Starlight's developer receives nothing from the app.
 
 ## What stays on your device
-Your PCs and their pairing certificates, your stream, controller and audio settings, and cached artwork stay on your iPhone or iPad.
+Your PCs and their pairing certificates, your stream, controller and audio settings, and cached artwork stay on your iPhone, iPad or Apple TV.
 
-Starlight also keeps a copy of this device's identity and paired PCs in the iOS Keychain, on this device only, so reinstalling Starlight brings it back as it was, without a new PIN.
+Starlight also keeps a copy of this device's identity and paired PCs in the Keychain, on this device only, so reinstalling Starlight brings it back as it was, without a new PIN.
 
 ## What syncs through iCloud
 If you're signed in to iCloud, Starlight keeps a few library choices in your own iCloud, so they're the same on every device with your Apple ID:
@@ -19,7 +19,7 @@ This data is stored by Apple in your iCloud account, under Apple's privacy polic
 ## Erasing your data
 - **Settings › Reset Starlight › Reset This Device** erases what Starlight keeps on this device, including the Keychain copy. What syncs through iCloud isn't touched and comes back when Starlight opens again.
 - **Settings › Reset Starlight › Reset This Device and iCloud** also erases what syncs through iCloud, including the keys in iCloud Keychain, on all your devices.
-- Deleting the app removes its data from the device, except the Keychain copy (iOS keeps Keychain items after an app is deleted) and what's in iCloud. Use Reset Starlight before deleting the app to remove the Keychain copy.
+- Deleting the app removes its data from the device, except the Keychain copy (the system keeps Keychain items after an app is deleted) and what's in iCloud. Use Reset Starlight before deleting the app to remove the Keychain copy.
 - To stop syncing, turn off iCloud for Starlight in the Settings app. The Steam and SteamGridDB keys follow iCloud Keychain.
 
 ## Who Starlight talks to
