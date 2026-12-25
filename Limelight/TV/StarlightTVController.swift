@@ -175,11 +175,15 @@ final class TVModel: ObservableObject {
     }
 
     private var forward: Any?
+    private var proChanges: Any?
 
     init(library: LibraryStore) {
         self.library = library
         // Redraw the screens when the library changes
         forward = library.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        // And when Pro is unlocked (the menus' locks)
+        proChanges = NotificationCenter.default.publisher(for: ProStore.changedNotification)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     /// The game page opens as cards that move to the games beside it (Home), or full screen on its own (Library)
@@ -220,6 +224,8 @@ final class TVModel: ObservableObject {
 
     /// Play from a card or the carousel: the streaming layer shows its start screen and the stream
     func play(_ game: GameItem) {
+        // Needs Pro: the Pro screen opens over the page you're on
+        guard library.canLaunch(game) else { return }
         detail = nil
         pagedDetail = nil
         homeZoomed = false

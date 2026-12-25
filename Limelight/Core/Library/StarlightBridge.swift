@@ -42,6 +42,7 @@ final class StarlightHomeController: NSObject {
 
     override init() {
         super.init()
+        ProStore.shared.start()
         _ = screens
     }
 

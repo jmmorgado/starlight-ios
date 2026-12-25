@@ -122,6 +122,14 @@ final class HomeModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.advertiseHandoff() }
             .store(in: &subscriptions)
+        // Handoff is part of Pro: offered as soon as it's unlocked, withdrawn when it goes away. The menus' locks too
+        NotificationCenter.default.publisher(for: ProStore.changedNotification)
+            .sink { [weak self] _ in
+                if !ProStore.isPro { StarlightHandoff.shared.stopOffering() }
+                self?.advertiseHandoff()
+                self?.objectWillChange.send()
+            }
+            .store(in: &subscriptions)
     }
 
     // MARK: Library (forwarded)
@@ -168,7 +176,7 @@ final class HomeModel: ObservableObject {
 
     /// A game menu action (GameAction): Edit Artwork opens the editor here, the rest go to the library
     func perform(_ action: GameAction, on game: GameItem) {
-        if action == .editArtwork {
+        if action == .editArtwork, ProStore.isPro {
             editingGame = game
         } else {
             library.perform(action, on: game)
@@ -381,6 +389,10 @@ final class HomeModel: ObservableObject {
         let focus = GameFocus.shared
         if editingGame != nil {
             if event == .back { editingGame = nil }
+            return
+        }
+        if ProStore.shared.offer != nil {
+            if event == .back { ProStore.shared.offer = nil }
             return
         }
         switch event {

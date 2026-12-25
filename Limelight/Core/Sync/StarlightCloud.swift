@@ -30,6 +30,8 @@ import UIKit
         case on
         case signedOut
         case unavailable
+        /// Part of Starlight Pro, which isn't unlocked: nothing is sent or received
+        case needsPro
     }
 
     @Published private(set) var status: Status = .unavailable
@@ -72,11 +74,18 @@ import UIKit
     @objc func start() {
         guard !started else { return }
         started = true
+        NotificationCenter.default.removeObserver(self)
         refreshStatus()
         NotificationCenter.default.addObserver(self, selector: #selector(identityChanged),
                                                name: .NSUbiquityIdentityDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(secretChanged(_:)),
                                                name: Self.secretChangedNotification, object: nil)
+        if status == .needsPro {
+            // Changes made meanwhile are only dated, so the newest wins once Pro is unlocked
+            for key in Self.syncedKeys { snapshot[key] = data(defaults.object(forKey: key)) }
+            NotificationCenter.default.addObserver(self, selector: #selector(localChanged),
+                                                   name: UserDefaults.didChangeNotification, object: defaults)
+        }
         guard status == .on else { return }
         NotificationCenter.default.addObserver(self, selector: #selector(cloudChanged(_:)),
                                                name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store)
@@ -87,7 +96,18 @@ import UIKit
         store.synchronize()
     }
 
+    /// Pro was unlocked (sync starts, and merges with what's in iCloud) or went away (it stops)
+    func proChanged() {
+        guard started else { return }
+        started = false
+        start()
+    }
+
     private func refreshStatus() {
+        guard ProStore.isPro else {
+            if status != .needsPro { status = .needsPro }
+            return
+        }
         // synchronize() is false when the app isn't entitled to iCloud (re-signed .ipa)
         let entitled = store.synchronize()
         #if os(tvOS)
@@ -224,7 +244,7 @@ import UIKit
     }
 
     @objc private func localChanged() {
-        guard !applying, status == .on else { return }
+        guard !applying, status == .on || status == .needsPro else { return }
         let now = Date().timeIntervalSince1970
         for key in Self.syncedKeys {
             let value = defaults.object(forKey: key)
@@ -235,8 +255,9 @@ import UIKit
                 applying = true
                 setLocalStamp(key, now)
                 applying = false
-                store.set(now, forKey: key + ".stamp")
             }
+            guard status == .on else { continue }
+            if key != Self.lastPlayedKey { store.set(now, forKey: key + ".stamp") }
             if let value = value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
         }
     }
@@ -383,7 +404,11 @@ import UIKit
             applying = true
             defaults.set(model.games.filter(\.hidden).map(\.id).sorted(), forKey: Self.hiddenKey)
             applying = false
-            if status == .on { merge(keys: [Self.hiddenKey], initial: true) }
+            if status == .on {
+                merge(keys: [Self.hiddenKey], initial: true)
+            } else {
+                snapshot[Self.hiddenKey] = data(defaults.object(forKey: Self.hiddenKey))
+            }
         }
         applyHidden(model)
     }
@@ -410,6 +435,7 @@ import UIKit
         case .on: return "On"
         case .signedOut: return "Sign in to iCloud"
         case .unavailable: return "Not available"
+        case .needsPro: return "Pro"
         }
     }
 }

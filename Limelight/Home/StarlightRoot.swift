@@ -48,6 +48,7 @@ enum StarlightTab: String, CaseIterable {
 
 struct HomeRootView: View {
     @ObservedObject var model: HomeModel
+    @ObservedObject private var pro = ProStore.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -75,6 +76,12 @@ struct HomeRootView: View {
         .preferredColorScheme(.dark)
         .sheet(item: $model.editingGame) { game in
             ArtworkEditorView(model: model, game: game)
+                .preferredColorScheme(.dark)
+        }
+        // Something that needs Pro was chosen without it (or Settings › Starlight Pro)
+        .sheet(item: $pro.offer) { offer in
+            ProView(feature: offer.feature)
+                .tint(SL.accent)
                 .preferredColorScheme(.dark)
         }
     }

@@ -3,7 +3,7 @@
 //  Starlight (Apple TV)
 //
 //  The setup guide on Apple TV, the same steps as on iPhone and iPad (StarlightOnboarding.swift): the software
-//  for the PC, finding and pairing the PC, letting Starlight list the games, Steam, a controller and how to
+//  for the PC, finding and pairing the PC, letting Starlight list the games, Starlight Pro and Steam, a controller and how to
 //  get around in a stream. What the phone would share or open is a QR code here: the host's download page,
 //  and the PC's own pairing page (to type the PIN from a phone). Shown on the first launch without a paired PC,
 //  and again from Settings › About › Setup Guide.
@@ -17,15 +17,16 @@ import GameController
 import CoreImage.CIFilterBuiltins
 
 enum TVOnboardingStep: Int, CaseIterable {
-    case welcome, pcSoftware, findPC, pair, games, steam, controller, playing, done
+    case welcome, pcSoftware, findPC, pair, games, pro, steam, controller, playing, done
 
-    /// Position in the progress dots (1...7); the welcome screen has none
-    var progress: Int { min(rawValue, 7) }
+    /// Position in the progress dots (1...8); the welcome screen has none
+    var progress: Int { min(rawValue, 8) }
 }
 
 struct TVOnboardingView: View {
     @ObservedObject var model: TVModel
     @ObservedObject private var steam = SteamManager.shared
+    @ObservedObject private var pro = ProStore.shared
     @State private var step: TVOnboardingStep = .welcome
     @State private var forward = true
     @State private var chosenHostID: String?
@@ -56,7 +57,7 @@ struct TVOnboardingView: View {
         }
         var detail: String {
             switch self {
-            case .rubylight: return "Launch curtain, guests and Quick Suspend"
+            case .rubylight: return "Launch curtain, guests and Quick Suspend (with Starlight Pro)"
             case .vibepollo: return "Virtual display and automatic resolution"
             case .sunshine: return "The original, for any PC"
             }
@@ -93,6 +94,10 @@ struct TVOnboardingView: View {
                 go(to: .games)
             }
         }
+        .onChange(of: pro.isPro) { _, isPro in
+            // Bought or restored: on to Steam, which comes with it
+            if isPro, step == .pro { go(to: .steam) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in gamepads = Self.connectedGamepads() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in gamepads = Self.connectedGamepads() }
         .sheet(isPresented: $steamSheet) {
@@ -105,8 +110,13 @@ struct TVOnboardingView: View {
     private func go(to target: TVOnboardingStep, forward isForward: Bool = true) {
         forward = isForward
         var target = target
-        // Steam already set up (it came through iCloud from another device): nothing to ask
-        if target == .steam && steam.isConfigured && steam.errorMessage == nil {
+        if target == .pro && pro.isPro {
+            target = isForward ? .steam : .games
+        }
+        // Steam comes with Pro; already set up (it came through iCloud from another device): nothing to ask
+        if target == .steam && !pro.isPro {
+            target = isForward ? .controller : .pro
+        } else if target == .steam && steam.isConfigured && steam.errorMessage == nil {
             target = isForward ? .controller : .games
         }
         DispatchQueue.main.async {
@@ -217,7 +227,7 @@ struct TVOnboardingView: View {
 
     private var progressDots: some View {
         HStack(spacing: 12) {
-            ForEach(1...7, id: \.self) { dot in
+            ForEach(1...8, id: \.self) { dot in
                 Capsule()
                     .fill(dot <= step.progress ? TV.accent : Color.white.opacity(0.25))
                     .frame(width: dot == step.progress ? 44 : 14, height: 14)
@@ -232,6 +242,7 @@ struct TVOnboardingView: View {
         case .findPC: return "Find Your PC"
         case .pair: return "Pair This Apple TV"
         case .games: return "Your Games"
+        case .pro: return "Starlight Pro"
         case .steam: return "Steam"
         case .controller: return "Controller"
         case .playing: return "While You Play"
@@ -250,6 +261,8 @@ struct TVOnboardingView: View {
             return "Starlight shows a PIN. Type it on the PC's web page, on the PC itself or from your phone with the code."
         case .games:
             return "Let this Apple TV list the games your PC shares, and do a few more things on it."
+        case .pro:
+            return "Optional: streaming is free, and Pro adds what's around your games. One purchase for Apple TV, iPhone and iPad."
         case .steam:
             return "Optional: your Steam library, playtime, achievements and trailers on every game."
         case .controller:
@@ -271,12 +284,14 @@ struct TVOnboardingView: View {
             if let host = chosenHost, host.paired {
                 Button("Continue") { go(to: .games) }.tvButton()
             } else {
-                Button("Skip") { go(to: .steam) }.tvButton()
+                Button("Skip") { go(to: .pro) }.tvButton()
             }
         case .pair:
             EmptyView()
         case .games:
-            Button("Continue") { go(to: .steam) }.tvButton()
+            Button("Continue") { go(to: .pro) }.tvButton()
+        case .pro:
+            Button("Not Now") { go(to: .controller) }.tvButton()
         case .steam:
             Button(steam.isConfigured ? "Continue" : "Skip") { go(to: .controller) }.tvButton()
         case .controller:
@@ -297,6 +312,7 @@ struct TVOnboardingView: View {
         case .findPC: TVPCPicker(model: model, chosen: chosenHostID) { choose($0) }
         case .pair: pairCard
         case .games: gamesCard
+        case .pro: proCard
         case .steam: steamCard
         case .controller: controllerCard
         case .playing: playingCard
@@ -452,6 +468,14 @@ struct TVOnboardingView: View {
         }
     }
 
+    private var proCard: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            TVProFeatureList()
+            TVProPurchaseButtons()
+        }
+        .task { await pro.loadProduct() }
+    }
+
     private var steamCard: some View {
         VStack(alignment: .leading, spacing: 24) {
             if steam.isConfigured && steam.errorMessage == nil {
@@ -535,7 +559,11 @@ struct TVOnboardingView: View {
             doneRow("PC", chosenHost.map { $0.paired ? "\($0.name) · Paired" : "\($0.name) · Not paired" } ?? "Not chosen",
                     ok: chosenHost?.paired == true || library.hosts.contains { $0.paired })
             doneRow("Games", hostGames.isEmpty ? "None listed yet" : "\(hostGames.count) games", ok: !hostGames.isEmpty)
-            doneRow("Steam", steam.isConfigured ? "Connected" : "Skipped · add it in Settings", ok: steam.isConfigured)
+            if pro.isPro {
+                doneRow("Steam", steam.isConfigured ? "Connected" : "Skipped · add it in Settings", ok: steam.isConfigured)
+            } else {
+                doneRow("Starlight Pro", "Not now · it's in Settings", ok: false)
+            }
             doneRow("Controller", gamepads.first?.vendorName ?? "Not connected", ok: !gamepads.isEmpty)
         }
         .focusable()

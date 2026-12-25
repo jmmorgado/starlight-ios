@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A7A1C0000000000E08501 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08500 /* ProStore.swift */; };
+		5A7A1C0000000000E08502 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08500 /* ProStore.swift */; };
+		5A7A1C0000000000E08601 /* StarlightPro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08600 /* StarlightPro.swift */; };
+		5A7A1C0000000000E08701 /* TVPro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08700 /* TVPro.swift */; };
 		5A7A1C0000000000E08301 /* TVOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08300 /* TVOnboarding.swift */; };
 		5A7A1C0000000000E08201 /* TVStreamHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08200 /* TVStreamHUD.swift */; };
 		5A7A1C0000000000E08102 /* ArtworkRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7A1C0000000000E08100 /* ArtworkRequests.swift */; };
@@ -268,6 +272,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5A7A1C0000000000E08500 /* ProStore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E08600 /* StarlightPro.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarlightPro.swift; sourceTree = "<group>"; };
+		5A7A1C0000000000E08700 /* TVPro.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVPro.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E08300 /* TVOnboarding.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVOnboarding.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E08200 /* TVStreamHUD.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TVStreamHUD.swift; sourceTree = "<group>"; };
 		5A7A1C0000000000E08100 /* ArtworkRequests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ArtworkRequests.swift; sourceTree = "<group>"; };
@@ -559,6 +566,7 @@
 				5A7A1C0000000000E07A00 /* TVTopShelf.swift */,
 				5A7A1C0000000000E08200 /* TVStreamHUD.swift */,
 				5A7A1C0000000000E08300 /* TVOnboarding.swift */,
+				5A7A1C0000000000E08700 /* TVPro.swift */,
 			);
 			path = TV;
 			sourceTree = "<group>";
@@ -609,6 +617,14 @@
 			path = Stream;
 			sourceTree = "<group>";
 		};
+		5A7A1C0000000000E08400 /* Pro */ = {
+			isa = PBXGroup;
+			children = (
+				5A7A1C0000000000E08500 /* ProStore.swift */,
+			);
+			path = Pro;
+			sourceTree = "<group>";
+		};
 		5A7A1C0000000000C00A0020 /* Sync */ = {
 			isa = PBXGroup;
 			children = (
@@ -626,6 +642,7 @@
 				5A7A1C0000000000C00A0016 /* Stream */,
 				5A7A1C0000000000E0040000 /* Settings */,
 				5A7A1C0000000000C00A0020 /* Sync */,
+				5A7A1C0000000000E08400 /* Pro */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -639,6 +656,7 @@
 				5A7A1C00000000000000D1A1 /* StarlightFocus.swift */,
 				5A7A1C00000000000000D2A1 /* StarlightComponents.swift */,
 				5A7A1C00000000000000DA51 /* StarlightTheme.swift */,
+				5A7A1C0000000000E08600 /* StarlightPro.swift */,
 				5A7A1C00000000000000DB03 /* StarlightDeviceBackup.m */,
 				5A7A1C00000000000000DA61 /* StarlightStreamHUD.swift */,
 				5A7A1C00000000000000D3A1 /* StarlightHomeTab.swift */,
@@ -1180,6 +1198,7 @@
 				5A7A1C0000000000E07A01 /* TVTopShelf.swift in Sources */,
 				5A7A1C0000000000E08201 /* TVStreamHUD.swift in Sources */,
 				5A7A1C0000000000E08301 /* TVOnboarding.swift in Sources */,
+				5A7A1C0000000000E08701 /* TVPro.swift in Sources */,
 				5A7A1C0000000000D00C0005 /* TVRootView.swift in Sources */,
 				5A7A1C0000000000D00C0004 /* TVGameDetail.swift in Sources */,
 				5A7A1C0000000000D00C0003 /* TVHome.swift in Sources */,
@@ -1201,6 +1220,7 @@
 				5A7A1C0000000000C00D000E /* Steam.swift in Sources */,
 				5A7A1C0000000000E00202 /* Trailers.swift in Sources */,
 				5A7A1C0000000000E07D01 /* TrailerPlayer.swift in Sources */,
+				5A7A1C0000000000E08501 /* ProStore.swift in Sources */,
 				5A7A1C0000000000C00D000A /* GameActions.swift in Sources */,
 				5A7A1C0000000000C00D0007 /* LibraryStore.swift in Sources */,
 				5A7A1C0000000000E07F02 /* GameExports.swift in Sources */,
@@ -1274,6 +1294,7 @@
 				5A7A1C0000000000C00C000D /* Steam.swift in Sources */,
 				5A7A1C0000000000E00201 /* Trailers.swift in Sources */,
 				5A7A1C0000000000E07D02 /* TrailerPlayer.swift in Sources */,
+				5A7A1C0000000000E08502 /* ProStore.swift in Sources */,
 				5A7A1C0000000000C00C0009 /* GameActions.swift in Sources */,
 				5A7A1C0000000000C00C0006 /* LibraryStore.swift in Sources */,
 				5A7A1C0000000000E07F01 /* GameExports.swift in Sources */,
@@ -1286,6 +1307,7 @@
 				5A7A1C00000000000000D1A2 /* StarlightFocus.swift in Sources */,
 				5A7A1C00000000000000D2A2 /* StarlightComponents.swift in Sources */,
 				5A7A1C00000000000000DA52 /* StarlightTheme.swift in Sources */,
+				5A7A1C0000000000E08601 /* StarlightPro.swift in Sources */,
 				5A7A1C00000000000000DB02 /* StarlightCloud.swift in Sources */,
 				5A7A1C00000000000000DB04 /* StarlightDeviceBackup.m in Sources */,
 				5A7A1C00000000000000DA62 /* StarlightStreamHUD.swift in Sources */,

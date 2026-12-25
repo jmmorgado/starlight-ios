@@ -38,8 +38,9 @@ enum TrailerAutoplay: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Whether a trailer may start by itself now
+    /// Whether a trailer may start by itself now (trailers are a Pro feature)
     static var allowed: Bool {
+        guard ProStore.isPro else { return false }
         switch current {
         case .always: return true
         case .off: return false

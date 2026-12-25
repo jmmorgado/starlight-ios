@@ -105,6 +105,7 @@ struct GameDetailView: View {
     @ObservedObject private var focus = GameFocus.shared
     @ObservedObject private var steamArt = SteamOnlyArtwork.shared
     @ObservedObject private var store = SteamStore.shared
+    @ObservedObject private var pro = ProStore.shared
     @ObservedObject private var sidebar = SidebarInset.shared
     /// Connect Early is asked once per page, not again if the page comes back (a pull-to-close let go)
     @State private var connectedEarly = false
@@ -191,7 +192,11 @@ struct GameDetailView: View {
                         // iPhone: centred under the art, like the Home carousel
                         .frame(maxWidth: .infinity, alignment: isPhone ? .center : .leading)
 
-                        if let appid = game.steamAppId {
+                        if game.steamAppId != nil, !pro.isPro {
+                            ProGameCard()
+                                .padding(.top, 10)
+                                .frame(maxWidth: .infinity, alignment: isPhone ? .center : .leading)
+                        } else if let appid = game.steamAppId {
                             SteamPlaytimeRow(appid: appid)
                                 .padding(.top, 4)
                                 .frame(maxWidth: .infinity, alignment: isPhone ? .center : .leading)

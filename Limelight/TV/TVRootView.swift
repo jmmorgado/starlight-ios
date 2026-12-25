@@ -104,11 +104,14 @@ struct TVRootView: View {
         .fullScreenCover(item: $model.detail) { game in
             TVGameDetailView(game: game, model: model)
                 .presentationBackground(.clear)
+                .modifier(TVProOffer(active: true))
         }
         .modifier(TVHostOptions(host: $hostMenu, model: model))
         .sheet(item: pairingBinding) { pairing in
             TVPairingSheet(pairing: pairing, model: model)
         }
+        // The full-screen game page shows it itself
+        .modifier(TVProOffer(active: model.detail == nil))
     }
 
     /// The profile: the Steam account of the current Apple TV user, from their iCloud

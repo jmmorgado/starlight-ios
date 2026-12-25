@@ -17,6 +17,12 @@ struct ServerFeature: Identifiable {
     /// The PC has it on for this device (otherwise shown greyed, with where to turn it on)
     let enabled: Bool
 
+    /// Beside the title when this device doesn't have it: where it's off
+    var note: String? {
+        if !ProStore.isPro { return "Pro" }
+        return enabled ? nil : "Off on the PC"
+    }
+
     /// Rubylight's extras that Starlight uses, on or off on this PC
     static func offered(by host: HostItem) -> [ServerFeature] {
         let has = { (feature: String) in host.features.contains(feature) }
