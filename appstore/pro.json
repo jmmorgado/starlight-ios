@@ -1,0 +1,14 @@
+{
+  "productId": "com.jmmorgado.starlight.pro",
+  "referenceName": "Starlight Pro",
+  "familySharable": true,
+  "price": "4.99",
+  "baseTerritory": "PRT",
+  "localizations": {
+    "en-US": {
+      "name": "Starlight Pro",
+      "description": "Unlock every Pro feature on all your devices"
+    }
+  },
+  "reviewNote": "One-time purchase (non-consumable), the same on iPhone, iPad and Apple TV. Settings > Unlock Starlight Pro opens the purchase screen, with Restore Purchases below the button; no PC is needed to see it. Streaming is free. Pro adds the Steam library data, game artwork, trailers, extra features of the Rubylight host, iCloud Sync and Handoff."
+}
