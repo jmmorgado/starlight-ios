@@ -204,6 +204,9 @@ final class ProStore: NSObject, ObservableObject {
         offer = ProOffer(feature: feature)
     }
 
+    /// The same from Moonlight's side: a link, Shortcut or pinned game that needs Continue Here or Join
+    @objc static func askForRubylight() { shared.ask(.rubylight) }
+
     // MARK: Free or Pro (the version in About)
 
     /// Six taps on the version, by someone who bought Pro, offer the free version to try. Free users see nothing
