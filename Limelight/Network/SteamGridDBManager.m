@@ -5,7 +5,6 @@
 
 #import "SteamGridDBManager.h"
 #import <Security/Security.h>
-#import "Moonlight-Swift.h"
 
 NSString* const SteamGridDBArtworkUpdatedNotification = @"StarlightArtworkUpdated";
 NSString* const SteamGridDBKindGrid = @"grid";
@@ -28,7 +27,6 @@ static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices
     NSURLSession* _session;
     NSString* _cachedKey;   // "" once read and empty
     NSMutableDictionary<NSString*, NSNumber*>* _knownSteamAppIds;   // name key -> Steam appid
-    NSMutableOrderedSet<NSString*>* _waitingNames;   // asked for without Pro
 }
 
 + (instancetype)sharedManager {
@@ -137,7 +135,7 @@ static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices
 }
 
 - (BOOL)isConfigured {
-    return StarlightPro.isPro && self.apiKey.length > 0;
+    return self.apiKey.length > 0;
 }
 
 #pragma mark - Cache
@@ -173,7 +171,7 @@ static NSString* const kAppliedChoicesKey = @"StarlightSteamGridDBAppliedChoices
 }
 
 - (NSString*)cachedPathForAppName:(NSString*)name kind:(NSString*)kind {
-    if (name.length == 0 || !StarlightPro.isPro) {
+    if (name.length == 0) {
         return nil;
     }
     NSString* path = [[self directoryForName:name] stringByAppendingPathComponent:kind];
@@ -641,20 +639,6 @@ typedef NS_ENUM(NSInteger, ArtworkFetchResult) {
     }
 }
 
-- (void)proChanged {
-    // No name: every screen looks its artwork up again
-    [[NSNotificationCenter defaultCenter] postNotificationName:SteamGridDBArtworkUpdatedNotification object:nil];
-    if (!StarlightPro.isPro) {
-        return;
-    }
-    NSArray<NSString*>* names;
-    @synchronized (self) {
-        names = _waitingNames.array ?: @[];
-        _waitingNames = nil;
-    }
-    [self fetchArtworkForAppNames:names force:NO completion:nil];
-}
-
 - (void)ensureArtworkForAppName:(NSString*)name steamAppId:(unsigned long long)steamAppId {
     if (name.length == 0) {
         return;
@@ -690,19 +674,6 @@ typedef NS_ENUM(NSInteger, ArtworkFetchResult) {
         }
     }
     if (names.count == 0) {
-        if (completion != nil) {
-            dispatch_async(dispatch_get_main_queue(), ^{ completion(0, 0, 0); });
-        }
-        return;
-    }
-
-    if (!StarlightPro.isPro) {
-        @synchronized (self) {
-            if (_waitingNames == nil) {
-                _waitingNames = [NSMutableOrderedSet orderedSet];
-            }
-            [_waitingNames addObjectsFromArray:names];
-        }
         if (completion != nil) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(0, 0, 0); });
         }

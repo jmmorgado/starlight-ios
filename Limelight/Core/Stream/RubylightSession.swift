@@ -67,12 +67,10 @@ final class RubylightSession: NSObject {
     @objc init(host: RubylightHost, appName: String?, curtain: Bool, guests: Bool, launcher: Bool, quickSuspend: Bool) {
         self.host = host
         self.appName = appName
-        // Rubylight's features are part of Starlight Pro
-        let isPro = ProStore.isPro
-        curtainOn = curtain && isPro
-        guestsOn = guests && isPro
-        launcherOn = launcher && isPro
-        quickSuspendOn = quickSuspend && isPro
+        curtainOn = curtain
+        guestsOn = guests
+        launcherOn = launcher
+        quickSuspendOn = quickSuspend
     }
 
     private func log(_ text: String, warning: Bool = false) { host?.rubyLog(text, warning: warning) }

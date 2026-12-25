@@ -6,27 +6,24 @@
 import SwiftUI
 import UIKit
 import GameController
-import StoreKit
 
 // MARK: - Setup guide (first launch)
 
 /// Guided first-launch setup: PC software, finding and pairing the PC, letting Starlight list
-/// the games, Starlight Pro and Steam (optional), getting around with a controller and the shortcuts in a stream. Works on iPhone and iPad, in portrait
+/// the games, Steam (optional), getting around with a controller and the shortcuts in a stream. Works on iPhone and iPad, in portrait
 /// (stacked, actions pinned at the bottom) and landscape (copy on the left, card on the right).
 /// Settings › About › Setup Guide opens it again.
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, pcSoftware, findPC, pair, games, pro, steam, controller, playing, done
+    case welcome, pcSoftware, findPC, pair, games, steam, controller, playing, done
 
-    /// Position in the progress dots (1...8); the welcome screen has none
+    /// Position in the progress dots (1...7); the welcome screen has none
     var progress: Int { min(rawValue, OnboardingStep.dotCount) }
-    static let dotCount = 8
+    static let dotCount = 7
 }
 
 struct OnboardingView: View {
     @ObservedObject var model: HomeModel
     @ObservedObject private var steam = SteamManager.shared
-    @ObservedObject private var pro = ProStore.shared
-    @Environment(\.purchase) private var purchase
     @ObservedObject private var device = DeviceStatus.shared
     @AppStorage("StarlightAutoWake") private var autoWake = true
     @AppStorage("StarlightExternalDisplayMode") private var externalMode = 0
@@ -87,10 +84,6 @@ struct OnboardingView: View {
                 go(to: .games, forward: true)
             }
         }
-        .onChange(of: pro.isPro) { _, isPro in
-            // Bought or restored: on to Steam, which comes with it
-            if isPro, step == .pro { go(to: .steam, forward: true) }
-        }
     }
 
     // MARK: Navigation
@@ -106,14 +99,8 @@ struct OnboardingView: View {
     private func go(to newStep: OnboardingStep, forward isForward: Bool) {
         forward = isForward
         var target = newStep
-        if target == .pro && pro.isPro {
-            target = isForward ? .steam : .games
-        }
-        // Steam comes with Pro. The account (and keys) may have come from iCloud, set up on another device: no need
-        // to ask again
-        if target == .steam && !pro.isPro {
-            target = isForward ? .controller : .pro
-        } else if target == .steam && steam.isConfigured && steam.errorMessage == nil {
+        // The Steam account (and keys) came from iCloud, set up on another device: no need to ask again
+        if target == .steam && steam.isConfigured && steam.errorMessage == nil {
             target = isForward ? .controller : .games
         }
         DispatchQueue.main.async {
@@ -309,9 +296,6 @@ struct OnboardingView: View {
         case .games:
             return ("Your games", "Let Starlight see your games",
                     "On your PC, Vibepollo (or Rubylight) decides what each device may do. Starlight needs to list your games and launch them.")
-        case .pro:
-            return ("Optional", "Starlight Pro",
-                    "Streaming your games is free. Pro adds what's around them, with one purchase for iPhone, iPad and Apple TV. No subscription.")
         case .steam:
             return ("Optional", "Connect Steam",
                     "See playtime, achievements and recently played games, and your whole Steam collection in the Library.")
@@ -323,8 +307,7 @@ struct OnboardingView: View {
                     "In a stream the controller belongs to the game. These shortcuts open Starlight's menu and the PC's Guide.")
         case .done:
             return ("Done", "You're all set",
-                    pro.isPro ? "Your games are ready. Add a SteamGridDB key in Settings any time for artwork on games that aren't on Steam."
-                              : "Your games are ready. Starlight Pro is in Settings whenever you want it.")
+                    "Your games are ready. Add a SteamGridDB key in Settings any time for artwork on games that aren't on Steam.")
         }
     }
 
@@ -338,7 +321,6 @@ struct OnboardingView: View {
             case .findPC: findPCCard
             case .pair: pairCard
             case .games: gamesCard
-            case .pro: proCard
             case .steam: steamCard
             case .controller: navigationCard
             case .playing: playingCard
@@ -381,12 +363,6 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 6)
             .transition(.opacity.combined(with: .move(edge: .top)))
-            if app == .rubylight, !pro.isPro {
-                Text("Continue Here, Join, Guests, Launch Curtain and Quick Suspend come with Starlight Pro.")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.62))
-                    .padding(.horizontal, 6)
-            }
         }
     }
 
@@ -649,24 +625,6 @@ struct OnboardingView: View {
         .buttonStyle(OnboardingSecondaryButtonStyle())
     }
 
-    private var proCard: some View {
-        Group {
-            ForEach(ProFeature.allCases) { ProFeatureRow(feature: $0) }
-            if let message = pro.message {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(SL.accent)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button("Restore Purchases") { Task { await pro.restore() } }
-                .slFont(14, weight: .semibold)
-                .foregroundStyle(.white.opacity(0.7))
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .disabled(pro.busy)
-        }
-        .task { await pro.loadProduct() }
-    }
-
     private var steamCard: some View {
         Group {
             if steam.isConfigured && steam.errorMessage == nil && !steam.busy {
@@ -812,13 +770,9 @@ struct OnboardingView: View {
             doneRow("PC paired", status: paired?.name ?? "Not yet · Settings › PCs", ok: paired != nil)
             doneRow("Games", status: model.games.contains(where: \.isInstalled) ? "Ready to play" : "Check Settings › PCs",
                     ok: model.games.contains(where: \.isInstalled))
-            if pro.isPro {
-                doneRow("Steam", status: steam.isConfigured ? "Connected" : "Skipped · add it in Settings", ok: steam.isConfigured)
-                doneRow("Artwork", status: model.artworkConfigured ? "Steam + SteamGridDB"
-                                                                  : "Steam · SteamGridDB in Settings", ok: true)
-            } else {
-                doneRow("Starlight Pro", status: "Not now · it's in Settings", ok: false)
-            }
+            doneRow("Steam", status: steam.isConfigured ? "Connected" : "Skipped · add it in Settings", ok: steam.isConfigured)
+            doneRow("Artwork", status: model.artworkConfigured ? "Steam + SteamGridDB"
+                                                              : "Steam · SteamGridDB in Settings", ok: true)
             infoRow("play.rectangle", "Stream", status: streamSummary)
             infoRow("tv", "TV", status: tvSummary)
             infoRow("power", "Wake PC", status: autoWake ? "Automatically, when you start a game" : "Off")
@@ -856,13 +810,7 @@ struct OnboardingView: View {
             case .pair:
                 secondaryButton("Cancel") { cancelPairing() }
             case .games:
-                primaryButton("Continue") { go(to: .pro, forward: true) }
-            case .pro:
-                primaryButton(pro.busy ? "Please Wait…" : pro.price.map { "Unlock for \($0)" } ?? "Unlock Pro") {
-                    Task { await pro.buy { try await purchase($0) } }
-                }
-                .disabled(pro.busy)
-                secondaryButton("Not Now") { go(to: .controller, forward: true) }
+                primaryButton("Continue") { go(to: .steam, forward: true) }
             case .steam:
                 if steam.isConfigured && steam.errorMessage == nil && !steam.busy {
                     primaryButton("Continue") { go(to: .controller, forward: true) }

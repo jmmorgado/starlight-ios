@@ -30,8 +30,6 @@ enum GameExports {
     /// A 16:9-friendly picture by its web address: Steam's capsule for Steam games, otherwise the SteamGridDB
     /// hero shown in the app (its address is kept next to the cached file)
     static func wideImageURL(_ game: GameItem) -> String? {
-        // Steam's and SteamGridDB's artwork come with Pro
-        guard ProStore.isPro else { return nil }
         if let id = game.steamAppId {
             return "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/\(id)/capsule_616x353.jpg"
         }

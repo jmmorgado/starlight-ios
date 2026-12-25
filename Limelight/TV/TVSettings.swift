@@ -16,7 +16,6 @@ struct TVSettingsView: View {
     @ObservedObject var model: TVModel
     @ObservedObject private var steam = SteamManager.shared
     @ObservedObject private var cloud = StarlightCloud.shared
-    @ObservedObject private var pro = ProStore.shared
     @AppStorage(TrailerAutoplay.key) private var trailerAutoplay = TrailerAutoplay.platformDefault.rawValue
     @AppStorage("StarlightAutoWake") private var autoWake = true
     @AppStorage("StarlightQuickSuspendAuto") private var quickSuspendAuto = false
@@ -37,8 +36,6 @@ struct TVSettingsView: View {
     var body: some View {
         NavigationStack {
             TVSettingsScreen(symbol: "gearshape") {
-                TVProSettingsSection()
-
                 TVPCAndControllerSections(library: library, featureInfo: $featureInfo,
                                           controllerFeatureInfo: $controllerFeatureInfo, controller: controller)
 
@@ -84,12 +81,8 @@ struct TVSettingsView: View {
                 // Rubylight with Quick Suspend on, as on iPhone
                 if library.hosts.contains(where: { $0.paired && $0.features.contains("session.quick_suspend") }) {
                     Section {
-                        if pro.isPro {
-                            Toggle(isOn: $quickSuspendAuto) {
-                                Label("Quick Suspend", systemImage: "pause.circle")
-                            }
-                        } else {
-                            TVProLockedRow(title: "Quick Suspend", symbol: "pause.circle", feature: .rubylight)
+                        Toggle(isOn: $quickSuspendAuto) {
+                            Label("Quick Suspend", systemImage: "pause.circle")
                         }
                     } header: {
                         Text("While Streaming")
@@ -99,53 +92,40 @@ struct TVSettingsView: View {
                 }
 
                 Section {
-                    if pro.isPro {
-                        NavigationLink {
-                            TVSteamSettings()
-                        } label: {
-                            TVValueRow(title: "Steam", symbol: "person.crop.circle",
-                                       value: steam.isConfigured ? (steam.cache?.personaName ?? "Connected") : "Not set up")
-                        }
-                        NavigationLink {
-                            TVArtworkSettings(model: model)
-                        } label: {
-                            TVValueRow(title: "Game Artwork", symbol: "photo.on.rectangle.angled",
-                                       value: library.artworkConfigured ? "SteamGridDB" : "Not set up")
-                        }
-                        TVChoiceRow(title: "Autoplay Trailers", symbol: "play.rectangle",
-                                    choices: [TVChoice(TrailerAutoplay.always.rawValue, "On"),
-                                              TVChoice(TrailerAutoplay.off.rawValue, "Off")],
-                                    selection: $trailerAutoplay)
-                    } else {
-                        TVProLockedRow(title: "Steam", symbol: "person.crop.circle", feature: .steam)
-                        TVProLockedRow(title: "Game Artwork", symbol: "photo.on.rectangle.angled", feature: .artwork)
-                        TVProLockedRow(title: "Autoplay Trailers", symbol: "play.rectangle", feature: .trailers)
+                    NavigationLink {
+                        TVSteamSettings()
+                    } label: {
+                        TVValueRow(title: "Steam", symbol: "person.crop.circle",
+                                   value: steam.isConfigured ? (steam.cache?.personaName ?? "Connected") : "Not set up")
                     }
+                    NavigationLink {
+                        TVArtworkSettings(model: model)
+                    } label: {
+                        TVValueRow(title: "Game Artwork", symbol: "photo.on.rectangle.angled",
+                                   value: library.artworkConfigured ? "SteamGridDB" : "Not set up")
+                    }
+                    TVChoiceRow(title: "Autoplay Trailers", symbol: "play.rectangle",
+                                choices: [TVChoice(TrailerAutoplay.always.rawValue, "On"),
+                                          TVChoice(TrailerAutoplay.off.rawValue, "Off")],
+                                selection: $trailerAutoplay)
                     NavigationLink {
                         TVHiddenGames(model: model)
                     } label: {
                         TVValueRow(title: "Hidden Games", symbol: "eye.slash", value: "\(library.hiddenGames.count)")
                     }
-                    if pro.isPro {
-                        Button {} label: {
-                            TVValueRow(title: "iCloud Sync", symbol: "icloud", value: cloud.statusText)
-                        }
-                    } else {
-                        TVProLockedRow(title: "iCloud Sync", symbol: "icloud", feature: .iCloud)
+                    Button {} label: {
+                        TVValueRow(title: "iCloud Sync", symbol: "icloud", value: cloud.statusText)
                     }
                 } header: {
                     Text("Library")
                 } footer: {
-                    if pro.isPro { Text("Trailers play with sound on Home and on game pages.") }
+                    Text("Trailers play with sound on Home and on game pages.")
                 }
 
                 Section {
-                    if pro.isPro {
-                        Button { pro.ask(nil) } label: {
-                            TVValueRow(title: "Starlight Pro", symbol: "star.fill", value: "Unlocked")
-                        }
+                    Button {} label: {
+                        TVValueRow(title: "Version", symbol: "info.circle", value: version)
                     }
-                    TVProVersionRow(version: version)
                     Button {
                         model.showOnboarding()
                     } label: {
@@ -590,7 +570,6 @@ struct TVPCAndControllerSections: View {
     @Binding var featureInfo: ServerFeature?
     @Binding var controllerFeatureInfo: ConnectedController.Feature?
     let controller: ConnectedController?
-    @ObservedObject private var pro = ProStore.shared
 
     private var host: HostItem? {
         guard let host = library.currentHost, host.paired else { return nil }
@@ -608,10 +587,10 @@ struct TVPCAndControllerSections: View {
                     Button { featureInfo = feature } label: {
                         HStack {
                             Label(feature.title, systemImage: feature.symbol)
-                                .opacity(feature.note == nil ? 1 : 0.45)
+                                .opacity(feature.enabled ? 1 : 0.45)
                             Spacer()
-                            if let note = feature.note {
-                                Text(note).foregroundStyle(.secondary)
+                            if !feature.enabled {
+                                Text("Off on the PC").foregroundStyle(.secondary)
                             }
                             Image(systemName: "info.circle")
                         }

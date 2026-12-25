@@ -69,50 +69,40 @@ struct SteamCache: Codable {
 final class SteamManager: ObservableObject {
     static let shared = SteamManager()
 
-    /// The account's games as downloaded. The app reads `cache`, which is empty without Pro
-    @Published private var stored: SteamCache? {
+    @Published private(set) var cache: SteamCache? {
         didSet { rebuildIndex() }
     }
-    var cache: SteamCache? { ProStore.isPro ? stored : nil }
     /// appid -> game, rebuilt when the cache changes (Home and Library look games up on every render)
     private var ownedIndex: [Int: SteamOwnedGame] = [:]
     private var recentIndex: [Int: SteamRecentGame] = [:]
     @Published private(set) var busy = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasKey = SteamKeychain.load() != nil
-    @Published private var storedAchievements: [Int: SteamAppStats] = [:]
-    var achievements: [Int: SteamAppStats] { ProStore.isPro ? storedAchievements : [:] }
+    @Published private(set) var achievements: [Int: SteamAppStats] = [:]
     private var loadingAchievements: Set<Int> = []
 
     private static let steamIDKey = "StarlightSteamID"
     private static let staleAfter: TimeInterval = 3 * 60 * 60
 
     var steamID: String? { UserDefaults.standard.string(forKey: Self.steamIDKey) }
-    /// Steam is a Pro feature: without Pro the account is kept, but not used
-    var isConfigured: Bool { ProStore.isPro && hasKey && steamID != nil }
+    var isConfigured: Bool { hasKey && steamID != nil }
     var keySuffix: String {
         guard let key = SteamKeychain.load(), key.count >= 4 else { return "" }
         return String(key.suffix(4))
     }
 
     /// Owned games by appid
-    func owned(_ appid: Int) -> SteamOwnedGame? { ProStore.isPro ? ownedIndex[appid] : nil }
-    func recent(_ appid: Int) -> SteamRecentGame? { ProStore.isPro ? recentIndex[appid] : nil }
+    func owned(_ appid: Int) -> SteamOwnedGame? { ownedIndex[appid] }
+    func recent(_ appid: Int) -> SteamRecentGame? { recentIndex[appid] }
 
     private func rebuildIndex() {
-        ownedIndex = Dictionary((stored?.owned ?? []).map { ($0.appid, $0) }, uniquingKeysWith: { first, _ in first })
-        recentIndex = Dictionary((stored?.recent ?? []).map { ($0.appid, $0) }, uniquingKeysWith: { first, _ in first })
+        ownedIndex = Dictionary((cache?.owned ?? []).map { ($0.appid, $0) }, uniquingKeysWith: { first, _ in first })
+        recentIndex = Dictionary((cache?.recent ?? []).map { ($0.appid, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private init() {
-        stored = Self.loadCache()
+        cache = Self.loadCache()
         rebuildIndex()   // didSet doesn't run during init
-    }
-
-    /// Pro was unlocked (the account set up before comes back) or went away
-    func proChanged() {
-        objectWillChange.send()
-        Task { @MainActor in refreshIfStale() }
     }
 
     // MARK: Setup
@@ -166,7 +156,7 @@ final class SteamManager: ObservableObject {
 
     @MainActor
     func refreshNow() async {
-        guard ProStore.isPro, let key = SteamKeychain.load(), let id = steamID, !busy else { return }
+        guard let key = SteamKeychain.load(), let id = steamID, !busy else { return }
         busy = true
         errorMessage = nil
         defer { busy = false }
@@ -179,11 +169,11 @@ final class SteamManager: ObservableObject {
 
     @MainActor
     func remove() {
-        storedAchievements = [:]
+        achievements = [:]
         SteamKeychain.delete()
         UserDefaults.standard.removeObject(forKey: Self.steamIDKey)
         hasKey = false
-        stored = nil
+        cache = nil
         errorMessage = nil
         try? FileManager.default.removeItem(at: Self.cacheURL.deletingLastPathComponent())
     }
@@ -264,7 +254,7 @@ final class SteamManager: ObservableObject {
 
         let newCache = SteamCache(steamID: steamID, personaName: personaName, profilePublic: profilePublic,
                                   owned: owned, recent: recent, updated: Date())
-        stored = newCache
+        cache = newCache
         Self.saveCache(newCache)
         if !profilePublic {
             errorMessage = "Connected, but your Steam “Game details” are private, so playtime and achievements are empty. Set them to Public in Steam › Profile › Privacy Settings."
@@ -276,10 +266,9 @@ final class SteamManager: ObservableObject {
     /// Player progress + names/icons + global rarity for one game, cached for a few hours
     @MainActor
     func loadAchievements(_ appid: Int) async {
-        guard ProStore.isPro else { return }
         if let cached = achievements[appid], Date().timeIntervalSince(cached.updated) < Self.staleAfter { return }
-        if let saved = Self.loadStats(appid), Date().timeIntervalSince(saved.updated) < Self.staleAfter {
-            storedAchievements[appid] = saved
+        if let stored = Self.loadStats(appid), Date().timeIntervalSince(stored.updated) < Self.staleAfter {
+            achievements[appid] = stored
             return
         }
         guard let key = SteamKeychain.load(), let id = steamID, !loadingAchievements.contains(appid) else { return }
@@ -322,7 +311,7 @@ final class SteamManager: ObservableObject {
                                     percent: rarity[name])
         }
         let stats = SteamAppStats(appid: appid, achievements: list, updated: Date())
-        storedAchievements[appid] = stats
+        achievements[appid] = stats
         Self.saveStats(stats)
     }
 
@@ -389,11 +378,10 @@ extension SteamManager {
         return hours < 10 ? String(format: "%.1f h", hours) : "\(Int(hours.rounded())) h"
     }
 
-    /// Steam's own artwork for games that aren't on the PC (no key needed). nil without Pro: the PC's covers are used
-    static func coverURL(_ appid: Int) -> URL? { artURL("https://cdn.cloudflare.steamstatic.com/steam/apps/\(appid)/library_600x900.jpg") }
-    static func heroURL(_ appid: Int) -> URL? { artURL("https://cdn.cloudflare.steamstatic.com/steam/apps/\(appid)/library_hero.jpg") }
-    static func logoURL(_ appid: Int) -> URL? { artURL("https://cdn.cloudflare.steamstatic.com/steam/apps/\(appid)/logo.png") }
-    private static func artURL(_ address: String) -> URL? { ProStore.isPro ? URL(string: address) : nil }
+    /// Steam's own artwork for games that aren't on the PC (no key needed)
+    static func coverURL(_ appid: Int) -> URL? { URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appid)/library_600x900.jpg") }
+    static func heroURL(_ appid: Int) -> URL? { URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appid)/library_hero.jpg") }
+    static func logoURL(_ appid: Int) -> URL? { URL(string: "https://cdn.cloudflare.steamstatic.com/steam/apps/\(appid)/logo.png") }
 }
 
 /// Library / Search entries: everything on the PC plus every Steam game you own, merged by appid
@@ -520,14 +508,8 @@ struct SteamNews: Codable, Equatable {
 final class SteamStore: ObservableObject {
     static let shared = SteamStore()
 
-    @Published private var storedInfo: [Int: SteamStoreInfo] = [:]
-    @Published private var storedNews: [Int: SteamNews] = [:]
-    /// Pro: empty without it
-    var info: [Int: SteamStoreInfo] { ProStore.isPro ? storedInfo : [:] }
-    var news: [Int: SteamNews] { ProStore.isPro ? storedNews : [:] }
-    /// Asked for without Pro: loaded if Pro is unlocked while they're on screen
-    private var waiting: Set<Int> = []
-    private var waitingPage: Int?
+    @Published private(set) var info: [Int: SteamStoreInfo] = [:]
+    @Published private(set) var news: [Int: SteamNews] = [:]
     /// appids Steam has no store page for (delisted, tools…), so the page doesn't keep asking
     private var missing: Set<Int> = []
     private var loading: Set<String> = []
@@ -559,10 +541,6 @@ final class SteamStore: ObservableObject {
 
     @MainActor
     func load(_ appid: Int) async {
-        guard ProStore.isPro else {
-            waitingPage = appid
-            return
-        }
         async let a: Void = loadInfo(appid)
         async let b: Void = loadNews(appid)
         _ = await (a, b)
@@ -578,19 +556,6 @@ final class SteamStore: ObservableObject {
         return "none"
     }
 
-    /// Pro was unlocked (what's on screen loads now) or went away
-    func proChanged() {
-        objectWillChange.send()
-        guard ProStore.isPro else { return }
-        let (page, cards) = (waitingPage, waiting)
-        waitingPage = nil
-        waiting = []
-        Task { @MainActor in
-            if let page { await load(page) }
-            cards.forEach { requestInfoSoon($0) }
-        }
-    }
-
     // MARK: Store details in the background (Home cards), one request at a time
 
     private var infoQueue: [Int] = []
@@ -600,10 +565,6 @@ final class SteamStore: ObservableObject {
     /// 1.5 s (the store allows about 200 per 5 minutes). Games with fresh details on disk load at once.
     @MainActor
     func requestInfoSoon(_ appid: Int) {
-        guard ProStore.isPro else {
-            waiting.insert(appid)
-            return
-        }
         if let cached = info[appid], cached.controllerSupport != nil,
            Date().timeIntervalSince(cached.updated) < Self.infoStale { return }
         if missing.contains(appid) || infoQueue.contains(appid) { return }
@@ -625,10 +586,6 @@ final class SteamStore: ObservableObject {
     /// Store details only (Library posters show the genre)
     @MainActor
     func loadInfoOnly(_ appid: Int) async {
-        guard ProStore.isPro else {
-            waiting.insert(appid)
-            return
-        }
         await loadInfo(appid)
     }
 
@@ -639,7 +596,7 @@ final class SteamStore: ObservableObject {
         let file = "store-\(appid).json"
         if let stored = Self.load(SteamStoreInfo.self, file), stored.controllerSupport != nil,
            Date().timeIntervalSince(stored.updated) < Self.infoStale {
-            storedInfo[appid] = stored
+            info[appid] = stored
             return
         }
         let key = "info-\(appid)"
@@ -651,7 +608,7 @@ final class SteamStore: ObservableObject {
               let root = await Self.json(url),
               let entry = root[String(appid)] as? [String: Any] else {
             // Offline: keep showing what we had
-            if let stored = Self.load(SteamStoreInfo.self, file) { storedInfo[appid] = stored }
+            if let stored = Self.load(SteamStoreInfo.self, file) { info[appid] = stored }
             return
         }
         guard (entry["success"] as? Bool) == true, let data = entry["data"] as? [String: Any] else {
@@ -680,7 +637,7 @@ final class SteamStore: ObservableObject {
             movies: movies,
             updated: Date(),
             controllerSupport: Self.controllerSupport(data))
-        storedInfo[appid] = result
+        info[appid] = result
         Self.save(result, file)
     }
 
@@ -689,7 +646,7 @@ final class SteamStore: ObservableObject {
         if let cached = news[appid], Date().timeIntervalSince(cached.updated) < Self.newsStale { return }
         let file = "news-\(appid).json"
         if let stored = Self.load(SteamNews.self, file), Date().timeIntervalSince(stored.updated) < Self.newsStale {
-            storedNews[appid] = stored
+            news[appid] = stored
             return
         }
         let key = "news-\(appid)"
@@ -702,7 +659,7 @@ final class SteamStore: ObservableObject {
         guard let url = URL(string: "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=\(appid)&count=40&maxlength=0&feeds=steam_community_announcements&format=json"),
               let root = await Self.json(url),
               let list = (root["appnews"] as? [String: Any])?["newsitems"] as? [[String: Any]] else {
-            if let stored = Self.load(SteamNews.self, file) { storedNews[appid] = stored }
+            if let stored = Self.load(SteamNews.self, file) { news[appid] = stored }
             return
         }
         let items: [SteamNewsItem] = list.compactMap { item in
@@ -716,7 +673,7 @@ final class SteamStore: ObservableObject {
                                  tags: item["tags"] as? [String] ?? [])
         }
         let result = SteamNews(appid: appid, items: items, updated: Date())
-        storedNews[appid] = result
+        news[appid] = result
         Self.save(result, file)
     }
 }

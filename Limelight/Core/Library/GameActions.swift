@@ -39,18 +39,8 @@ enum GameAction: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Part of Starlight Pro: shown with a lock without it, and opens the Pro screen
-    var proFeature: ProFeature? {
-        switch self {
-        case .continueHere: return .rubylight
-        case .editArtwork: return .artwork
-        default: return nil
-        }
-    }
-
     /// SF Symbol
     var symbol: String {
-        if proFeature != nil, !ProStore.isPro { return "lock" }
         switch self {
         case .play: return "play.fill"
         case .continueHere: return "arrow.down.forward.and.arrow.up.backward"
@@ -124,10 +114,6 @@ extension LibraryStore {
     /// (Play may need a launch screen, Edit Artwork opens an editor), so they return false here.
     @discardableResult
     func perform(_ action: GameAction, on game: GameItem) -> Bool {
-        if let feature = action.proFeature, !ProStore.isPro {
-            ProStore.shared.ask(feature)
-            return true
-        }
         if action == .play {
             launch(game)
             return true

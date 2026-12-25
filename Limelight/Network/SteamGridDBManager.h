@@ -62,11 +62,6 @@ extern NSString* const SteamGridDBKindIcon;   // square icon
 - (void)resolveSourceURLForAppName:(NSString*)name kind:(NSString*)kind completion:(void (^)(NSString* _Nullable url))completion NS_SWIFT_NAME(resolveSourceURL(appName:kind:completion:));
 
 - (void)clearCache;
-
-/// Artwork from Steam and SteamGridDB is part of Starlight Pro (without it isConfigured is NO and every cached path
-/// is nil, so games show the PC's covers). Pro was unlocked: gets what was asked for meanwhile. Pro went away: the
-/// screens go back to the PC's covers; the files stay
-- (void)proChanged;
 // Reads the key from the Keychain again next time (it was removed or changed through iCloud)
 - (void)reloadApiKey;
 

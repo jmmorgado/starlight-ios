@@ -162,18 +162,7 @@ final class LibraryStore: ObservableObject {
 
     // MARK: Actions
 
-    func launch(_ game: GameItem) {
-        guard canLaunch(game) else { return }
-        onLaunchApp?(game.host, game.app)
-    }
-
-    /// Continue Here and Join (Rubylight, a game another device is playing) are part of Pro: without it,
-    /// false, and the Pro screen opens
-    func canLaunch(_ game: GameItem) -> Bool {
-        guard game.playAction == "continue" || game.playAction == "join", !ProStore.isPro else { return true }
-        ProStore.shared.ask(.rubylight)
-        return false
-    }
+    func launch(_ game: GameItem) { onLaunchApp?(game.host, game.app) }
 
     func action(_ name: String, _ game: GameItem) {
         // Hidden games follow iCloud: remember the choice made here

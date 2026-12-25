@@ -13,7 +13,6 @@ exists on one platform without a check.
 | `Stream/` | `StreamOptions` (what this device can choose), `StreamSettings` (the stream and controller settings as one value, read and written the same way by Settings and the stream menu), server extras and controller features; `StreamMenu` (the stream menu's items and when each shows); `StreamRules` (the same rules for Moonlight's Objective-C settings, used on Apple TV); `RubylightSession` (Rubylight during a stream: launch curtain, launcher notice, guests, Quick Suspend; the stream screen only hosts it through `RubylightHost`); `StreamGuests` (the guest list, read the same way by every stream menu) |
 | `Settings/` | `StreamSettings.json`: the stream and controller settings for every device (options, names, values, sections, order, which reconnect, which need a touch screen); `SettingsSchema` reads it. Settings and the stream menu on iPhone, iPad and Apple TV are drawn from it, and `tools/gen_tv_settings.py` builds the Apple TV's Settings app page from it (CI checks they match). Change an option there, then run the script. `HostStreamSettings`: a PC's own stream settings. |
 | `Sync/` | iCloud: what follows the Apple ID between devices, Apple TV included, the Steam and SteamGridDB keys too (`StarlightCloud`, `SyncedKeychain`) |
-| `Pro/` | Starlight Pro (`ProStore`): the one-time purchase (StoreKit), whether it's on (`ProStore.isPro`), what it includes (`ProFeature`) and trying the free version. The features check it here in Core, so a locked feature is locked on every platform |
 
 ## How the layers fit
 

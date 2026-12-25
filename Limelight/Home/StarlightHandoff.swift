@@ -3,7 +3,7 @@
 //  Starlight
 //
 //  Handoff between the user's iPhone and iPad (same app, same Apple ID). No keys or private data
-//  go in an activity: only what identifies where you are (tab, PC, game). Offering it is part of Starlight Pro.
+//  go in an activity: only what identifies where you are (tab, PC, game).
 //
 
 import UIKit
@@ -39,7 +39,6 @@ final class StarlightHandoff: NSObject, NSUserActivityDelegate {
 
     /// Where you are in Starlight (ignored while a stream is offered)
     func advertiseBrowse(_ info: [String: Any], title: String) {
-        guard ProStore.isPro else { return }
         let activity = browseActivity ?? NSUserActivity(activityType: Self.browseType)
         configure(activity, title: title, info: info)
         browseActivity = activity
@@ -50,7 +49,6 @@ final class StarlightHandoff: NSObject, NSUserActivityDelegate {
 
     /// The game streaming now, so it can be picked up on your other device
     @objc func advertiseStream(hostUUID: String, hostName: String, appID: String, appUUID: String?, appName: String) {
-        guard ProStore.isPro else { return }
         let activity = streamActivity ?? NSUserActivity(activityType: Self.streamType)
         var info: [String: Any] = ["host": hostUUID, "hostName": hostName, "app": appID, "appName": appName]
         if let uuid = appUUID, !uuid.isEmpty { info["uuid"] = uuid }
@@ -70,13 +68,6 @@ final class StarlightHandoff: NSObject, NSUserActivityDelegate {
         if let browse = browseActivity {
             makeCurrent(browse)
         }
-    }
-
-    /// Pro went away: nothing to pick up from here any more
-    func stopOffering() {
-        endStream()
-        browseActivity?.invalidate()
-        browseActivity = nil
     }
 
     private func configure(_ activity: NSUserActivity, title: String, info: [String: Any]) {

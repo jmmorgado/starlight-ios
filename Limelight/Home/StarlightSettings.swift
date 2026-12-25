@@ -15,7 +15,6 @@ struct SettingsTab: View {
     @ObservedObject var model: HomeModel
     @ObservedObject private var steam = SteamManager.shared
     @ObservedObject private var cloud = StarlightCloud.shared
-    @ObservedObject private var pro = ProStore.shared
     /// The screen pushed from the root (also set by ✕ on the controller)
     @State private var path: [String] = []
     /// Read by MainFrameViewController when a pinned game, link or Shortcut launches a game
@@ -44,7 +43,7 @@ struct SettingsTab: View {
         if externalMode == 1 {
             lines.append("Second Screen plays the stream on a connected TV while this device shows the game's art.")
         }
-        if pro.isPro, let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
+        if let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
             lines.append("Quick Suspend: opening ••• during a game freezes it on the PC, and going back to the game resumes it.")
         }
         return lines.joined(separator: "\n")
@@ -65,8 +64,6 @@ struct SettingsTab: View {
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 List {
-                    ProSettingsSection()
-
                     PCAndControllerSections(model: model, featureInfo: $featureInfo,
                                             controllerFeatureInfo: $controllerFeatureInfo, controller: controller)
 
@@ -138,14 +135,10 @@ struct SettingsTab: View {
                         }
                         // Rubylight with Quick Suspend on, for the PC chosen on Home
                         if let host = model.currentHost, host.paired, host.features.contains("session.quick_suspend") {
-                            if pro.isPro {
-                                Toggle(isOn: $quickSuspendAuto) {
-                                    Label("Quick Suspend", systemImage: "pause.circle")
-                                }
-                                .settingsFocus("set-qsauto", scope: "settings", adjust: { quickSuspendAuto = $0 > 0 }) { quickSuspendAuto.toggle() }
-                            } else {
-                                ProLockedRow(title: "Quick Suspend", symbol: "pause.circle", feature: .rubylight)
+                            Toggle(isOn: $quickSuspendAuto) {
+                                Label("Quick Suspend", systemImage: "pause.circle")
                             }
+                            .settingsFocus("set-qsauto", scope: "settings", adjust: { quickSuspendAuto = $0 > 0 }) { quickSuspendAuto.toggle() }
                         }
                     } header: {
                         Text("While Streaming")
@@ -156,40 +149,34 @@ struct SettingsTab: View {
                     }
 
                     Section {
-                        if pro.isPro {
-                            NavigationLink(value: "steam") {
-                                SteamSettingsRow()
+                        NavigationLink(value: "steam") {
+                            SteamSettingsRow()
+                        }
+                        .settingsFocus("set-steam", scope: "settings") { path = ["steam"] }
+                        NavigationLink(value: "artwork") {
+                            HStack {
+                                Label("Game Artwork", systemImage: "photo.on.rectangle.angled")
+                                Spacer()
+                                Text(model.artworkConfigured ? "SteamGridDB" : "Not set up")
+                                    .foregroundStyle(.secondary)
                             }
-                            .settingsFocus("set-steam", scope: "settings") { path = ["steam"] }
-                            NavigationLink(value: "artwork") {
-                                HStack {
-                                    Label("Game Artwork", systemImage: "photo.on.rectangle.angled")
-                                    Spacer()
-                                    Text(model.artworkConfigured ? "SteamGridDB" : "Not set up")
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .settingsFocus("set-artwork", scope: "settings") { path = ["artwork"] }
-                            Picker(selection: $trailerAutoplay) {
-                                Text("Always").tag("always")
-                                Text("Wi-Fi Only").tag("wifi")
-                                Text("Off").tag("off")
-                            } label: {
-                                Label("Autoplay Trailers", systemImage: "play.rectangle")
-                            }
-                            .settingsFocus("set-trailers", scope: "settings", adjust: { delta in
-                                let options = ["always", "wifi", "off"]
-                                let i = options.firstIndex(of: trailerAutoplay) ?? 1
-                                trailerAutoplay = options[min(max(i + delta, 0), options.count - 1)]
-                            }) {
-                                let options = ["always", "wifi", "off"]
-                                let i = options.firstIndex(of: trailerAutoplay) ?? 1
-                                trailerAutoplay = options[(i + 1) % options.count]
-                            }
-                        } else {
-                            ProLockedRow(title: "Steam", symbol: "person.crop.circle", feature: .steam)
-                            ProLockedRow(title: "Game Artwork", symbol: "photo.on.rectangle.angled", feature: .artwork)
-                            ProLockedRow(title: "Autoplay Trailers", symbol: "play.rectangle", feature: .trailers)
+                        }
+                        .settingsFocus("set-artwork", scope: "settings") { path = ["artwork"] }
+                        Picker(selection: $trailerAutoplay) {
+                            Text("Always").tag("always")
+                            Text("Wi-Fi Only").tag("wifi")
+                            Text("Off").tag("off")
+                        } label: {
+                            Label("Autoplay Trailers", systemImage: "play.rectangle")
+                        }
+                        .settingsFocus("set-trailers", scope: "settings", adjust: { delta in
+                            let options = ["always", "wifi", "off"]
+                            let i = options.firstIndex(of: trailerAutoplay) ?? 1
+                            trailerAutoplay = options[min(max(i + delta, 0), options.count - 1)]
+                        }) {
+                            let options = ["always", "wifi", "off"]
+                            let i = options.firstIndex(of: trailerAutoplay) ?? 1
+                            trailerAutoplay = options[(i + 1) % options.count]
                         }
                         NavigationLink(value: "hidden") {
                             HStack {
@@ -199,22 +186,16 @@ struct SettingsTab: View {
                             }
                         }
                         .settingsFocus("set-hidden", scope: "settings") { path = ["hidden"] }
-                        if pro.isPro {
-                            HStack {
-                                Label("iCloud Sync", systemImage: "icloud")
-                                Spacer()
-                                Text(cloud.statusText).foregroundStyle(.secondary)
-                            }
-                            .accessibilityElement(children: .combine)
-                        } else {
-                            ProLockedRow(title: "iCloud Sync", symbol: "icloud", feature: .iCloud)
+                        HStack {
+                            Label("iCloud Sync", systemImage: "icloud")
+                            Spacer()
+                            Text(cloud.statusText).foregroundStyle(.secondary)
                         }
+                        .accessibilityElement(children: .combine)
                     } header: {
                         Text("Library")
                     } footer: {
-                        if pro.isPro {
-                            Text("Trailers play muted on the Home carousel; Wi-Fi Only skips them on cellular data.")
-                        }
+                        Text("Trailers play muted on the Home carousel; Wi-Fi Only skips them on cellular data.")
                     }
 
                     Section {
@@ -222,18 +203,11 @@ struct SettingsTab: View {
                             Label("Setup Guide", systemImage: "sparkles")
                         }
                         .settingsFocus("set-onboarding", scope: "settings") { model.showOnboarding() }
-                        if pro.isPro {
-                            Button { pro.ask(nil) } label: {
-                                HStack {
-                                    Label("Starlight Pro", systemImage: "star.fill")
-                                    Spacer()
-                                    Text("Unlocked").foregroundStyle(.secondary)
-                                }
-                            }
-                            .settingsFocus("set-pro", scope: "settings") { pro.ask(nil) }
+                        HStack {
+                            Text("Version")
+                            Spacer()
+                            Text(version).foregroundStyle(.secondary)
                         }
-                        ProVersionRow(version: version)
-                            .settingsFocus("set-version", scope: "settings") { pro.versionTapped() }
                         Text("Starlight is based on Moonlight by the Moonlight Game Streaming Project, licensed under the GNU GPL v3.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -1116,7 +1090,6 @@ struct PCAndControllerSections: View {
     @Binding var featureInfo: ServerFeature?
     @Binding var controllerFeatureInfo: ConnectedController.Feature?
     let controller: ConnectedController?
-    @ObservedObject private var pro = ProStore.shared
 
     private var host: HostItem? {
         guard let host = model.currentHost, host.paired else { return nil }
@@ -1135,10 +1108,10 @@ struct PCAndControllerSections: View {
                 ForEach(ServerFeature.offered(by: host)) { feature in
                     HStack {
                         Label(feature.title, systemImage: feature.symbol)
-                            .opacity(feature.note == nil ? 1 : 0.45)
+                            .opacity(feature.enabled ? 1 : 0.45)
                         Spacer()
-                        if let note = feature.note {
-                            Text(note)
+                        if !feature.enabled {
+                            Text("Off on the PC")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }

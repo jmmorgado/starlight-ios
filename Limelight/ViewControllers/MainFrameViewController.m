@@ -1645,12 +1645,6 @@ static NSMutableSet* hostList;
     if (runningApp == nil || [runningApp.id isEqualToString:app.id]) {
         // Rubylight: another device's game is joined (it streams) or moved here (nobody streams)
         NSString* action = [self nativePlayInfoForApp:app onHost:host][@"action"];
-        if (!StarlightPro.isPro && ([action isEqualToString:@"continue"] || [action isEqualToString:@"join"])) {
-            // Both are part of Starlight Pro (the game page and Home check it before they get here)
-            [self hideLaunchOverlay];
-            [StarlightPro askForRubylight];
-            return;
-        }
         if ([action isEqualToString:@"continue"]) {
             [self continueHereApp:app onHost:host handoff:NO];
             return;

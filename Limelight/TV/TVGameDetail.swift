@@ -230,7 +230,6 @@ struct TVGamePage: View {
 
     @ObservedObject private var store = SteamStore.shared
     @ObservedObject private var steam = SteamManager.shared
-    @ObservedObject private var pro = ProStore.shared
     @State private var openTrailer: SteamMovie?
     @State private var screenshot: SteamScreenshot?
     @State private var article: SteamNewsItem?
@@ -319,11 +318,6 @@ struct TVGamePage: View {
     }
 
     @ViewBuilder private var sections: some View {
-        if current.steamAppId != nil, !pro.isPro {
-            TVProGameCard()
-                .focused($focus, equals: .item("pro"))
-                .padding(.leading, 180)
-        }
         if let info, !info.featuredMovies.isEmpty {
             trailers(info.featuredMovies)
         }
