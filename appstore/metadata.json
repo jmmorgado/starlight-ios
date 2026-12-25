@@ -10,7 +10,8 @@
   "marketingUrl": "https://github.com/jmmorgado/starlight-ios",
   "privacyPolicyUrl": "https://github.com/jmmorgado/starlight-ios/blob/starlight/PRIVACY.md",
   "keywords": "game streaming,remote play,pc games,controller,gamepad,hdr,4k,low latency,game library,host",
-  "price": "free",
+  "price": "4.99",
+  "priceTerritory": "PRT",
   "platforms": {
     "IOS": {
       "APP_IPHONE_67": "appstore/screenshots/iphone-6.9",

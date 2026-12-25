@@ -166,27 +166,31 @@ def age_rating():
 
 
 def price():
-    if META.get("price") != "free":
-        return
-    query = urllib.parse.urlencode({"filter[territory]": "USA", "limit": "200"})
-    points = call("GET", f"/apps/{APP_ID}/appPricePoints?{query}")["data"]
-    free = [p for p in points if float(p["attributes"].get("customerPrice") or 0) == 0]
-    if not free:
-        raise ApiError("no free price point found")
+    """The price in the base territory; Apple works out the other countries from it."""
+    territory, amount = META["priceTerritory"], float(META["price"])
+    query = urllib.parse.urlencode({"filter[territory]": territory, "limit": "200"})
+    path = f"/apps/{APP_ID}/appPricePoints?{query}"
+    match = None
+    while path and not match:
+        page = call("GET", path)
+        match = next((p for p in page["data"] if float(p["attributes"].get("customerPrice") or 0) == amount), None)
+        path = page.get("links", {}).get("next")
+    if not match:
+        raise ApiError(f"no price point of {META['price']} in {territory}")
     call("POST", "/appPriceSchedules", {
         "data": {"type": "appPriceSchedules", "relationships": {
             "app": {"data": {"type": "apps", "id": APP_ID}},
-            "baseTerritory": {"data": {"type": "territories", "id": "USA"}},
+            "baseTerritory": {"data": {"type": "territories", "id": territory}},
             "manualPrices": {"data": [{"type": "appPrices", "id": "${price}"}]}}},
         "included": [{"type": "appPrices", "id": "${price}",
                       "attributes": {"startDate": None},
-                      "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": free[0]["id"]}}}}]})
+                      "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": match["id"]}}}}]})
 
 
 step("Categories: Games, Entertainment", categories)
 step(f"Name, subtitle and privacy policy ({META['locale']})", info_localization)
 step("Age rating: 4+ (no objectionable content)", age_rating)
-step("Price: free", price)
+step(f"Price: {META['price']} in {META['priceTerritory']}", price)
 
 LIVE_STATES = ("READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE",
                "DEVELOPER_REMOVED_FROM_SALE", "PENDING_DEVELOPER_RELEASE", "PROCESSING_FOR_DISTRIBUTION")
