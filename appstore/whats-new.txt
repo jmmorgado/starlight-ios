@@ -1,3 +1,4 @@
+• Apple TV: a new app icon and Top Shelf image, with the Starlight name next to the logo.
 • Apple TV: Starlight now has its own Apple TV interface, with Home, Library, game pages, trailers and your Steam library.
 • Apple TV Top Shelf: your pinned and recent games appear above Starlight on the Home Screen.
 • Apple TV stream menu, laid out like the Apple TV's Settings, with statistics at the top of the screen.

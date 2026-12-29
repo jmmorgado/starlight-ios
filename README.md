@@ -56,6 +56,7 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 ### Apple TV
 - **Home** with the featured game and its trailer (press up to watch it in full screen), then Continue Playing, Pinned and Ready to Play rows. **Library**, **Search** and **Settings** in the sidebar, with the profile's name at the top (runs as the current Apple TV user).
 - **Game pages** that open with a zoom from the card, the neighbouring games to the sides, and Patches, News and Achievements rows.
+- **App icon and Top Shelf image** with the Starlight name next to the logo, and room around it for the focus effect.
 - **Top Shelf:** your pinned games, then the ones on the Home carousel, with their Steam or SteamGridDB picture; Play starts the game and selecting one opens its page.
 - **Stream menu** laid out like the Apple TV's Settings: the game's name at the top, the options on the right with the game visible behind, values changed with left and right, Stream Settings and Controls on their own pages, Quit Game's confirmation as a page. Statistics show in a glass capsule at the top of the screen.
 - **Rubylight:** launch curtain (with Show PC Screen), guests and Quick Suspend, as on iPhone.
@@ -79,7 +80,7 @@ Icons skip Steam (its icons are too small). **Edit Artwork** works on every game
 ## Install
 
 ### TestFlight
-Starlight goes to **TestFlight**, signed by Apple: each release with the same version number, and every development build in between as the next version (Settings › About shows "Build N"). Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. Each release also fills in the App Store page, ready to send for review. The same app installs on **Apple TV** from TestFlight, with Starlight's own Apple TV interface (one app on the App Store for iPhone, iPad and Apple TV). The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
+Starlight goes to **TestFlight**, signed by Apple: each release with the same version number, and every development build in between as the next version (Settings › About shows "Build N"). Installed from TestFlight, the app lasts 90 days and updates on its own; testers are invited from App Store Connect. Each release also fills in the App Store page, ready to send for review. On the App Store, Starlight is a paid app with every feature included: no in-app purchases, subscriptions or ads. The same app installs on **Apple TV** from TestFlight, with Starlight's own Apple TV interface (one app on the App Store for iPhone, iPad and Apple TV). The App Store page (texts and screenshots) lives in [`appstore/`](appstore/), and Starlight collects no data: see the [privacy policy](PRIVACY.md).
 
 ### Sideloading
 Each push to the `starlight` branch also builds an unsigned `.ipa` with GitHub Actions and publishes it as a [release](https://github.com/jmmorgado/starlight-ios/releases).

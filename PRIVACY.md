@@ -1,6 +1,6 @@
 # Starlight privacy policy
 
-*Last updated: 13 December 2026*
+*Last updated: 29 December 2026*
 
 Starlight doesn't collect, store or share any personal data. There are no accounts, no analytics, no advertising and no tracking. Starlight's developer receives nothing from the app.
 
@@ -24,7 +24,7 @@ This data is stored by Apple in your iCloud account, under Apple's privacy polic
 
 ## Who Starlight talks to
 - **Your PC**, over your local network (or a network you connect it to), to find it, pair, list its games and stream.
-- **Steam** (Valve), only if you add your Steam account: your games, playtime, achievements, trailers and artwork are read directly from Steam's servers with your own Web API key.
+- **Steam** (Valve): artwork, store details, trailers and news for the Steam games Starlight shows are requested from Steam's servers by the game's Steam ID, without any account. Only if you add your Steam account, your games, playtime and achievements are also read with your own Web API key.
 - **SteamGridDB**, only if you add a key: game artwork.
 - **Apple iCloud**, if you're signed in, for the sync described above.
 
